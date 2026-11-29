@@ -1906,7 +1906,8 @@ function getRecommendedProctors(dateStr, timeStr, duration, ignoreExamId = null,
     if (available.length === 0) return [];
 
     // Sıralama: dönem sonu beklenen puan − nadirlik payı (sınav dışı görevlerde bugünkü puana göre)
-    const fut = isNonExam ? null : getFutureBalanceMap();
+    // Takvimde olmayan sınav için hesap, sınav takvime girmiş gibi yapılır (bkz. adayIcinGelecekHaritasi)
+    const fut = isNonExam ? null : adayIcinGelecekHaritasi(dateStr, timeStr, duration, ctx);
     const gorevPuani = calculateScore(getSafeDate(dateStr, timeStr), parseFloat(duration) || 60);
     const key = (s) => fut ? atamaSiraDegeri(s, fut, gorevPuani) : (s.totalScore || 0);
     const avgScore = DB.staff.reduce((a, b) => a + (b.totalScore || 0), 0) / (DB.staff.length || 1);
@@ -1952,7 +1953,7 @@ function findBestProctor(dateStr, timeStr, duration, ignoreExamId = null, isNonE
     // 1. Önce minimum görev sayısına (0) ulaşmamış olanlara öncelik ver
     // 2. Kendi aralarında dönem sonu beklenen puanı en düşük olanı seç
     //    (sınav dışı görevlerde bugünkü puan kullanılır)
-    const fut = isNonExam ? null : getFutureBalanceMap();
+    const fut = isNonExam ? null : adayIcinGelecekHaritasi(dateStr, timeStr, duration, ctx);
     const gorevPuani = calculateScore(getSafeDate(dateStr, timeStr), parseFloat(duration) || 60);
     const key = (s) => fut ? atamaSiraDegeri(s, fut, gorevPuani) : (s.totalScore || 0);
     return available.sort((a, b) => {
@@ -2143,6 +2144,38 @@ function kisitYogunlukRaporu() {
     };
 }
 if (typeof window !== 'undefined') window.kisitYogunlukRaporu = kisitYogunlukRaporu;
+
+/**
+ * Henüz takvimde olmayan bir sınav için (tek sınav girişi) kalan dönem haritası.
+ * Takvime giren sınav hem müsaitlik ölçümüne oturum ekler hem dönem sonu tahminini değiştirir;
+ * karar bunu görmezse, sınav eklendikten sonra alınan "Neden ben?" kaydı kararla çelişir.
+ * Bu yüzden sınavın gözetmensiz bir gölge kopyası hesap süresince takvime konup geri alınır
+ * (senkron; DB kalıcı olarak değişmez, önbellek de eski haline döner).
+ * Sınav zaten takvimdeyse (toplu atama, düzenleme) normal harita döner.
+ */
+function adayIcinGelecekHaritasi(dateStr, timeStr, duration, ctx) {
+    const exams = DB.exams || [];
+    const kayitli = ctx && ctx.id != null && ctx.id !== '' && exams.some(e => String(e.id) === String(ctx.id));
+    // Sınav bilgisi verilmeyen eski çağrılarda (sınavın takvimde olup olmadığı bilinmez) gölge eklenmez
+    if (!ctx || kayitli || !dateStr || !timeStr) return getFutureBalanceMap();
+    const golge = Object.assign({}, ctx || {}, {
+        id: '__aday_sinav__', date: dateStr, time: timeStr, duration: parseFloat(duration) || 60,
+        type: (ctx && ctx.type) || 'Vize',
+        isDraft: (ctx && ctx.isDraft !== undefined) ? ctx.isDraft : !!DB.isDraftMode,
+        proctorIds: [], proctorId: null
+    });
+    const onbellek = { key: _futureBalanceCache.key, at: _futureBalanceCache.at, value: _futureBalanceCache.value };
+    exams.push(golge);
+    try {
+        _futureBalanceCache.key = null;
+        return getFutureBalanceMap();
+    } finally {
+        const i = exams.lastIndexOf(golge);
+        if (i >= 0) exams.splice(i, 1);
+        _futureBalanceCache.key = onbellek.key; _futureBalanceCache.at = onbellek.at; _futureBalanceCache.value = onbellek.value;
+    }
+}
+if (typeof window !== 'undefined') window.adayIcinGelecekHaritasi = adayIcinGelecekHaritasi;
 
 /** Atama sırası anahtarı: dönem sonu beklenen puan (küçük olan önce görev almalı) */
 function projectedTermScore(staff, futureMap) {

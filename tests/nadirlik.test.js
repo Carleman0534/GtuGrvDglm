@@ -75,6 +75,52 @@ test('Tam müsait kişiler arasında sıralama değişmez', () => {
     assert.equal(r, true);
 });
 
+test('Tek sınav girişi: karar anındaki sıralama, sınav takvime girdikten sonraki "Neden ben?" kaydıyla aynı', () => {
+    // Sınav henüz takvimde yokken verilen karar, sınav eklendikten sonra alınan kayıtla çelişmemeli:
+    // takvime giren sınav hem müsaitlik ölçümüne oturum ekler hem dönem sonu tahminini değiştirir.
+    const celiskiler = [];
+    for (let fark = 0; fark <= 120; fark += 5) {
+        const app = createApp({ now: NOW, files: FILES });
+        const fx = buildFixture();
+        fx.staff = fx.staff.filter(s => /Arş\. Gör\./.test(s.name));
+        app.setDB(fx);
+        app.raw('recalculateAllScores();');
+        const sira = app.run(`(() => { const f = getFutureBalanceMap(); return getActiveProctorStaff(DB.staff)
+            .map(s => ({ id: s.id, ad: s.name, d: projectedTermScore(s, f) })).sort((a, b) => a.d - b.d); })()`);
+        const B = sira[0], A = sira[sira.length - 1];
+        fx.constraints[A.ad] = YALNIZ_CUMA;
+        app.setDB(fx);
+        app.raw('recalculateAllScores();');
+        const dA = app.run(`projectedTermScore(DB.staff.find(s => s.id === ${A.id}), getFutureBalanceMap())`);
+        const dB = app.run(`projectedTermScore(DB.staff.find(s => s.id === ${B.id}), getFutureBalanceMap())`);
+        app.raw(`DB.staff.find(s => s.id === ${A.id}).baseScore += ${dB + fark - dA}; recalculateAllScores();`);
+
+        // Karar: sınav takvimde DEĞİL (tek sınav girişi)
+        const aday = { name: 'TEK SINAV', type: 'Final', date: CUMA, time: '10:00', duration: 90, location: 'D1' };
+        const secilen = app.run(`findBestProctor('${CUMA}', '10:00', 90, null, false, '', ${JSON.stringify(aday)}).id`);
+        // Sınav eklenir, kayıt alınır
+        app.raw(`DB.exams.push(Object.assign(${JSON.stringify(aday)}, { id: 'T1', proctorIds: [${secilen}], proctorId: ${secilen} })); recalculateAllScores();`);
+        const r = app.run(`atamaGerekcesiFotografi(DB.exams.find(e => e.id === 'T1'), ${secilen}, 'otomatik').r`);
+        if (r !== 1) celiskiler.push({ fark, secilen, siraKayitta: r });
+    }
+    assert.deepEqual(celiskiler, [], 'karar ile kayıt çelişiyor: ' + JSON.stringify(celiskiler));
+});
+
+test('Gölge sınav hesaptan sonra geri alınır: takvim ve önbellek değişmez', () => {
+    const app = createApp({ now: NOW });
+    app.setDB(buildFixture());
+    const once = app.run('DB.exams.length');
+    app.run(`findBestProctor('${CUMA}', '10:00', 90, null, false, '', { name: 'Y', type: 'Final', date: '${CUMA}', time: '10:00', duration: 90 })`);
+    app.run(`getRecommendedProctors('${CUMA}', '14:00', 120, null, false, '', { name: 'Z', type: 'Vize', date: '${CUMA}', time: '14:00', duration: 120 })`);
+    assert.equal(app.run('DB.exams.length'), once);
+    assert.equal(app.run(`DB.exams.some(e => e.id === '__aday_sinav__')`), false);
+    // Hata olsa bile gölge kalmaz
+    app.raw(`const _g = getFutureBalanceMap; getFutureBalanceMap = () => { throw new Error('deneme'); };`);
+    assert.throws(() => app.raw(`adayIcinGelecekHaritasi('${CUMA}', '10:00', 90, { type: 'Final' })`));
+    app.raw('getFutureBalanceMap = _g;');
+    assert.equal(app.run('DB.exams.length'), once);
+});
+
 test('"Neden ben?" atamayla tutarlı: önceliği kaydeder, sıra 1 gösterir ve açıklar', () => {
     const { app, A } = senaryo(40);
     // Otomatik atama A'yı seçer; ardından "Neden ben?" fotoğrafı aynı sonucu göstermeli
