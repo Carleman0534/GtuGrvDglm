@@ -907,3 +907,226 @@
         grid-template-columns: 1fr !important;
     }
 }
+
+/* =====================================================================
+   9. 📱 MOBİL ÜST PANEL (mobil_baslik.js ile birlikte çalışır)
+   body.mb-baslik sınıfını mobil_baslik.js ekler; betik çalışmazsa eski düzen aynen kalır.
+   - Az kullanılan simgeler ⋮ menüsünde (üstte: bulut, bildirim, menü)
+   - Başlık yapışkan; aşağı kaydırınca gizlenir, yukarı kaydırınca döner
+   - Yönetici araçları satırı katlanır
+   - Sekme şeridi: kenar solması, okunaklı boyut
+   ===================================================================== */
+@media (max-width: 768px) {
+
+    /* ---------- Yapışkan başlık, kaydırınca gizlenir ---------- */
+    body.mb-baslik header.app-header {
+        position: sticky !important;
+        top: env(safe-area-inset-top, 0px);
+        z-index: 900;
+        transition: transform 0.25s ease, box-shadow 0.25s ease !important;
+        will-change: transform;
+    }
+    body.mb-baslik header.app-header.mb-gizli {
+        transform: translateY(calc(-100% - 12px));
+        box-shadow: none !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        body.mb-baslik header.app-header {
+            transition: none !important;
+        }
+    }
+
+    /* ---------- Menüye taşınan simgeler üstte gizli ---------- */
+    body.mb-baslik header.app-header #btn-header-admin-broadcast.mb-menude,
+    body.mb-baslik header.app-header #btn-header-bulk-email.mb-menude,
+    body.mb-baslik header.app-header #btn-header-pwa-install.mb-menude,
+    body.mb-baslik header.app-header #btn-theme-toggle.mb-menude,
+    body.mb-baslik header.app-header #btn-logout.mb-menude {
+        display: none !important;
+    }
+
+    /* Yöneticide simge sayısı azaldı: logo yazısı yeniden görünsün */
+    body.mb-baslik.admin-mode header.app-header .logo-text-group {
+        display: block !important;
+    }
+
+    /* ⋮ düğmesi: diğer simgelerle aynı "simge + kısa etiket" düzeni */
+    body.mb-baslik header.app-header #btn-header-more {
+        display: inline-flex !important;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        line-height: 1.05;
+        height: auto !important;
+        min-height: 38px;
+        padding-top: 4px !important;
+        padding-bottom: 3px !important;
+    }
+    body.mb-baslik header.app-header #btn-header-more .mb-menu-ikon {
+        font-size: 1.15rem;
+        font-weight: 800;
+        line-height: 0.9;
+    }
+    body.mb-baslik header.app-header #btn-header-more::after {
+        content: 'Menü';
+        display: block;
+        font-size: 0.55rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        opacity: 0.85;
+        margin-top: 2px;
+    }
+    body.mb-baslik header.app-header #btn-header-more[aria-expanded="true"] {
+        border-color: var(--primary) !important;
+        background: rgba(99, 102, 241, 0.14) !important;
+    }
+
+    /* Artık yalnızca birkaç simge var: çok dar ekranda da kaydırma gerekmesin */
+    body.mb-baslik header.app-header .header-utilities {
+        overflow: visible !important;
+        max-width: none !important;
+    }
+
+    /* ---------- Açılır menü ---------- */
+    .mb-header-menu {
+        position: fixed;
+        z-index: 100001;
+        min-width: 220px;
+        max-width: calc(100vw - 16px);
+        padding: 6px;
+        background: var(--glass-bg, #fff);
+        backdrop-filter: var(--glass-blur);
+        -webkit-backdrop-filter: var(--glass-blur);
+        border: 1px solid var(--glass-border, #e2e8f0);
+        border-radius: 14px;
+        box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25);
+        box-sizing: border-box;
+        animation: mbMenuAc 0.14s ease-out;
+    }
+    body.dark-theme .mb-header-menu {
+        background: #111827;
+        border-color: rgba(255, 255, 255, 0.1);
+    }
+    .mb-header-menu.hidden {
+        display: none !important;
+    }
+    @keyframes mbMenuAc {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: none; }
+    }
+    .mb-header-menu .mb-menu-oge {
+        display: flex !important;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 12px !important;
+        background: transparent;
+        border: none;
+        border-radius: 10px;
+        color: var(--text-primary, #0f172a);
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+    }
+    .mb-header-menu .mb-menu-oge:hover,
+    .mb-header-menu .mb-menu-oge:focus-visible {
+        background: rgba(100, 116, 139, 0.12);
+        outline: none;
+    }
+    .mb-header-menu .mb-menu-oge-ikon {
+        width: 24px;
+        flex: 0 0 24px;
+        text-align: center;
+        font-size: 1.05rem;
+    }
+    .mb-header-menu .mb-tehlike {
+        color: #ef4444;
+    }
+    .mb-header-menu .mb-menu-ayrac {
+        height: 1px;
+        margin: 4px 6px;
+        background: var(--glass-border, rgba(148, 163, 184, 0.25));
+    }
+
+    /* ---------- Yönetici & AI Araçları: katlanır satır ---------- */
+    body.mb-baslik header.app-header .header-admin-tools-row {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        flex-wrap: nowrap !important;
+        padding: 0 !important;
+        gap: 0 !important;
+    }
+    body.mb-baslik header.app-header .admin-tools-badge {
+        display: flex !important;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 0 10px !important;
+        border-right: none !important;
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+    body.mb-baslik header.app-header .admin-tools-badge:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+        border-radius: 10px;
+    }
+    body.mb-baslik header.app-header .mb-admin-ok {
+        margin-left: auto;
+        font-size: 0.9rem;
+        transition: transform 0.2s ease;
+    }
+    body.mb-baslik header.app-header .header-admin-tools-row.mb-acik .mb-admin-ok {
+        transform: rotate(180deg);
+    }
+    body.mb-baslik header.app-header .header-admin-tools-row:not(.mb-acik) .admin-tools-group {
+        display: none !important;
+    }
+    /* Açıkken: yana kaydırma yerine iki sütunlu düzen, her araç görünür */
+    body.mb-baslik header.app-header .header-admin-tools-row.mb-acik .admin-tools-group {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px !important;
+        overflow: visible !important;
+        padding: 0 8px 8px !important;
+        box-sizing: border-box;
+    }
+    body.mb-baslik header.app-header .header-admin-tools-row.mb-acik .admin-tool-pill {
+        width: 100%;
+        min-width: 0;
+        min-height: 38px;
+        justify-content: flex-start;
+        text-align: left;
+        font-size: 0.74rem !important;
+        padding: 6px 8px !important;
+        white-space: normal !important;
+        line-height: 1.2;
+        box-sizing: border-box;
+    }
+
+    /* ---------- Sekme şeridi ---------- */
+    body.mb-baslik header.app-header .main-nav-tabs {
+        scroll-padding-inline: 24px;
+    }
+    body.mb-baslik header.app-header .main-nav-tabs button {
+        padding: 0.4rem 0.8rem !important;
+        font-size: 0.8rem !important;
+        min-height: 34px !important;
+    }
+    /* Kenarlarda solma: o yönde başka sekme olduğunu gösterir */
+    body.mb-baslik header.app-header .main-nav-tabs.mb-sag {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+    body.mb-baslik header.app-header .main-nav-tabs.mb-sol {
+        -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+    }
+    body.mb-baslik header.app-header .main-nav-tabs.mb-sol.mb-sag {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    }
+}

@@ -30,8 +30,12 @@ function createPasswordTestContext() {
     // Sadece getDefaultStaffPassword ve isStaffPasswordMatch bölümlerini güvenle yükle
     vm.createContext(sandbox);
     
-    const lines = appCode.split('\n');
-    const snippet = lines.slice(60, 101).join('\n');
+    // Satır numarasına değil adlara göre kes (app.js'in üst kısmı değişince kaymasın)
+    const lines = appCode.split(/\r?\n/);
+    const bas = lines.findIndex(l => l.startsWith('window.getDefaultStaffPassword = function'));
+    const son = lines.findIndex((l, i) => i > bas && l.startsWith('window.logoutUser = function'));
+    assert.ok(bas >= 0 && son > bas, 'şifre yardımcıları app.js içinde bulunamadı');
+    const snippet = lines.slice(bas, son).join('\n');
     vm.runInContext(snippet, sandbox);
 
     return sandbox;

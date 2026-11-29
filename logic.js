@@ -1176,51 +1176,113 @@ function timeToMins(timeStr) {
     return parseInt(parts[0] || 0) * 60 + parseInt(parts[1] || 0);
 }
 
+/**
+ * Kısıtın zamanı tamamen geçti mi? (geçtiyse sistemden otomatik silinir)
+ * - Haftalık kısıt (day) hiçbir zaman geçmez.
+ * - Özel tarih (date: "YYYY-MM-DD" ya da "MM-DD" → bu yıl): o günün BİTİŞ SAATİ geçince.
+ *   Tüm gün kısıt (saat yok / 00:00–23:59) gün bitince geçer. Eskiden saat aralığı bitse bile
+ *   ancak ertesi gün siliniyordu.
+ * - Tarih aralığı (startDate–endDate): son günün bitiş saati geçince.
+ * @param {object} c  kısıt
+ * @param {Date|number} [now]
+ */
+function kisitSuresiGectiMi(c, now) {
+    if (!c || typeof c !== 'object') return false;
+    if (c.day !== undefined && c.day !== null && c.day !== '') return false;
+    const nowMs = now instanceof Date ? now.getTime() : (typeof now === 'number' ? now : Date.now());
+
+    const sonGun = c.endDate || c.date;
+    if (!sonGun) return false;
+    const p = String(sonGun).trim().split('-').map(x => parseInt(x, 10));
+    let y, m, d;
+    if (p.length === 3) [y, m, d] = p;
+    else if (p.length === 2) { y = new Date(nowMs).getFullYear(); [m, d] = p; }
+    else return false;
+    if (!y || !m || !d) return false;
+
+    // Bitiş saati: tüm gün / saatsiz / 24:00 → gün sonu
+    let hh = 23, mm = 59, ss = 59;
+    const tumGun = c.allDay || !c.end || c.end === '24:00' || c.end === '23:59';
+    if (!tumGun) {
+        const t = String(c.end).split(':').map(x => parseInt(x, 10));
+        if (!isNaN(t[0])) { hh = t[0]; mm = isNaN(t[1]) ? 0 : t[1]; ss = 0; }
+    }
+    const bitis = new Date(y, m - 1, d, hh, mm, ss).getTime();
+    return !isNaN(bitis) && bitis <= nowMs;
+}
+if (typeof window !== 'undefined') window.kisitSuresiGectiMi = kisitSuresiGectiMi;
+
+/** DB'deki zamanı geçmiş kısıtları siler; silinen sayısını döndürür (kayıt/ekran işi çağırana kalır) */
+function zamaniGecmisKisitlariSil(now) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
+    if (!db || !db.constraints) return 0;
+    let deletedCount = 0;
+    for (const staffName in db.constraints) {
+        const list = db.constraints[staffName];
+        if (!Array.isArray(list)) continue;
+        const kalan = list.filter(c => !kisitSuresiGectiMi(c, now));
+        if (kalan.length !== list.length) {
+            deletedCount += list.length - kalan.length;
+            db.constraints[staffName] = kalan;
+        }
+    }
+    return deletedCount;
+}
+if (typeof window !== 'undefined') window.zamaniGecmisKisitlariSil = zamaniGecmisKisitlariSil;
+
+/**
+ * Sınav aktif mi? ("Sınavlar → Aktif Sınavlar" sekmesiyle aynı tanım: bitişi henüz geçmemiş)
+ * Bitiş = başlangıç + süre (süre yoksa 60 dk). Taslak sınavlar aktif sayılmaz.
+ */
+function aktifSinavMi(ex, now) {
+    if (!ex || ex.isDraft) return false;
+    const nowMs = now instanceof Date ? now.getTime() : (typeof now === 'number' ? now : Date.now());
+    const bas = getSafeDate(ex.date || '', ex.time || '00:00');
+    if (!bas || isNaN(bas.getTime())) return false;
+    return bas.getTime() + (parseInt(ex.duration, 10) || 60) * 60000 >= nowMs;
+}
+if (typeof window !== 'undefined') window.aktifSinavMi = aktifSinavMi;
+
+/**
+ * Sınav, verilen andan SONRA mı başlıyor? (gönderim anından itibaren gelecek görev)
+ * Şu an sürmekte olan ya da bitmiş sınavlar dahil değildir. Taslaklar dahil değildir.
+ */
+function sonrakiSinavMi(ex, now) {
+    if (!ex || ex.isDraft) return false;
+    const nowMs = now instanceof Date ? now.getTime() : (typeof now === 'number' ? now : Date.now());
+    const bas = getSafeDate(ex.date || '', ex.time || '00:00');
+    if (!bas || isNaN(bas.getTime())) return false;
+    return bas.getTime() >= nowMs;
+}
+if (typeof window !== 'undefined') window.sonrakiSinavMi = sonrakiSinavMi;
+
+/**
+ * Toplu sınav programı paylaşımına (PDF + e-posta) girecek sınavlar:
+ * paylaşımın yapıldığı andan itibaren başlayacak sınavlar.
+ */
+function paylasilacakSinavlar(now) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
+    const list = (db && Array.isArray(db.exams)) ? db.exams : [];
+    return list.filter(ex => sonrakiSinavMi(ex, now));
+}
+if (typeof window !== 'undefined') window.paylasilacakSinavlar = paylasilacakSinavlar;
+
+/**
+ * Zamanı geçmiş kısıtları siler (tek tanım; app.js'teki kopya kaldırıldı).
+ * silent=true: otomatik temizlik (açılış, 10 dk'da bir). silent=false: "🧹 Tarihi Geçenleri Temizle" düğmesi (onay sorar).
+ */
 function cleanExpiredConstraints(silent = true) {
     if (!window.DB || !DB.constraints) return 0;
-    
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayYear = today.getFullYear();
-    let deletedCount = 0;
+    if (!silent && typeof confirm === 'function' && !confirm("Tarihi geçmiş tüm kısıtlar silinecek. Emin misiniz?")) return 0;
 
-    for (let staffName in DB.constraints) {
-        if (!Array.isArray(DB.constraints[staffName])) continue;
-        const oldLength = DB.constraints[staffName].length;
-        
-        DB.constraints[staffName] = DB.constraints[staffName].filter(c => {
-            // Haftalık kısıtlar (day tanımlı) silinmez
-            if (c.day !== undefined) return true;
-
-            if (c.endDate) {
-                const parts = c.endDate.split('-');
-                let ed;
-                if (parts.length === 3) {
-                    ed = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-                } else {
-                    ed = new Date(c.endDate);
-                    ed.setHours(23, 59, 59, 999);
-                }
-                if (ed < today) return false;
-            } else if (c.date) {
-                let parts = c.date.split('-');
-                let checkDate;
-                if (parts.length === 2) {
-                    checkDate = new Date(todayYear, parseInt(parts[0]) - 1, parseInt(parts[1]), 23, 59, 59);
-                } else if (parts.length === 3) {
-                    checkDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-                }
-                if (checkDate && checkDate < today) return false;
-            }
-            return true;
-        });
-
-        deletedCount += (oldLength - DB.constraints[staffName].length);
-    }
+    const deletedCount = zamaniGecmisKisitlariSil(new Date());
 
     if (deletedCount > 0) {
         if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
         if (typeof renderConstraintsPage === 'function') renderConstraintsPage();
+        // Profildeki "Kısıt Ayarlarım" listesi açıksa o da yenilensin
+        const profilKisitTablosu = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#profile-table-constraints tbody') : null;
+        if (profilKisitTablosu && profilKisitTablosu.offsetParent !== null && typeof renderProfileConstraints === 'function') renderProfileConstraints();
         if (typeof logAction === 'function') logAction('admin', 'Kısıt Temizliği', `${deletedCount} adet tarihi geçmiş kısıt otomatik silindi.`);
         if (!silent && typeof showToast === 'function') showToast(`${deletedCount} adet tarihi geçmiş kısıt başarıyla temizlendi.`, "success");
     } else {
