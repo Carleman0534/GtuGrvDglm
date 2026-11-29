@@ -190,9 +190,9 @@
             <div class="to-tur">⏱️ Sınav saatini ve sürenizi onaylayın</div>
             <div class="to-aciklama"><b>${esc(ex.name)}</b></div>
             <div class="to-alt">📅 ${esc(tarih(ex.date))} · ⏰ ${esc(ex.time)} · 📍 ${esc(konum)} · Planlanan <b>${mins} dk</b></div>
-            <div class="to-eylem">
-                <button type="button" class="btn-primary to-onayla" onclick="window.confirmPendingDuration('${id}', ${mins})">✓ ${esc(onayMetni)}</button>
-                <button type="button" class="to-sonra" onclick="TakasOnay.kapat(); window.openPendingDurationEdit('${id}')">⏱️ Saat veya süre farklı</button>
+            <div class="to-eylem sure-onay-eylem">
+                <button type="button" class="btn-primary to-onayla sure-onay-btn" onclick="window.confirmPendingDuration('${id}', ${mins})">✓ ${esc(onayMetni)}</button>
+                <button type="button" class="to-sonra sure-farkli-btn" onclick="TakasOnay.kapat(); window.openPendingDurationEdit('${id}')">⏱️ Saat veya süre farklı</button>
             </div>
         </div>`;
     }

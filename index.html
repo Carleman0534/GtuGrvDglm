@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261118a">
+    <link rel="stylesheet" href="style.css?v=20261129k">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -63,7 +63,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 
     <!-- Mobil taşma düzeltmeleri: style.css'ten sonra yüklenmeli -->
-    <link rel="stylesheet" href="mobil.css?v=20261129a">
+    <link rel="stylesheet" href="mobil.css?v=20261129e">
     <!-- Açık tema uyum katmanı: satır içi koyu-tema renklerini açık temada okunur yapar -->
     <link rel="stylesheet" href="tema_uyum.css?v=20261108k">
 </head>
@@ -276,6 +276,9 @@
                     </button>
                     <button id="btn-nav-batch-balance" class="admin-tool-pill tool-fairness" onclick="openBatchBalanceModal(false)" title="Taslak Sınav Paketinin Dönem Sonu Dengesine Etkisi">
                         <span class="icon" style="margin:0; margin-right:4px;">📦</span>Paket Dengesi
+                    </button>
+                    <button id="btn-nav-kisit-yogunluk" class="admin-tool-pill tool-fairness" onclick="openKisitYogunlukRaporu()" title="Kim ne kadar kısıtlı, dönem sonu puanına etkisi ne?">
+                        <span class="icon" style="margin:0; margin-right:4px;">📊</span>Kısıt Yoğunluğu
                     </button>
                     <button id="btn-nav-final-forecast" class="admin-tool-pill tool-forecast" onclick="openFinalForecastModal()" title="Final Dönemi Sonuna Kadar Tahmini Görev ve Süre Analizi" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.2)); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7;">
                         <span class="icon" style="margin:0; margin-right:4px;">🔮</span>Final & Mazeret Tahmini
@@ -650,7 +653,25 @@
 
                                         <!-- Özel Tarih Kısıtı -->
                                         <div class="card-large" style="margin-top:1.5rem; padding:1.2rem;">
-                                            <h4 style="margin-bottom:1rem; font-size:0.95rem;">📆 Belirli Tarih / Tarih Aralığı Kısıtı</h4>
+                                            <h4 style="margin-bottom:0.75rem; font-size:0.95rem;">📆 Belirli Tarih / Tarih Aralığı Kısıtı</h4>
+                                            <!-- Hızlı seçim: formu doldurur, "+ Ekle" ile kaydedilir -->
+                                            <div class="kisit-hizli">
+                                                <div class="kisit-hizli-grup" role="group" aria-label="Hızlı tarih seçimi">
+                                                    <span class="kisit-hizli-etiket">Ne zaman?</span>
+                                                    <button type="button" onclick="applyConstraintQuickPick('bugun', this)">Bugün</button>
+                                                    <button type="button" onclick="applyConstraintQuickPick('yarin', this)">Yarın</button>
+                                                    <button type="button" onclick="applyConstraintQuickPick('buHafta', this)">Bu hafta</button>
+                                                    <button type="button" onclick="applyConstraintQuickPick('gelecekHafta', this)">Gelecek hafta</button>
+                                                </div>
+                                                <div class="kisit-hizli-grup" role="group" aria-label="Hızlı saat seçimi">
+                                                    <span class="kisit-hizli-etiket">Hangi saatler?</span>
+                                                    <button type="button" onclick="applyConstraintQuickPick('tumGun', this)">Tüm gün</button>
+                                                    <button type="button" onclick="applyConstraintQuickPick('sabah', this)">Sabah 08:30–12:30</button>
+                                                    <button type="button" onclick="applyConstraintQuickPick('ogleden', this)">Öğleden sonra 13:00–17:30</button>
+                                                    <button type="button" onclick="applyConstraintQuickPick('aksam', this)">Akşam 17:00–21:00</button>
+                                                </div>
+                                                <div id="kisit-hizli-ozet" class="kisit-hizli-ozet" aria-live="polite">İsterseniz hızlı seçimle doldurun ya da aşağıdan elle girin.</div>
+                                            </div>
                                             <div class="constraint-form-grid" style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:10px; align-items:end; flex-wrap:wrap;">
                                                 <div>
                                                     <label style="font-size:0.75rem; color:var(--text-muted);">Tip</label>
@@ -3367,8 +3388,8 @@
 
     <script src="bildirim_kurallari.js?v=20261113k"></script>
     <script src="atama_destek.js?v=20261108m"></script>
-    <script src="logic.js?v=20261129c"></script>
-    <script src="app.js?v=20261129c"></script>
+    <script src="logic.js?v=20261129h"></script>
+    <script src="app.js?v=20261129i"></script>
     <script src="paylasim.js?v=20261129d"></script>
     <script src="auth_google.js?v=20261113g"></script>
     <script src="swap_email.js?v=20261112b"></script>
@@ -3376,11 +3397,11 @@
     <script src="smart_doc_parser.js?v=20261112b"></script>
     <script src="final_forecast_engine.js?v=20261112b"></script>
 
-    <script src="notification_engine.js?v=20261113n"></script>
+    <script src="notification_engine.js?v=20261129e"></script>
 
     <script src="mobile_app_engine.js?v=20261112b"></script>
     <script src="sinav_bildirimi.js?v=20261113g"></script>
-    <script src="takas_onay.js?v=20261113n"></script>
+    <script src="takas_onay.js?v=20261129e"></script>
     <script src="takilan_isler.js?v=20261113n"></script>
     <script src="profil_duzen.js?v=20261113k"></script>
 

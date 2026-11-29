@@ -1105,12 +1105,30 @@ function getKatsayi(date, duration = 0, examId = null) {
  *   Toplam: 165 puan
  */
 function calculateScore(date, duration, examId = null) {
+    // Hesap puanDokumu'nde: "Puanım nasıl hesaplandı?" dökümü ile puan her zaman aynı çıkar
+    return puanDokumu(date, duration, examId).toplam;
+}
+
+/**
+ * Puanın dakika dakika dökümü (calculateScore'un TEK hesap yeri).
+ * @returns {{ toplam:number, haftaSonu:boolean, acilBonus:number,
+ *             satirlar: Array<{bas:string, bit:string, dk:number, katsayi:number, aciklama:string, puan:number}> }}
+ */
+function puanDokumu(date, duration, examId = null) {
     duration = parseFloat(duration) || 60;
     const day = date.getDay();
     const isWeekend = (day === 0 || day === 6);
-    
+
     const ktsDay = isWeekend ? KATSAYILAR.HAFTA_SONU_GUNDUZ : KATSAYILAR.HAFTA_ICI_MESAI;
-    const ktsNight = isWeekend ? KATSAYILAR.HAFTA_SONU_AKSAM : KATSAYILAR.HAFTA_ICI_AKSAM; 
+    const ktsNight = isWeekend ? KATSAYILAR.HAFTA_SONU_AKSAM : KATSAYILAR.HAFTA_ICI_AKSAM;
+    const gunTuru = isWeekend ? 'Hafta sonu' : 'Hafta içi';
+    const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const r2 = (x) => Math.round(x * 1000) / 1000;
+    const satirlar = [];
+    const ekle = (s, e, katsayi, aciklama) => {
+        const dk = Math.max(0, e - s);
+        if (dk > 0) satirlar.push({ bas: hhmm(s), bit: hhmm(e), dk, katsayi: r2(katsayi), aciklama, puan: parseFloat((dk * katsayi).toFixed(2)) });
+    };
 
     // Dinamik Katsayı Kontrolü (Marketplace + <48h)
     let dynamicBonus = 0;
@@ -1137,22 +1155,29 @@ function calculateScore(date, duration, examId = null) {
     }
     
     let totalScore = 0;
-    
+    const acilNot = dynamicBonus ? ` + acil görev ${dynamicBonus}` : '';
+
     // Period 1: 00:00 - 08:30 (Gece + Erken Kuş + Dinamik)
-    totalScore += getOverlap(startMins, endMins, 0, m830) * (ktsNight + BONUSLAR.ERKEN_KUS + dynamicBonus);
-    
+    const k1 = ktsNight + BONUSLAR.ERKEN_KUS + dynamicBonus;
+    totalScore += getOverlap(startMins, endMins, 0, m830) * k1;
+    ekle(Math.max(startMins, 0), Math.min(endMins, m830), k1, `${gunTuru} mesai dışı ${ktsNight} + erken saat ${BONUSLAR.ERKEN_KUS}${acilNot}`);
+
     // Period 2: 08:30 - 10:00 (Gündüz + Erken Kuş + Dinamik)
-    totalScore += getOverlap(startMins, endMins, m830, m1000) * (ktsDay + BONUSLAR.ERKEN_KUS + dynamicBonus);
-    
+    const k2 = ktsDay + BONUSLAR.ERKEN_KUS + dynamicBonus;
+    totalScore += getOverlap(startMins, endMins, m830, m1000) * k2;
+    ekle(Math.max(startMins, m830), Math.min(endMins, m1000), k2, `${gunTuru} gündüz ${ktsDay} + erken saat ${BONUSLAR.ERKEN_KUS}${acilNot}`);
+
     // Period 3: 10:00 - 17:00 (Gündüz + Dinamik)
-    totalScore += getOverlap(startMins, endMins, m1000, m1700) * (ktsDay + dynamicBonus);
-    
+    const k3 = ktsDay + dynamicBonus;
+    totalScore += getOverlap(startMins, endMins, m1000, m1700) * k3;
+    ekle(Math.max(startMins, m1000), Math.min(endMins, m1700), k3, `${gunTuru} gündüz ${ktsDay}${acilNot}`);
+
     // Period 4: 17:00 - 24:00 (Kademeli Akşam)
     // Her saat başı katsayı 0.15 artar (17-18: 1.5, 18-19: 1.65, vb.)
     let eveningScore = 0;
     const evStart = Math.max(startMins, m1700);
     const evEnd = Math.min(endMins, 1440);
-    
+
     if (evEnd > evStart) {
         for (let h = 17; h < 24; h++) {
             const hStart = h * 60;
@@ -1160,14 +1185,39 @@ function calculateScore(date, duration, examId = null) {
             const overlap = getOverlap(evStart, evEnd, hStart, hEnd);
             if (overlap > 0) {
                 const progressiveBonus = (h - 17) * 0.15;
-                eveningScore += overlap * (ktsNight + progressiveBonus + dynamicBonus);
+                const k4 = ktsNight + progressiveBonus + dynamicBonus;
+                eveningScore += overlap * k4;
+                ekle(Math.max(evStart, hStart), Math.min(evEnd, hEnd), k4,
+                    `${gunTuru} akşam ${ktsNight}${progressiveBonus ? ` + geç saat ${r2(progressiveBonus)}` : ''}${acilNot}`);
             }
         }
     }
     totalScore += eveningScore;
-    
-    return parseFloat(totalScore.toFixed(2));
+
+    return {
+        toplam: parseFloat(totalScore.toFixed(2)),
+        haftaSonu: isWeekend,
+        acilBonus: dynamicBonus,
+        satirlar
+    };
 }
+if (typeof window !== 'undefined') window.puanDokumu = puanDokumu;
+
+/**
+ * Gözetmenin kendi puanının dökümü (Puan Karnesi'ndeki puanla aynı kural):
+ * kendi süre/saat kaydı varsa ondan, yoksa sınavın planlanan saat ve süresinden.
+ */
+function gozetmenPuanDokumu(ex, pid) {
+    if (!ex) return null;
+    const k = (typeof getProctorDurationRecord === 'function') ? getProctorDurationRecord(ex, pid) : null;
+    const saat = (k && k.saat) || ex.time;
+    const sure = k ? parseInt(k.sure, 10) : (parseFloat(ex.duration) || 60);
+    const d = getSafeDate(ex.date, saat);
+    if (isNaN(d.getTime())) return null;
+    const dok = puanDokumu(d, sure, ex.id);
+    return Object.assign(dok, { saat, sure, kendiKaydi: !!k });
+}
+if (typeof window !== 'undefined') window.gozetmenPuanDokumu = gozetmenPuanDokumu;
 
 function timeToMins(timeStr) {
     if (!timeStr) return 0;
@@ -1195,8 +1245,9 @@ function kisitSuresiGectiMi(c, now) {
     if (!sonGun) return false;
     const p = String(sonGun).trim().split('-').map(x => parseInt(x, 10));
     let y, m, d;
+    const yilsiz = p.length === 2;
     if (p.length === 3) [y, m, d] = p;
-    else if (p.length === 2) { y = new Date(nowMs).getFullYear(); [m, d] = p; }
+    else if (yilsiz) { y = new Date(nowMs).getFullYear(); [m, d] = p; }
     else return false;
     if (!y || !m || !d) return false;
 
@@ -1207,10 +1258,44 @@ function kisitSuresiGectiMi(c, now) {
         const t = String(c.end).split(':').map(x => parseInt(x, 10));
         if (!isNaN(t[0])) { hh = t[0]; mm = isNaN(t[1]) ? 0 : t[1]; ss = 0; }
     }
-    const bitis = new Date(y, m - 1, d, hh, mm, ss).getTime();
+    let bitis = new Date(y, m - 1, d, hh, mm, ss).getTime();
+    // Eski yılsız (AA-GG) kayıt: bu yılki tarih 6 aydan eskiyse kişi gelecek yılı kastetmiştir
+    // (ör. Aralık'ta "05.01" girildi) — girildiği anda silinmesin.
+    if (yilsiz && bitis < nowMs - 183 * 86400000) bitis = new Date(y + 1, m - 1, d, hh, mm, ss).getTime();
     return !isNaN(bitis) && bitis <= nowMs;
 }
 if (typeof window !== 'undefined') window.kisitSuresiGectiMi = kisitSuresiGectiMi;
+
+/**
+ * Kısıt formundaki hızlı seçimler ("Kısıt Ayarlarım" → Belirli Tarih / Tarih Aralığı).
+ * Tarih seçimleri: bugun, yarin, buHafta (bugün → Pazar), gelecekHafta (Pzt → Paz)
+ * Saat seçimleri: tumGun, sabah, ogleden, aksam
+ * @returns {{tip:'date'|'daterange', tarih?:string, bas?:string, bit?:string} | {saatBas:string, saatBit:string} | null}
+ */
+function kisitHizliSecim(kod, now) {
+    const n = now instanceof Date ? new Date(now.getTime()) : new Date(typeof now === 'number' ? now : Date.now());
+    const gun = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const ekle = (dt, g) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + g);
+    const bugun = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    const pazaraKalan = (7 - bugun.getDay()) % 7;          // Pazar = 0 → bugün Pazar ise 0
+    switch (kod) {
+        case 'bugun': return { tip: 'date', tarih: gun(bugun) };
+        case 'yarin': return { tip: 'date', tarih: gun(ekle(bugun, 1)) };
+        case 'buHafta': return pazaraKalan === 0
+            ? { tip: 'date', tarih: gun(bugun) }
+            : { tip: 'daterange', bas: gun(bugun), bit: gun(ekle(bugun, pazaraKalan)) };
+        case 'gelecekHafta': {
+            const pzt = ekle(bugun, pazaraKalan + 1);
+            return { tip: 'daterange', bas: gun(pzt), bit: gun(ekle(pzt, 6)) };
+        }
+        case 'tumGun': return { saatBas: '00:00', saatBit: '23:59' };
+        case 'sabah': return { saatBas: '08:30', saatBit: '12:30' };
+        case 'ogleden': return { saatBas: '13:00', saatBit: '17:30' };
+        case 'aksam': return { saatBas: '17:00', saatBit: '21:00' };
+        default: return null;
+    }
+}
+if (typeof window !== 'undefined') window.kisitHizliSecim = kisitHizliSecim;
 
 /** DB'deki zamanı geçmiş kısıtları siler; silinen sayısını döndürür (kayıt/ekran işi çağırana kalır) */
 function zamaniGecmisKisitlariSil(now) {
@@ -1933,7 +2018,7 @@ function _futureSampleSlots(nowMs) {
             const wd = dt.getDay();
             if (wd === 0 || wd === 6) continue;
             const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-            ['09:30', '13:30', '17:00'].forEach(t => slots.push({ date: ds, time: t, duration: 90 }));
+            ['09:30', '13:30', '17:00'].forEach(t => slots.push({ date: ds, time: t, duration: 90, tahmini: true }));
         }
     }
     return slots;
@@ -1953,10 +2038,11 @@ function getFutureBalanceMap() {
     const slots = _futureSampleSlots(nowMs);
     const load = _forecastRemainingLoad();
     const ids = pool.map(s => String(s.id));
-    const ratios = {};
+    const ratios = {}, uygunSayisi = {};
     pool.forEach(s => {
         const ok = slots.length ? slots.filter(sl => isAvailable(s.name, sl.date, sl.time, sl.duration)).length : 1;
         ratios[String(s.id)] = slots.length ? ok / slots.length : 1;
+        uygunSayisi[String(s.id)] = slots.length ? ok : 0;
     });
 
     // Kalan görevler eşit paylaştırılır; ancak bir kişi müsait olduğu oturumların en fazla yarısını
@@ -1981,12 +2067,79 @@ function getFutureBalanceMap() {
         out[id] = {
             oran: ratios[id],
             beklenen: alloc[id] * avgPts,
-            kisitli: fair > 0 && alloc[id] < fair * 0.9
+            kisitli: fair > 0 && alloc[id] < fair * 0.9,
+            // Rapor için (Kısıt Yoğunluğu): adil pay ve ölçümün dayandığı oturumlar
+            adil: fair * avgPts,
+            uygun: uygunSayisi[id],
+            oturum: slots.length,
+            gercekOturum: slots.filter(sl => !sl.tahmini).length   // kalanı "tipik saat" varsayımı
         };
     });
     _futureBalanceCache.key = key; _futureBalanceCache.at = nowMs; _futureBalanceCache.value = out;
     return out;
 }
+
+/**
+ * 📊 KISIT YOĞUNLUĞU RAPORU (yönetici)
+ * Her aktif gözetmen için: gelecek sınav oturumlarının yüzde kaçına uygun, kısıt özeti,
+ * kalan dönemde beklenen pay ve adil pay, dönem sonu tahmini ve ortalamadan sapma.
+ * Atama sıralamasıyla aynı hesaptan (getFutureBalanceMap) gelir; ayrı bir tahmin yoktur.
+ * @returns {{ kisiler: Array, ozet: object }}
+ */
+function kisitYogunlukRaporu() {
+    const pool = getActiveProctorStaff(DB.staff || []);
+    const fut = getFutureBalanceMap();
+    const cMap = DB.constraints || {};
+    const now = Date.now();
+    const kisiler = pool.map(s => {
+        const f = fut[String(s.id)] || { oran: 1, beklenen: 0, adil: 0, uygun: 0, oturum: 0, gercekOturum: 0 };
+        const liste = (typeof getConstraintsForStaff === 'function' ? getConstraintsForStaff(s.name) : cMap[s.name]) || [];
+        let haftalikDk = 0, tarihKisiti = 0;
+        liste.forEach(c => {
+            if (c.day !== undefined && c.day !== null && c.day !== '') {
+                const bas = c.start ? timeToMins(c.start) : 0;
+                const bit = c.end ? timeToMins(c.end) : 1440;
+                haftalikDk += Math.max(0, bit - bas);
+            } else if ((c.date || c.endDate) && !(typeof kisitSuresiGectiMi === 'function' && kisitSuresiGectiMi(c, now))) {
+                tarihKisiti++;
+            }
+        });
+        const bugun = s.totalScore || 0;
+        return {
+            id: s.id, ad: s.name,
+            oran: f.oran, uygun: f.uygun, oturum: f.oturum, gercekOturum: f.gercekOturum,
+            haftalikSaat: Math.round(haftalikDk / 6) / 10,   // saat, 1 ondalık
+            tarihKisiti,
+            bugun: Math.round(bugun * 10) / 10,
+            beklenen: Math.round(f.beklenen),
+            adil: Math.round(f.adil),
+            payAcigi: Math.max(0, Math.round(f.adil - f.beklenen)),   // kısıt yüzünden adil paydan eksik
+            donemSonu: Math.round(bugun + f.beklenen),
+            kisitli: !!f.kisitli
+        };
+    });
+    const ort = kisiler.length ? kisiler.reduce((a, k) => a + k.donemSonu, 0) / kisiler.length : 0;
+    kisiler.forEach(k => {
+        k.sapma = Math.round(k.donemSonu - ort);
+        // yetisemiyor: az müsait VE dönemi ortalamanın altında bitirecek (atama sırası öne alsa da açık kapanmıyor)
+        k.durum = k.kisitli ? (k.sapma < 0 ? 'yetisemiyor' : 'az_musait') : 'normal';
+    });
+    const sira = { yetisemiyor: 0, az_musait: 1, normal: 2 };
+    kisiler.sort((a, b) => sira[a.durum] - sira[b.durum] || a.oran - b.oran || a.sapma - b.sapma);
+    return {
+        kisiler,
+        ozet: {
+            kisi: kisiler.length,
+            kisitli: kisiler.filter(k => k.kisitli).length,
+            yetisemiyor: kisiler.filter(k => k.durum === 'yetisemiyor').length,
+            ortalamaDonemSonu: Math.round(ort),
+            oturum: kisiler.length ? kisiler[0].oturum : 0,
+            gercekOturum: kisiler.length ? kisiler[0].gercekOturum : 0,
+            toplamPayAcigi: kisiler.reduce((a, k) => a + k.payAcigi, 0)
+        }
+    };
+}
+if (typeof window !== 'undefined') window.kisitYogunlukRaporu = kisitYogunlukRaporu;
 
 /** Atama sırası anahtarı: dönem sonu beklenen puan (küçük olan önce görev almalı) */
 function projectedTermScore(staff, futureMap) {

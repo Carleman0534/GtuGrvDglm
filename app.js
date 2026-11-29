@@ -9525,11 +9525,11 @@ function renderProfileDurationAlerts(myStaffId, staff) {
                             ${historyHtml}
                         </div>
                     </div>
-                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                        <button type="button" class="btn-primary" style="background: linear-gradient(135deg, #10b981, #059669); border: none; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 10px rgba(16,185,129,0.35);" onclick="confirmScheduledDuration('${ex.id}', ${scheduled})">
+                    <div class="sure-onay-eylem" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <button type="button" class="btn-primary sure-onay-btn" style="background: linear-gradient(135deg, #10b981, #059669); border: none; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 10px rgba(16,185,129,0.35);" onclick="confirmScheduledDuration('${ex.id}', ${scheduled})">
                             <span>✓</span> ${quickConfirmLabel(ex, myStaffId, scheduled)}
                         </button>
-                        <button type="button" class="btn-secondary" style="background: rgba(249, 115, 22, 0.15); border: 1.5px solid #f97316; color: #fb923c; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" onclick="openUpdateDurationModal('${ex.id}')">
+                        <button type="button" class="btn-secondary sure-farkli-btn" style="background: rgba(249, 115, 22, 0.15); border: 1.5px solid #f97316; color: #fb923c; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" onclick="openUpdateDurationModal('${ex.id}')">
                             <span>⏱️</span> Saat veya süre farklı
                         </button>
                     </div>
@@ -11476,6 +11476,37 @@ window.vcgClearAll = function() {
     showToast('Tüm haftalik kisitlariniz temizlendi.', 'info');
 };
 
+/**
+ * "Kısıt Ayarlarım" hızlı seçim düğmeleri: formu doldurur (kaydetmez; "+ Ekle" ile kaydedilir).
+ * Tarih ve saat seçimleri birbirinden bağımsızdır: ör. "Gelecek hafta" + "Öğleden sonra".
+ */
+window.applyConstraintQuickPick = function(kod, btn) {
+    const s = (typeof kisitHizliSecim === 'function') ? kisitHizliSecim(kod, new Date()) : null;
+    if (!s) return;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    if (s.tip) {
+        set('profile-constraint-type', s.tip);
+        if (s.tip === 'date') set('profile-constraint-date', s.tarih);
+        else { set('profile-constraint-daterange-start', s.bas); set('profile-constraint-daterange-end', s.bit); }
+        toggleDateConstraintFields();
+    } else {
+        set('profile-constraint-start', s.saatBas);
+        set('profile-constraint-end', s.saatBit);
+    }
+    // Aynı gruptaki seçili düğmeyi işaretle
+    const grup = btn && btn.closest('.kisit-hizli-grup');
+    if (grup) grup.querySelectorAll('button').forEach(b => b.classList.toggle('secili', b === btn));
+    const ozet = document.getElementById('kisit-hizli-ozet');
+    if (ozet) {
+        const tip = document.getElementById('profile-constraint-type')?.value;
+        const t = tip === 'date'
+            ? formatTarih(document.getElementById('profile-constraint-date')?.value)
+            : `${formatTarih(document.getElementById('profile-constraint-daterange-start')?.value)} – ${formatTarih(document.getElementById('profile-constraint-daterange-end')?.value)}`;
+        const st = `${document.getElementById('profile-constraint-start')?.value}–${document.getElementById('profile-constraint-end')?.value}`;
+        ozet.textContent = `Seçim: ${t || 'tarih seçin'}, ${st}. Kaydetmek için "+ Ekle"ye basın.`;
+    }
+};
+
 window.toggleDateConstraintFields = function() {
     const type = document.getElementById('profile-constraint-type')?.value;
     const dateGrp      = document.getElementById('profile-constraint-date-group');
@@ -11532,8 +11563,9 @@ function handleProfileConstraintAdd() {
     } else if (type === 'date') {
         const dateVal = document.getElementById('profile-constraint-date').value; // YYYY-MM-DD
         if (!dateVal) { alert("Lütfen tarih seçin!"); return; }
-        const parts = dateVal.split('-');
-        newConstraint.date = `${parts[1]}-${parts[2]}`; // MM-DD formati logic.js uyumlu
+        // Tam tarih (YYYY-AA-GG) saklanır. Eskiden yılsız AA-GG saklanıyordu: Aralık'ta Ocak için girilen
+        // kısıt bu yılın tarihi sayılıp hemen siliniyor ve her yıl aynı gün tekrar çakışıyordu.
+        newConstraint.date = dateVal;
     } else if (type === 'daterange') {
         const startVal = document.getElementById('profile-constraint-daterange-start').value;
         const endVal = document.getElementById('profile-constraint-daterange-end').value;
@@ -12749,6 +12781,30 @@ function toggleNotifPanel() {
     }
 }
 
+/**
+ * Bu kişiye "Pazar yerinde yeni bir görev var" diye gösterilecek açık pazar talebi mi?
+ * Pazar talebi: takas değil, alıcısı yok (type 'market'); açık: 'pending' (yeni) ya da 'open' (eski kayıt).
+ * Kendi açtığı, gizlediği, zaten gözetmeni olduğu ya da başlamış sınavın talebi gösterilmez.
+ */
+function isOpenMarketRequestForMe(r, myStaffId, now = Date.now()) {
+    if (!r || !myStaffId) return false;
+    const takas = r.type === 'direct_swap' || r.type === 'smart_swap';   // swap_market.js → isSwapReq
+    const pazar = !takas && (r.type === 'market' || r.receiverId === null || r.receiverId === undefined);
+    if (!pazar || !(r.status === 'pending' || r.status === 'open')) return false;
+    if (String(r.initiatorId) === String(myStaffId)) return false;
+    let gizlenen = [];
+    try { gizlenen = JSON.parse(localStorage.getItem(`dismissed_requests_${myStaffId}`) || '[]').map(String); } catch (e) { /* yoksay */ }
+    if (gizlenen.includes(String(r.id))) return false;
+    const ex = (DB.exams || []).find(e => String(e.id) === String(r.examId));
+    if (ex) {
+        if (typeof isStaffProctorById === 'function' && isStaffProctorById(ex, myStaffId)) return false;
+        const bas = getSafeDate(ex.date, ex.time);
+        if (!isNaN(bas.getTime()) && bas.getTime() <= now) return false;
+    }
+    return true;
+}
+window.isOpenMarketRequestForMe = isOpenMarketRequestForMe;
+
 function getNotifications() {
     const myStaffId = localStorage.getItem('myStaffId');
     const notifs = [];
@@ -12787,17 +12843,16 @@ function getNotifications() {
     // 2. Takas Talepleri ve Pazar Yeri (Marketplace) Güncellemeleri
     if (myStaffId) {
         // Pazar Yerindeki Açik Görevler (Initiator ben değilsem ve sinav bitmediyse)
-        const openMarketplace = (DB.requests || []).filter(r => 
-            r.status === 'open' && 
-            String(r.initiatorId) !== String(myStaffId)
-        );
+        // Görev Pazarı (swap_market.js) talepleri 'pending' durumunda ve alıcısız açılır; eski kayıtlar 'open'.
+        // Eskiden yalnızca 'open' aranıyordu, bu yüzden pazar bildirimleri hiç görünmüyordu.
+        const openMarketplace = (DB.requests || []).filter(r => isOpenMarketRequestForMe(r, myStaffId));
 
         openMarketplace.forEach(req => {
             notifs.push({
                 type: 'marketplace',
                 title: 'Açik Görev',
                 message: `Pazar yerinde yeni bir görev var: "${req.examName}"`,
-                time: req.timestamp,
+                time: req.timestamp || (req.createdAt ? new Date(req.createdAt).getTime() : Date.now()),
                 icon: '🛒'
             });
         });
@@ -15343,6 +15398,168 @@ window.showStaffReportModal = (id) => {
     document.getElementById('modal-staff-report').classList.remove('hidden');
 };
 
+// ===== 📊 KISIT YOĞUNLUĞU RAPORU (yönetici) =====
+/**
+ * Kimin ne kadar kısıtlı olduğunu ve bunun dönem sonu puanına etkisini gösterir.
+ * Hesap logic.js → kisitYogunlukRaporu (atama sıralamasıyla aynı "dönem sonu beklenen puan").
+ */
+window.openKisitYogunlukRaporu = function () {
+    if (typeof kisitYogunlukRaporu !== 'function') return;
+    const r = kisitYogunlukRaporu();
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const n = (x) => Number(x).toLocaleString('tr-TR');
+    const isaretli = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + n(Math.abs(x));
+    const DURUM = {
+        yetisemiyor: { ikon: '⛔', ad: 'Yetişemiyor', renk: '#ef4444', ipucu: 'Az müsait ve dönemi ortalamanın altında bitirecek: atama sırası öne alsa da açık kapanmıyor.' },
+        az_musait: { ikon: '⚠️', ad: 'Az müsait', renk: '#f59e0b', ipucu: 'Kalan dönemde adil payının altında görev alabilir; şu an ortalamanın üstünde.' },
+        normal: { ikon: '✓', ad: 'Payını alabilir', renk: '#64748b', ipucu: 'Kalan sınav yüküne göre kısıtları adil payını almasına engel değil.' }
+    };
+    const o = r.ozet;
+    const olcum = o.gercekOturum >= o.oturum
+        ? `takvimdeki gelecek <b>${o.oturum}</b> sınav oturumu`
+        : `takvimdeki <b>${o.gercekOturum}</b> gelecek oturum ve önümüzdeki 4 haftanın tipik saatleri (toplam ${o.oturum})`;
+
+    const satirlar = r.kisiler.map(k => {
+        const d = DURUM[k.durum];
+        const yuzde = Math.round(k.oran * 100);
+        const kisitMetni = [k.haftalikSaat ? `Haftalık ${String(k.haftalikSaat).replace('.', ',')} sa` : '', k.tarihKisiti ? `${k.tarihKisiti} tarih` : '']
+            .filter(Boolean).join(' · ') || '—';
+        return `
+            <tr title="${esc(k.ad)}: ${k.uygun}/${k.oturum} oturuma uygun (%${yuzde}). ${esc(d.ipucu)}">
+                <td><strong>${esc(k.ad)}</strong></td>
+                <td><span class="ky-durum" style="--ky-renk:${d.renk};"><span aria-hidden="true">${d.ikon}</span> ${d.ad}</span></td>
+                <td style="min-width:120px;">
+                    <div class="ky-cubuk" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${yuzde}" aria-label="Müsaitlik yüzde ${yuzde}">
+                        <span style="width:${Math.max(2, yuzde)}%;"></span>
+                    </div>
+                    <div class="ky-alt">%${yuzde} · ${k.uygun}/${k.oturum} oturum</div>
+                </td>
+                <td style="white-space:nowrap;">${kisitMetni}</td>
+                <td style="text-align:right;">${n(k.bugun)}</td>
+                <td style="text-align:right; white-space:nowrap;">${n(k.beklenen)} <span class="ky-alt">/ ${n(k.adil)}</span>${k.payAcigi ? `<div class="ky-alt">−${n(k.payAcigi)} eksik</div>` : ''}</td>
+                <td style="text-align:right; white-space:nowrap;"><strong>${n(k.donemSonu)}</strong><div class="ky-alt">${isaretli(k.sapma)} ort.</div></td>
+            </tr>`;
+    }).join('');
+
+    let modal = document.getElementById('modal-kisit-yogunluk');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-kisit-yogunluk';
+        modal.className = 'modal hidden';
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div class="modal-content ky-modal" style="max-width:980px; width:96vw;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:0.4rem;">
+                <h2 style="margin:0; font-size:1.2rem;">📊 Kısıt Yoğunluğu</h2>
+                <button type="button" class="btn-secondary" style="padding:2px 10px;" onclick="document.getElementById('modal-kisit-yogunluk').classList.add('hidden')" aria-label="Kapat">✕</button>
+            </div>
+            <p style="margin:0 0 0.8rem; font-size:0.8rem; color:var(--text-muted); line-height:1.5;">
+                Müsaitlik, ${olcum} üzerinden ölçülür. Atama sırası zaten "dönem sonu beklenen puana" göre yapılır:
+                az müsait kişi, müsait olduğu sınavlarda öne geçer. Bu tablo, buna rağmen kimin geride kalacağını gösterir.
+            </p>
+            ${o.gercekOturum < 10 ? `<div class="ky-uyari" role="note">ℹ️ Takvimde şu an yalnızca <b>${o.gercekOturum}</b> gelecek sınav oturumu var; ölçüm büyük ölçüde tipik saat varsayımına dayanıyor.
+                En doğru sonuç için toplu sınav programını önce <b>taslak</b> olarak girip bu raporu yayından önce açın: taslak sınavlar da ölçüme katılır.</div>` : ''}
+            <div class="ky-ozet">
+                <div><span class="ky-ozet-sayi">${o.yetisemiyor}</span><span>⛔ Yetişemiyor</span></div>
+                <div><span class="ky-ozet-sayi">${o.kisitli}</span><span>⚠️ Az müsait (toplam)</span></div>
+                <div><span class="ky-ozet-sayi">${n(o.toplamPayAcigi)}</span><span>Kısıt yüzünden adil paydan eksik puan</span></div>
+                <div><span class="ky-ozet-sayi">${n(o.ortalamaDonemSonu)}</span><span>Ortalama dönem sonu puanı</span></div>
+            </div>
+            <div class="table-container" style="max-height:55vh; overflow:auto;">
+                <table class="ky-tablo" style="width:100%; font-size:0.8rem;">
+                    <thead><tr>
+                        <th>Kişi</th><th>Durum</th><th>Müsaitlik</th><th>Kısıtlar</th>
+                        <th style="text-align:right;">Bugünkü puan</th>
+                        <th style="text-align:right;" title="Kalan dönemde müsaitliğine göre beklenen pay / herkes eşit müsait olsaydı adil pay">Kalan pay / adil</th>
+                        <th style="text-align:right;" title="Bugünkü puan + beklenen pay; altında ortalamadan fark">Dönem sonu</th>
+                    </tr></thead>
+                    <tbody>${satirlar}</tbody>
+                </table>
+            </div>
+            <details style="margin-top:0.8rem; font-size:0.8rem;">
+                <summary style="cursor:pointer; font-weight:700;">"Yetişemiyor" olanlar için seçenekler</summary>
+                <ul style="margin:0.5rem 0 0 1.1rem; line-height:1.6; color:var(--text-secondary);">
+                    <li>Kısıtlarını birlikte gözden geçirin: haftalık kapalı saatlerin hepsi gerçekten ders/toplantı mı?</li>
+                    <li>Sınav dışı görevleri (tercih günü vb.) önce bu kişilere verin.</li>
+                    <li>Dönem sonundaki açığı bir sonraki döneme taban puan farkı olarak aktarın ya da affedin (bölüm kararı).</li>
+                </ul>
+            </details>
+        </div>`;
+    modal.classList.remove('hidden');
+};
+
+// ===== "PUANIM NASIL HESAPLANDI?" =====
+/**
+ * Puan Karnesi'nde bir sınavın puanına dokunulunca dakika dakika döküm gösterir.
+ * Hesap logic.js → gozetmenPuanDokumu (puanla aynı fonksiyon; toplam her zaman aynı çıkar).
+ */
+window.puanDokumuGoster = function (examId) {
+    const ex = (DB.exams || []).find(e => String(e.id) === String(examId));
+    const pid = localStorage.getItem('myStaffId');
+    if (!ex || typeof gozetmenPuanDokumu !== 'function') return;
+    const dok = gozetmenPuanDokumu(ex, pid);
+    if (!dok) { showToast('Bu görevin puan dökümü hesaplanamadı (tarih/saat eksik).', 'error'); return; }
+
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sayi = (x) => String(x).replace('.', ',');
+    const K = (typeof KATSAYILAR !== 'undefined' && KATSAYILAR) || {};
+    const B = (typeof BONUSLAR !== 'undefined' && BONUSLAR) || {};
+    const bitis = (() => { const [h, m] = String(dok.saat).split(':').map(Number); const t = h * 60 + m + dok.sure; return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; })();
+    const kaynak = dok.kendiKaydi ? 'sizin onayladığınız saat ve süre' : 'sınavın planlanan saat ve süresi';
+
+    // 4 sütun (telefona sığsın): neden, saatin altında küçük yazı
+    const satirlar = dok.satirlar.map(s => `
+        <tr>
+            <td><div style="white-space:nowrap; font-weight:600;">${s.bas}–${s.bit}</div>
+                <div style="font-size:0.7rem; color:var(--text-muted); line-height:1.3;">${esc(s.aciklama).replace(/(\d)\.(\d)/g, '$1,$2')}</div></td>
+            <td style="text-align:right; white-space:nowrap;">${s.dk} dk</td>
+            <td style="text-align:center; font-weight:700; white-space:nowrap;">×${sayi(s.katsayi)}</td>
+            <td style="text-align:right; font-weight:700; white-space:nowrap;">${sayi(s.puan.toFixed(2))}</td>
+        </tr>`).join('');
+
+    let modal = document.getElementById('modal-puan-dokumu');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-puan-dokumu';
+        modal.className = 'modal hidden';
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width:560px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:0.6rem;">
+                <h2 style="margin:0; font-size:1.15rem;">ⓘ Puanım nasıl hesaplandı?</h2>
+                <button type="button" class="btn-secondary" style="padding:2px 10px;" onclick="document.getElementById('modal-puan-dokumu').classList.add('hidden')" aria-label="Kapat">✕</button>
+            </div>
+            <div style="font-size:0.88rem; margin-bottom:0.2rem;"><strong>${esc(ex.name)}</strong></div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.8rem;">
+                📅 ${esc(formatTarih(ex.date))} (${dok.haftaSonu ? 'hafta sonu' : 'hafta içi'}) · ⏰ ${esc(dok.saat)}–${bitis} · ⏱️ ${dok.sure} dk
+                <br>Hesapta ${kaynak} kullanıldı.
+            </div>
+            <div class="table-container">
+                <table class="puan-dokumu-tablo" style="width:100%; font-size:0.82rem;">
+                    <thead><tr><th>Saat / neden</th><th style="text-align:right;">Süre</th><th>Katsayı</th><th style="text-align:right;">Puan</th></tr></thead>
+                    <tbody>${satirlar}</tbody>
+                    <tfoot><tr><td colspan="3" style="font-weight:800;">Toplam (dakika × katsayı)</td><td style="text-align:right; font-weight:800; color:#818cf8;">${sayi(dok.toplam.toFixed(2))}</td></tr></tfoot>
+                </table>
+            </div>
+            <details style="margin-top:0.9rem; font-size:0.8rem;">
+                <summary style="cursor:pointer; font-weight:700;">📘 Puan kuralları</summary>
+                <ul style="margin:0.5rem 0 0 1.1rem; line-height:1.6; color:var(--text-secondary);">
+                    <li>Her görev dakikası bir katsayıyla çarpılır; puan = dakika × katsayı.</li>
+                    <li>Hafta içi 08:30–17:00: <b>×${sayi(K.HAFTA_ICI_MESAI)}</b>, 17:00 sonrası: <b>×${sayi(K.HAFTA_ICI_AKSAM)}</b>.</li>
+                    <li>Hafta sonu gündüz: <b>×${sayi(K.HAFTA_SONU_GUNDUZ)}</b>, akşam: <b>×${sayi(K.HAFTA_SONU_AKSAM)}</b>.</li>
+                    <li>17:00'den sonra her saat katsayı <b>+0,15</b> artar (17–18: ×${sayi(K.HAFTA_ICI_AKSAM)}, 18–19: ×${sayi(Math.round((K.HAFTA_ICI_AKSAM + 0.15) * 100) / 100)} …).</li>
+                    <li>10:00'dan önceki dakikalara erken saat eki: <b>+${sayi(B.ERKEN_KUS)}</b>.</li>
+                    <li>Farklı saatte başladıysa ya da farklı sürdüyse süre teyidinde düzeltin; puan buna göre yeniden hesaplanır.</li>
+                </ul>
+            </details>
+        </div>`;
+    modal.classList.remove('hidden');
+};
+
 // ===== KARNE (SCORECARD) MODÜLÜ =====
 /**
  * "Puanlar eşitken neden mesai dışı / hafta sonu görevlerim farklı?" sorusunun kişisel yanıtı.
@@ -15568,7 +15785,7 @@ window.renderScorecard = function() {
                                     <td style="color:#cbd5e1; font-weight:600; white-space:nowrap;">${formatTarih(t.date)} (${t.time})</td>
                                     <td><strong style="color:#fff;">${t.name}</strong></td>
                                     <td><span class="badge-location" style="font-size:0.75rem;">${t.location}</span></td>
-                                    <td style="color:#818cf8; font-weight:700; text-align:right;">+${t.score.toFixed(1)}</td>
+                                    <td style="text-align:right;"><button type="button" class="puan-dokumu-btn" onclick="puanDokumuGoster('${String(t.id).replace(/'/g, "\\'")}')" title="Puanım nasıl hesaplandı?">+${t.score.toFixed(1)} <span aria-hidden="true">ⓘ</span></button></td>
                                 </tr>
                             `).join('')}
                         </tbody>

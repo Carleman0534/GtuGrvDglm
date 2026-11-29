@@ -6773,3 +6773,72 @@ a.sb-link { display: inline-block; }/* "Neden ben?" atama anındaki tablo (atama
 .aktif-kullanici-not { font-size: 0.72rem; color: var(--text-muted); border-top: 1px solid var(--glass-border, rgba(148,163,184,0.25)); padding-top: 8px; }
 #modal-aktif-kullanicilar .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #modal-aktif-kullanicilar .modal-header h3 { margin: 0; font-size: 1.05rem; }
+
+/* ===== "Puanım nasıl hesaplandı?" (Puan Karnesi) ===== */
+.puan-dokumu-btn {
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    color: #818cf8;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 3px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.puan-dokumu-btn:hover,
+.puan-dokumu-btn:focus-visible { background: rgba(99, 102, 241, 0.22); outline: none; }
+.puan-dokumu-btn span { font-size: 0.75rem; opacity: 0.8; }
+.puan-dokumu-tablo th, .puan-dokumu-tablo td { padding: 6px 8px; }
+.puan-dokumu-tablo tfoot td { border-top: 1px solid var(--glass-border); }
+
+/* ===== Kısıt Ayarlarım: hızlı seçim ===== */
+.kisit-hizli { display: flex; flex-direction: column; gap: 8px; margin-bottom: 1rem; }
+.kisit-hizli-grup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kisit-hizli-etiket { font-size: 0.75rem; font-weight: 700; color: var(--text-muted); min-width: 96px; }
+.kisit-hizli-grup button {
+    background: rgba(99, 102, 241, 0.08);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.kisit-hizli-grup button:hover { border-color: var(--primary); }
+.kisit-hizli-grup button.secili { background: var(--primary); border-color: var(--primary); color: #fff; }
+.kisit-hizli-ozet { font-size: 0.75rem; color: var(--text-muted); }
+@media (max-width: 768px) {
+    .kisit-hizli-etiket { width: 100%; min-width: 0; }
+    .kisit-hizli-grup button { min-height: 38px; }
+}
+@media (max-width: 768px) {
+    /* Genel mobil kural tüm tablolara min-width: 620px veriyor; puan dökümü ekrana sığsın */
+    .puan-dokumu-tablo { min-width: 0 !important; }
+    .puan-dokumu-tablo th, .puan-dokumu-tablo td { padding: 6px 5px; }
+}
+
+/* ===== 📊 Kısıt Yoğunluğu raporu (yönetici) ===== */
+.ky-ozet { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 0.9rem; }
+.ky-ozet > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 12px; font-size: 0.75rem; color: var(--text-muted); }
+.ky-ozet-sayi { font-size: 1.35rem; font-weight: 800; color: var(--text-primary); line-height: 1.1; }
+.ky-tablo th, .ky-tablo td { padding: 7px 8px; vertical-align: middle; }
+.ky-tablo thead th { position: sticky; top: 0; background: var(--glass-bg, #fff); z-index: 1; }
+body.dark-theme .ky-tablo thead th { background: #111827; }
+.ky-tablo tbody tr:hover { background: rgba(100, 116, 139, 0.08); }
+.ky-durum { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; color: var(--text-primary); background: color-mix(in srgb, var(--ky-renk) 16%, transparent); border: 1px solid color-mix(in srgb, var(--ky-renk) 45%, transparent); }
+.ky-cubuk { height: 8px; border-radius: 4px; background: rgba(100, 116, 139, 0.18); overflow: hidden; }
+.ky-cubuk > span { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
+.ky-alt { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+/* Rapor/döküm pencereleri: uygulamanın diğer pencereleri gibi düz lacivert zemin; içerideki yazı
+   renkleri koyu zemine göre sabit (açık temada da okunur, arka plan içerikle karışmaz) */
+#modal-kisit-yogunluk .modal-content, #modal-puan-dokumu .modal-content {
+    background: #0f172a !important; color: #e2e8f0;
+    --text-primary: #f1f5f9; --text-secondary: #cbd5e1; --text-muted: #94a3b8;
+    --glass-border: rgba(255, 255, 255, 0.12);
+}
+#modal-kisit-yogunluk h2, #modal-puan-dokumu h2 { color: #f8fafc; }
+.ky-tablo thead th, body.dark-theme .ky-tablo thead th { background: #1e293b; color: #e2e8f0; }
+.ky-uyari { font-size: 0.78rem; line-height: 1.5; padding: 8px 12px; margin-bottom: 0.8rem; border-radius: 10px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.1); }
+#modal-kisit-yogunluk .ky-cubuk > span { background: #60a5fa; }
