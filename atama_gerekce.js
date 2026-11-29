@@ -132,6 +132,7 @@
     // --- O anın fotoğrafı ---
     // Atama kuralı (logic.js findBestProctor ile aynı):
     //   sınav görevleri  → dönem sonu beklenen puan (bugünkü puan + kalan dönemde müsaitliğe göre beklenen pay)
+    //                      − az müsaitlik önceliği (logic.js nadirlikPayi)
     //   sınav dışı görev → sınav dışı puan
     function snapshot(ex, pid, method) {
         if (!window.DB || !Array.isArray(DB.staff) || !ex || !ex.date || !ex.time) return null;
@@ -145,7 +146,9 @@
         const scoreBefore = (s) => round2((Number(s[field]) || 0) - (onExam.includes(S(s.id)) ? exScore : 0));
         let fut = null;
         if (!nonExam && typeof getFutureBalanceMap === 'function') { try { fut = getFutureBalanceMap(); } catch (e) { fut = null; } }
-        const extra = (s) => (fut && fut[S(s.id)] ? fut[S(s.id)].beklenen || 0 : 0);
+        // logic.js atamaSiraDegeri ile aynı: + kalan dönemde beklenen pay − az müsaitlik (nadirlik) önceliği
+        const np = (s) => (fut && typeof nadirlikPayi === 'function' ? nadirlikPayi(s, fut, exScore) : 0);
+        const extra = (s) => (fut && fut[S(s.id)] ? fut[S(s.id)].beklenen || 0 : 0) - np(s);
         const key = (s) => scoreBefore(s) + extra(s);
 
         const myKey = key(me);
@@ -168,6 +171,8 @@
         if (fut && fut[S(pid)]) {
             snap.bp = round2(fut[S(pid)].beklenen);       // kalan dönemde beklenen pay
             if (fut[S(pid)].kisitli) snap.kz = true;        // kalan dönemde az müsait
+            const npMe = np(me);
+            if (npMe > 0.005) snap.np = round2(npMe);       // az müsaitlik (nadirlik) önceliği
         }
         // Atama anındaki tablo: herkesin durumu ve sıralama değeri (kısıt varsa saatleriyle)
         // Satır: [kimlik, durum, sıralama değeri, o anki puan (görevin türüne göre: sınav gözetmenliği
@@ -268,7 +273,8 @@
         const exScore = Number(ex.score) || 0;
         let fut = null;
         if (!nonExam && typeof getFutureBalanceMap === 'function') { try { fut = getFutureBalanceMap(); } catch (e) { fut = null; } }
-        const key = (s) => round2((Number(s[field]) || 0) - (onExam.includes(S(s.id)) ? exScore : 0) + (fut && fut[S(s.id)] ? fut[S(s.id)].beklenen || 0 : 0));
+        const np = (s) => (fut && typeof nadirlikPayi === 'function' ? nadirlikPayi(s, fut, exScore) : 0);
+        const key = (s) => round2((Number(s[field]) || 0) - (onExam.includes(S(s.id)) ? exScore : 0) + (fut && fut[S(s.id)] ? fut[S(s.id)].beklenen || 0 : 0) - np(s));
         return { key, kural: nonExam ? 'sinavdisi' : (fut ? 'donem' : 'puan') };
     }
 
@@ -396,7 +402,9 @@
         const donemli = r.k === 'donem';
         const puanHucre = (x) => {
             if (x.puan == null) return n(x.deger);
-            const ek = donemli && Math.abs(x.deger - x.puan) >= 0.05 ? `<small class="atama-gerekce-kisit"> + beklenen pay ${n(x.deger - x.puan)} = ${n(x.deger)}</small>` : '';
+            // Fark = kalan dönemde beklenen pay − az müsaitlik önceliği (ikisi birlikte "müsaitlik düzeltmesi")
+            const fark = x.deger - x.puan;
+            const ek = donemli && Math.abs(fark) >= 0.05 ? `<small class="atama-gerekce-kisit"> ${fark >= 0 ? '+' : '−'} müsaitlik düzeltmesi ${n(Math.abs(fark))} = ${n(x.deger)}</small>` : '';
             return `${n(x.puan)}${ek}`;
         };
         // Sistemin önerisi: uygun olanlar (ve atanan kişi) arasında sıralama değeri en düşük olan
@@ -406,7 +414,7 @@
         const esitSayisi = adaylar.filter(x => !x.ben && Math.abs(x.deger - benimDeger) < 0.005).length;
         const esitMetni = esitSayisi ? ` Sizinle <strong>eşit</strong> değerde ${esitSayisi} kişi daha vardı; eşitlikte görev bu kişilerden birine verilir ve sıra size geldi.` : '';
         const ust = oneri && oneri.ben
-            ? `<div class="atama-gerekce-oneri-tamam">✅ ${yaklasik ? 'Bugünkü verilere göre de' : 'Atama anında'} sistemin bu görev için önerdiği kişi <strong>sizdiniz</strong>: o saatte uygun olanlar arasında ${sinavDisi ? 'sınav dışı görev puanı' : (donemli ? 'sıralama değeri (sınav gözetmenliği puanı + beklenen pay)' : 'sınav gözetmenliği puanı')} en düşük olan ${esitSayisi ? 'kişilerden biri ' : ''}sizdiniz.${esitMetni}</div>`
+            ? `<div class="atama-gerekce-oneri-tamam">✅ ${yaklasik ? 'Bugünkü verilere göre de' : 'Atama anında'} sistemin bu görev için önerdiği kişi <strong>sizdiniz</strong>: o saatte uygun olanlar arasında ${sinavDisi ? 'sınav dışı görev puanı' : (donemli ? 'sıralama değeri (sınav gözetmenliği puanı + beklenen pay − az müsaitlik önceliği)' : 'sınav gözetmenliği puanı')} en düşük olan ${esitSayisi ? 'kişilerden biri ' : ''}sizdiniz.${esitMetni}</div>`
             : `<div class="atama-gerekce-oneri-farkli">ℹ️ ${yaklasik ? 'Bugünkü verilere göre' : 'Atama anında'} sistemin önerisi <strong>${esc(ad(oneri.id))}</strong> olurdu (${puanAdi.toLocaleLowerCase('tr')} ${puanHucre(oneri)}, sizinki ${puanHucre({ puan: r.p, deger: benimDeger })}).${r.y && METHOD_TEXT[r.y] && !yaklasik ? ' ' + METHOD_TEXT[r.y] : ''}</div>`;
         const tur = sinavDisi
             ? `<div class="atama-gerekce-note">📋 Bu bir <strong>sınav dışı görev</strong>; karşılaştırma yalnızca <strong>sınav dışı görev puanlarıyla</strong> yapılır (sınav gözetmenliği puanı sayılmaz).</div>`
@@ -424,7 +432,7 @@
         const aciklama = sinavDisi
             ? `Tablo, ${zaman} sınav dışı görev puanına (bu görev hariç) göre <strong>en yüksekten en düşüğe</strong> sıralıdır.`
             : donemli
-                ? `Tablo, ${zaman} sınav gözetmenliği puanına (bu görev hariç) kalan dönemde müsaitliğe göre beklenen pay eklenerek bulunan değere (dönem sonu beklenen puan) göre <strong>en yüksekten en düşüğe</strong> sıralıdır.`
+                ? `Tablo, ${zaman} sınav gözetmenliği puanına (bu görev hariç) kalan dönemde müsaitliğe göre beklenen pay eklenip, zamanının çoğu kısıtlı olanlar için bu görevde az müsaitlik önceliği düşülerek bulunan değere göre <strong>en yüksekten en düşüğe</strong> sıralıdır.`
                 : `Tablo, ${zaman} sınav gözetmenliği puanına (bu görev hariç) göre <strong>en yüksekten en düşüğe</strong> sıralıdır.`;
         return `<details class="atama-gerekce-blok atama-gerekce-tablo" open>
             <summary class="atama-gerekce-baslik">📸 ${yaklasik ? 'Tablo (bugünkü verilerle — bu atamanın anlık kaydı yok)' : 'Atama anındaki tablo'}</summary>
@@ -499,7 +507,7 @@
         // ⚖️ Sıralama: önünüzdekiler neden seçilmedi
         const puanAdi = r.k === 'sinavdisi' ? 'Bu görev hariç sınav dışı görev puanınız' : 'Bu görev hariç sınav gözetmenliği puanınız';
         let sira = `<div class="atama-gerekce-blok"><div class="atama-gerekce-baslik">⚖️ Sıralama (${zaman})</div>
-            <div>${puanAdi}: <strong>${sayi(r.p)}</strong>${r.bp != null ? ` + kalan dönemde beklenen pay <strong>${sayi(Math.round(r.bp))}</strong>` : ''} → <strong>${r.r}.</strong> sıra / ${r.n}</div>`;
+            <div>${puanAdi}: <strong>${sayi(r.p)}</strong>${r.bp != null ? ` + kalan dönemde beklenen pay <strong>${sayi(Math.round(r.bp))}</strong>` : ''}${r.np ? ` − az müsaitlik önceliği <strong>${sayi(Math.round(r.np))}</strong>` : ''} → <strong>${r.r}.</strong> sıra / ${r.n}</div>`;
         if (r.d) {
             const rows = [];
             if (s.kisit) rows.push(`<li><strong>${s.kisit}</strong> kişinin o saatte kısıtı vardı (ders, izin vb.)</li>`);
@@ -520,6 +528,7 @@
             }
         }
         if (r.kz) sira += `<div class="atama-gerekce-note">📅 Kısıtlarınız nedeniyle dönemin kalanında daha az sınava girebileceğiniz öngörüldü; müsait olduğunuz sınavlarda önceliğiniz yükseldi.</div>`;
+        if (r.np) sira += `<div class="atama-gerekce-note">📅 Zamanınızın büyük kısmı kısıtlı olduğu için uygun olduğunuz bu görevde <strong>${sayi(Math.round(r.np))}</strong> puan öncelik aldınız (görevin puanı × kısıtlı olduğunuz zaman oranı): ileride size uygun görev çıkma olasılığı daha düşük.</div>`;
         sira += '</div>';
         html += sira;
 
@@ -545,7 +554,7 @@
             </div>`;
         }
 
-        const kuralKisa = { donem: 'dönem sonu beklenen puan (bugünkü puan + kalan dönemde müsaitliğinize göre beklenen pay)', puan: 'toplam puan', sinavdisi: 'sınav dışı puan' }[r.k || 'puan'];
+        const kuralKisa = { donem: 'dönem sonu beklenen puan (bugünkü puan + kalan dönemde müsaitliğinize göre beklenen pay − zamanı çok kısıtlı olanlara az müsaitlik önceliği)', puan: 'toplam puan', sinavdisi: 'sınav dışı puan' }[r.k || 'puan'];
         html += `<p class="atama-gerekce-foot">Kural: o saatte uygun olanlar arasından <strong>${kuralKisa}</strong> en düşük olan görev alır.${info.approx ? ' Bu görevin atama anı kaydı yok; sıralama bugünkü verilerle hesaplandı.' : ''} Yanlışlık olduğunu düşünüyorsanız yöneticiye bildirebilirsiniz.</p>`;
         return html;
     }

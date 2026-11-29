@@ -69,7 +69,7 @@ test('Gözetmenin dökümü Puan Karnesi\'ndeki puanla aynı (kendi süresi vars
 });
 
 test('Puan Karnesi\'nde her sınav puanı dökümü açar', () => {
-    const src = oku('app.js');
+    const src = oku('raporlar.js');   // Puan Karnesi ve döküm app.js'ten taşındı
     assert.match(src, /class="puan-dokumu-btn" onclick="puanDokumuGoster\(/);
     assert.match(src, /window\.puanDokumuGoster = function \(examId\)[\s\S]*?gozetmenPuanDokumu\(ex, pid\)/);
 });

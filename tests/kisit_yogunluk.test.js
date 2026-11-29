@@ -79,6 +79,6 @@ test('Geçmiş tarih kısıtı sayılmaz, gelecektekiler sayılır', () => {
 test('Yönetici araçlarında düğme var ve pencereyi açar', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     assert.match(html, /id="btn-nav-kisit-yogunluk"[^>]*onclick="openKisitYogunlukRaporu\(\)"/);
-    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const src = fs.readFileSync(path.join(ROOT, 'raporlar.js'), 'utf8');   // app.js'ten taşındı
     assert.match(src, /window\.openKisitYogunlukRaporu = function \(\) \{[\s\S]*?kisitYogunlukRaporu\(\)/);
 });

@@ -1905,9 +1905,10 @@ function getRecommendedProctors(dateStr, timeStr, duration, ignoreExamId = null,
         isProctorTrulyFree(s.id, dateStr, timeStr, duration, ignoreExamId, isNonExam, examName, ctx));
     if (available.length === 0) return [];
 
-    // Sıralama dönem sonu beklenen puana göre (sınav dışı görevlerde bugünkü puana göre)
+    // Sıralama: dönem sonu beklenen puan − nadirlik payı (sınav dışı görevlerde bugünkü puana göre)
     const fut = isNonExam ? null : getFutureBalanceMap();
-    const key = (s) => fut ? projectedTermScore(s, fut) : (s.totalScore || 0);
+    const gorevPuani = calculateScore(getSafeDate(dateStr, timeStr), parseFloat(duration) || 60);
+    const key = (s) => fut ? atamaSiraDegeri(s, fut, gorevPuani) : (s.totalScore || 0);
     const avgScore = DB.staff.reduce((a, b) => a + (b.totalScore || 0), 0) / (DB.staff.length || 1);
     return available.map(s => {
         const score = s.totalScore || 0;
@@ -1917,6 +1918,7 @@ function getRecommendedProctors(dateStr, timeStr, duration, ignoreExamId = null,
         let reason = "✅ Müsait";
         if (!minReached) reason = "🌟 Görev Sayısı Az";
         else if (fut && fut[String(s.id)] && fut[String(s.id)].kisitli) reason = "📅 Kalan dönemde az müsait";
+        else if (fut && nadirlikPayi(s, fut, gorevPuani) >= gorevPuani * 0.4) reason = "📅 Az müsait: nadir fırsat";
         else if (score < avgScore) reason = "⚖️ Düşük Puanlı";
 
         return { ...s, reason, _key: key(s) };
@@ -1951,7 +1953,8 @@ function findBestProctor(dateStr, timeStr, duration, ignoreExamId = null, isNonE
     // 2. Kendi aralarında dönem sonu beklenen puanı en düşük olanı seç
     //    (sınav dışı görevlerde bugünkü puan kullanılır)
     const fut = isNonExam ? null : getFutureBalanceMap();
-    const key = (s) => fut ? projectedTermScore(s, fut) : (s.totalScore || 0);
+    const gorevPuani = calculateScore(getSafeDate(dateStr, timeStr), parseFloat(duration) || 60);
+    const key = (s) => fut ? atamaSiraDegeri(s, fut, gorevPuani) : (s.totalScore || 0);
     return available.sort((a, b) => {
         const aMinReached = (a.taskCount || 0) >= GLOBAL_LIMITS.MIN_TASKS;
         const bMinReached = (b.taskCount || 0) >= GLOBAL_LIMITS.MIN_TASKS;
@@ -2145,6 +2148,33 @@ if (typeof window !== 'undefined') window.kisitYogunlukRaporu = kisitYogunlukRap
 function projectedTermScore(staff, futureMap) {
     const m = (futureMap || getFutureBalanceMap())[String(staff.id)];
     return (staff.totalScore || 0) + (m ? m.beklenen : 0);
+}
+
+// Nadirlik önceliği: zamanının çoğu kapalı olan kişi, uygun olduğu nadir görevi alsın.
+// Öncelik = bu görevin puanı × kapalı oran × katsayı. (1 = en fazla bir görevin puanı kadar)
+const NADIRLIK_KATSAYISI = 1;
+
+/**
+ * Kısıtlı kişinin bu görev için öncelik payı (puan). Tamamen müsait kişi için 0.
+ * Ör. %31 müsait (kapalı %69) kişi, 120 puanlık görevde ~83 puan öne geçer.
+ */
+function nadirlikPayi(staff, futureMap, gorevPuani) {
+    const m = futureMap && staff ? futureMap[String(staff.id)] : null;
+    if (!m || !(gorevPuani > 0)) return 0;
+    const kapali = Math.max(0, Math.min(1, 1 - (m.oran == null ? 1 : m.oran)));
+    return Math.round(gorevPuani * kapali * NADIRLIK_KATSAYISI * 100) / 100;
+}
+
+/**
+ * Sınav görevlerinde atama sıra değeri (küçük olan önce görev alır):
+ * dönem sonu beklenen puan − nadirlik payı. Tüm atama yolları ve "Neden ben?" bunu kullanır.
+ */
+function atamaSiraDegeri(staff, futureMap, gorevPuani) {
+    return projectedTermScore(staff, futureMap) - nadirlikPayi(staff, futureMap, gorevPuani);
+}
+if (typeof window !== 'undefined') {
+    window.nadirlikPayi = nadirlikPayi;
+    window.atamaSiraDegeri = atamaSiraDegeri;
 }
 
 /**
@@ -2382,6 +2412,43 @@ function autoResolveConflicts() {
 }
 
 /**
+ * Toplu atamada sınavların yerleştirilme sırası: KITLIK önce.
+ * Uygun aday sayısı (kısıtı ve ek kuralları geçen aktif gözetmen) eksi istenen gözetmen sayısı
+ * en az olan sınav önce yerleştirilir; eşitlikte puanı yüksek (zor) olan önce.
+ * Böylece az kişinin uygun olduğu saatler, o kişiler başka sınavlarla doldurulmadan ayrılır.
+ * @param {Array} exams  yerleştirilecek sınavlar (değiştirilmez)
+ * Ölçüm (2026-11-29, 8+8 senaryo): her saatte birkaç kişinin uygun olduğu normal ve yoğun haftalarda
+ * hiçbir sınav kıt sayılmadı ve sonuç eski sıralamayla birebir aynıydı. Tamamen kıtlığa göre sıralamak
+ * ise genel puan makasını %4 büyüttü. Bu yüzden yalnızca gerçekten kıt sınavlar öne alınır: çakışan
+ * daha yüksek puanlı bir sınav, tek uygun kişiyi kapıp kıt sınavı gözetmensiz bırakmasın.
+ * @param {number|function} [istenen=1]  sınav başına istenen gözetmen sayısı
+ * @param {function} [ikincil]  kıt olmayan sınavların sırası (varsayılan: puanı yüksek önce)
+ * @returns {Array} sıralı yeni dizi
+ */
+function atamaSirasi(exams, istenen = 1, ikincil = null) {
+    const pool = getActiveProctorStaff(DB.staff || []);
+    const ister = (ex) => Math.max(1, typeof istenen === 'function' ? (istenen(ex) || 1) : istenen);
+    const AD = (typeof window !== 'undefined' && window.AtamaDestek) ? window.AtamaDestek : null;
+    const bilgi = new Map();
+    (exams || []).forEach(ex => {
+        const dur = parseFloat(ex.duration) || 60;
+        const uygun = pool.filter(s => isAvailable(s.name, ex.date, ex.time, dur) && (!AD || AD.uygunMu(s, ex))).length;
+        const puan = calculateScore(getSafeDate(ex.date, ex.time), dur);
+        bilgi.set(ex, { bosluk: uygun - ister(ex), puan });
+    });
+    return [...(exams || [])].sort((a, b) => {
+        const A = bilgi.get(a), B = bilgi.get(b);
+        const kA = A.bosluk <= KITLIK_ESIGI, kB = B.bosluk <= KITLIK_ESIGI;
+        if (kA !== kB) return kA ? -1 : 1;                       // kıt sınavlar önce
+        if (kA) return (A.bosluk - B.bosluk) || (B.puan - A.puan); // kendi aralarında en kıt önce
+        return ikincil ? ikincil(a, b) : (B.puan - A.puan);       // diğerleri: eskisi gibi
+    });
+}
+// Uygun aday sayısı istenen gözetmen sayısını en fazla bu kadar aşan sınav "kıt" sayılır
+const KITLIK_ESIGI = 2;
+if (typeof window !== 'undefined') window.atamaSirasi = atamaSirasi;
+
+/**
  * AI DESTEKLİ OPTİMİZASYON (Sadece Atanmamış Sınavlar İçin)
  * Atanmamış görevleri en adil şekilde dağıtır.
  */
@@ -2393,12 +2460,8 @@ function runGlobalOptimization() {
     // Sadece gözetmeni atanmamış sınavları seç
     const unassignedExams = DB.exams.filter(ex => !ex.proctorId && (!ex.proctorIds || ex.proctorIds.length === 0));
 
-    // Sınavları zorluk derecesine (puanına) göre büyükten küçüke sırala
-    const sortedExams = [...unassignedExams].sort((a, b) => {
-        const scoreA = calculateScore(getSafeDate(a.date, a.time), a.duration);
-        const scoreB = calculateScore(getSafeDate(b.date, b.time), b.duration);
-        return scoreB - scoreA;
-    });
+    // Kıtlık önce: uygun adayı en az olan sınav önce; eşitlikte puanı yüksek (zor) olan
+    const sortedExams = atamaSirasi(unassignedExams);
 
     // Dönem sonu beklenen pay (kalan dönemde az müsait olanlar öne geçer)
     const fut = getFutureBalanceMap();
@@ -2410,8 +2473,9 @@ function runGlobalOptimization() {
         const duration = ex.duration;
 
         // Her personel için bir "Ceza Puanı" (Penalty Score) hesapla
+        const gorevPuani = calculateScore(getSafeDate(date, time), parseFloat(duration) || 60);
         const candidates = DB.staff.map(s => {
-            let penalty = shouldCountAsNonExam(ex) ? (s.totalScore || 0) : projectedTermScore(s, fut);
+            let penalty = shouldCountAsNonExam(ex) ? (s.totalScore || 0) : atamaSiraDegeri(s, fut, gorevPuani);
 
             // Kısıt kontrolü (Ağır ceza)
             if (!isAvailable(s.name, date, time, duration)) {
