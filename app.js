@@ -2775,15 +2775,15 @@ function addConstraint() {
 
     if (type === 'day') {
         newConstraint.day = parseInt(document.getElementById('constraint-day').value);
+        newConstraint.donem = simdikiDonem().key;
     } else {
         newConstraint.date = document.getElementById('constraint-date').value;
         if (!newConstraint.date) { alert("Lütfen bir tarih seçin!"); return; }
-        // YYYY-MM-DD -> MM-DD formatina çevir (logic.js böyle bekliyor)
-        const parts = newConstraint.date.split('-');
-        newConstraint.date = `${parts[1]}-${parts[2]}`;
+        // Tam tarih (YYYY-AA-GG) saklanır; yılsız AA-GG her yıl tekrar çakışıyor ve yıl başında hemen siliniyordu
     }
 
     if (!DB.constraints[staffName]) DB.constraints[staffName] = [];
+    kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [...DB.constraints[staffName], newConstraint], 'Yönetici: kısıt ekleme', 'Yönetici');
     DB.constraints[staffName].push(newConstraint);
 
     saveToLocalStorage();
@@ -2795,7 +2795,9 @@ window.deleteConstraint = function(staffName, index) {
     if (confirm("Bu kisitlamayi silmek istediğinize emin misiniz?")) {
         if (!DB.constraints) DB.constraints = {};
         if (DB.constraints[staffName]) {
+            const once = DB.constraints[staffName].slice();
             DB.constraints[staffName].splice(index, 1);
+            kisitDegisikligiKaydet(staffName, once, DB.constraints[staffName], 'Yönetici: kısıt silme', 'Yönetici');
             saveToLocalStorage();
             renderConstraintsList(staffName);
         }
@@ -5866,6 +5868,7 @@ window.saveStaffConstraintAdmin = async function() {
     if (type === 'weekly') {
         const day = parseInt(document.getElementById('admin-constraint-day')?.value || 1, 10);
         newConstraint.day = day;
+        newConstraint.donem = simdikiDonem().key;
     } else if (type === 'single_date') {
         const date = document.getElementById('admin-constraint-date')?.value;
         if (!date) {
@@ -5888,6 +5891,7 @@ window.saveStaffConstraintAdmin = async function() {
         newConstraint.endDate = endDate;
     }
 
+    kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [...DB.constraints[staffName], newConstraint], 'Yönetici: kısıt ekleme', 'Yönetici');
     DB.constraints[staffName].push(newConstraint);
     saveToLocalStorage();
 
@@ -5904,7 +5908,9 @@ window.deleteStaffConstraintAdmin = async function(staffName, index) {
     if (!DB.constraints || !DB.constraints[staffName]) return;
     if (!confirm('Bu kisiti silmek istediğinize emin misiniz?')) return;
 
+    const once = DB.constraints[staffName].slice();
     DB.constraints[staffName].splice(index, 1);
+    kisitDegisikligiKaydet(staffName, once, DB.constraints[staffName], 'Yönetici: kısıt silme', 'Yönetici');
     saveToLocalStorage();
 
     renderStaffConstraintsModalTable(staffName);
@@ -5922,6 +5928,7 @@ window.clearAllStaffConstraintsAdmin = async function() {
 
     if (!confirm(`${staffName} personeline ait TÜM kisitlari silmek istediğinize emin misiniz?`)) return;
 
+    kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [], 'Yönetici: tümünü silme', 'Yönetici');
     DB.constraints[staffName] = [];
     saveToLocalStorage();
 
@@ -11480,6 +11487,7 @@ function vcgHaftalikKisitlar() {
 }
 
 const saatYaz = (dk) => String(Math.round(dk / 6) / 10).replace('.', ',');
+const esc2 = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** "Kısıt Ayarlarım": mesai içi haftalık kısıt sayacı (seçim yapılırken güncellenir) */
 function vcgMesaiOzetGuncelle() {
@@ -11513,6 +11521,11 @@ function vcgMesaiOzetGuncelle() {
             kayitliUyari = `<div class="kmo-bekleyen" style="color:#f87171;">⚠️ Kayıtlı kısıtlarınız ${saatYaz(kayitliDk)} saat; ${M.SINIR_SAAT} saat sınırını aşıyor. Lütfen güncelleyin ya da "Kısıtları Kaydet"e basıp onaya gönderin.</div>`;
         }
     }
+    // Dondurma ve eski dönem bilgilendirmeleri
+    const dondurma = typeof kisitDondurmaDurumu === 'function' ? kisitDondurmaDurumu() : { aktif: false };
+    if (dondurma.aktif) kayitliUyari += `<div class="kmo-bekleyen" style="color:#38bdf8;">❄️ ${dondurma.neden}${dondurma.bas ? ` (${formatTarih(dondurma.bas)} – ${formatTarih(dondurma.bit)})` : ''}: yeni kısıt eklemek yönetici onayı gerektirir; kısıt kaldırmak serbest.</div>`;
+    const eski = staff && typeof eskiDonemHaftalik === 'function' ? eskiDonemHaftalik(staff.name) : [];
+    if (eski.length) kayitliUyari += `<div class="kmo-bekleyen" style="color:#f59e0b;">📆 ${eski.length} haftalık kısıtınız geçen dönemden (${esc2(eski[0].donem)}). Bu dönemin ders programına göre gözden geçirip "Kısıtları Kaydet"e basın.</div>`;
     kutu.className = `kisit-mesai-ozet durum-${durum}`;
     kutu.innerHTML = `
         <div class="kmo-ust"><strong>⏰ Mesai içi haftalık kısıt: ${saatYaz(dk)} / ${M.SINIR_SAAT} sa</strong>${dk > girilenDk ? ` <span class="kmo-girilen">(girdiğiniz ${saatYaz(girilenDk)} sa)</span>` : ''}</div>
@@ -11617,7 +11630,9 @@ window.vcgSaveAll = async function() {
     const nonDayConstraints = oldConstraints.filter(c => c.day === undefined);
     // Izgara 08:00–18:30'u gösterir: dışında kalan haftalık kısıt parçaları (akşam vb.) korunur
     const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
-    const haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()];
+    // Haftalık kısıtlar kaydedildikleri dönemle damgalanır (dönem değişince "yenileyin" uyarısı için)
+    const donem = simdikiDonem().key;
+    const haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()].map(c => Object.assign({}, c, { donem }));
 
     // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT, 20 sa, etkin saat): üstü gerekçe + yönetici onayı
     const dk = mesaiEtkinKisitDakika(haftalik);
@@ -11628,23 +11643,34 @@ window.vcgSaveAll = async function() {
 
     const onayli = DB.kisitGerekceleri[staff.name];
     const onayliSinirIcinde = durum === 'onay' && onayli && onayli.onaylayan && dk <= (onayli.dakika || 0);
-    if (durum === 'onay' && !onayliSinirIcinde) {
-        // Sınırın üstü: gerekçe + yönetici onayı; onaylanana kadar mevcut kısıtlar geçerli
+    // Dondurma (taslak sınav programı varken): yeni kapatılan haftalık süre yönetici onayı ister; kaldırmak serbest
+    const dondurma = kisitDondurmaDurumu();
+    const dondurmaEk = dondurma.aktif && haftalikEklemeVarMi(oldConstraints.filter(c => c.day !== undefined), haftalik);
+    const sinirAsimi = durum === 'onay' && !onayliSinirIcinde;
+    if (sinirAsimi || dondurmaEk) {
+        // Onaylanana kadar mevcut kısıtlar geçerli
         const onceki = (DB.kisitOnayBekleyen[staff.name] || onayli || {}).gerekce;
-        const gerekce = await kisitGerekcesiIste(dk, true, onceki);
+        const gerekce = sinirAsimi
+            ? await kisitGerekcesiIste(dk, true, onceki)
+            : await gerekceIste('❄️ Kısıtlar şu an dondurulmuş',
+                `${dondurma.neden}${dondurma.bas ? ` (${formatTarih(dondurma.bas)} – ${formatTarih(dondurma.bit)})` : ''}. Sınav programı hazırlanırken <strong>yeni kısıt eklemek yönetici onayı</strong> gerektirir; kısıt kaldırmak serbesttir.
+                 Kısa bir gerekçe yazın. Onaylanana kadar mevcut kısıtlarınız geçerlidir.`,
+                onceki, 'Ör. Bu dönem yeni bir ders verildi: Salı 13:30–15:30.');
         if (!gerekce) { showToast('Kısıtlar kaydedilmedi.', 'info'); return; }
-        DB.kisitOnayBekleyen[staff.name] = { staffId: staff.id, kisitlar: haftalik, dakika: dk, gerekce, t: nowIso };
+        DB.kisitOnayBekleyen[staff.name] = { staffId: staff.id, kisitlar: haftalik, dakika: dk, gerekce, t: nowIso, sebep: sinirAsimi ? (dondurmaEk ? 'sinir+dondurma' : 'sinir') : 'dondurma' };
         saveToLocalStorage();
-        logAction('user', 'Kısıt Onay Talebi', `${staff.name}: mesai içi ${saatYaz(dk)} saatlik haftalık kısıt yönetici onayına gönderildi. Gerekçe: ${gerekce}`);
+        logAction('user', 'Kısıt Onay Talebi', `${staff.name}: haftalık kısıt yönetici onayına gönderildi (${sinirAsimi ? `mesai içi ${saatYaz(dk)} sa` : 'dondurma'}). Gerekçe: ${gerekce}`);
         vcgMesaiOzetGuncelle();
-        showToast(`⏳ ${saatYaz(dk)} saatlik kısıt talebiniz yönetici onayına gönderildi. Onaylanana kadar mevcut kısıtlarınız geçerli.`, 'info');
+        showToast(`⏳ Kısıt talebiniz yönetici onayına gönderildi. Onaylanana kadar mevcut kısıtlarınız geçerli.`, 'info');
         return;
     }
     // Sınır içinde: eski gerekçe/onay kaydı gereksiz. Yöneticinin onayladığı süreyi aşmayan değişiklik onayı korur.
     if (!onayliSinirIcinde) delete DB.kisitGerekceleri[staff.name];
     delete DB.kisitOnayBekleyen[staff.name];   // yeni kayıt, bekleyen talebin yerine geçer
 
-    DB.constraints[staff.name] = [...nonDayConstraints, ...haftalik];
+    const yeniListe = [...nonDayConstraints, ...haftalik];
+    kisitDegisikligiKaydet(staff.name, oldConstraints, yeniListe, 'Kısıt Ayarlarım: haftalık kayıt', staff.name);
+    DB.constraints[staff.name] = yeniListe;
     saveToLocalStorage();
     renderProfileConstraints();
     showToast('✅ Kisitlariniz kaydedildi!', 'success');
@@ -11662,7 +11688,9 @@ window.vcgClearAll = function() {
     const oldConstraints = DB.constraints[staff.name] || [];
     // Yalnızca ızgarada görünenler silinir; görünmeyen akşam/sabah parçaları ve tarih kısıtları kalır
     const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
-    DB.constraints[staff.name] = [...oldConstraints.filter(c => c.day === undefined), ...izgaraDisi];
+    const yeniListe = [...oldConstraints.filter(c => c.day === undefined), ...izgaraDisi];
+    kisitDegisikligiKaydet(staff.name, oldConstraints, yeniListe, 'Kısıt Ayarlarım: tümünü temizle', staff.name);
+    DB.constraints[staff.name] = yeniListe;
     vcgState = Array.from({length: 7}, () => Array(VCG_SLOTS.length - 1).fill(false));
     saveToLocalStorage();
     renderProfileConstraints();
@@ -11768,24 +11796,31 @@ async function handleProfileConstraintAdd() {
         newConstraint.endDate = endVal;
     }
 
-    // Yıllık hafta içi özel gün kotası (logic.js OZEL_GUN): aşarsa gerekçe + yönetici onayı
+    if (newConstraint.day !== undefined) newConstraint.donem = simdikiDonem().key;
+
+    // Yıllık hafta içi özel gün kotası (OZEL_GUN) ve dondurma: gerekçe + yönetici onayı
     if ((type === 'date' || type === 'daterange') && typeof ozelGunKotaKontrol === 'function') {
         const kontrol = ozelGunKotaKontrol(staff.name, newConstraint);
-        if (kontrol.asiyor) {
+        const dondurma = kisitDondurmaDurumu();
+        const donduruldu = tarihDondurmaKapsamindaMi(newConstraint, dondurma);
+        if (kontrol.asiyor || donduruldu) {
             const K = OZEL_GUN.KOTA;
             const ozet = kontrol.yillar.filter(y => y.yeni > 0).map(y => `${y.yil}: ${y.once} + ${y.yeni} = <strong>${y.sonra}</strong> gün`).join(', ');
-            const gerekce = await gerekceIste('📅 Yıllık özel gün kotası',
-                `Bir takvim yılında en fazla <strong>${K} hafta içi</strong> tüm gün özel tarih kısıtı girilebilir (${ozet}).
-                 Fazlası için kısa bir gerekçe yazın; talebiniz <strong>yönetici onayına</strong> gider. Onaylanana kadar bu tarih eklenmez.`,
-                '', 'Ör. 5 gün yurt dışı konferans; davet yazısı yönetimde.');
+            const metin = kontrol.asiyor
+                ? `Bir takvim yılında en fazla <strong>${K} hafta içi</strong> tüm gün özel tarih kısıtı girilebilir (${ozet}).`
+                : `${dondurma.neden}${dondurma.bas ? ` (${formatTarih(dondurma.bas)} – ${formatTarih(dondurma.bit)})` : ''}: bu aralığa yeni kısıt eklemek yönetici onayı gerektirir.`;
+            const gerekce = await gerekceIste(kontrol.asiyor ? '📅 Yıllık özel gün kotası' : '❄️ Kısıtlar şu an dondurulmuş',
+                `${metin} Kısa bir gerekçe yazın; talebiniz <strong>yönetici onayına</strong> gider. Onaylanana kadar bu tarih eklenmez.`,
+                '', 'Ör. Hastane randevusu; belge yönetimde.');
             if (!gerekce) { showToast('Özel tarih eklenmedi.', 'info'); return; }
             if (!Array.isArray(DB.ozelGunTalepleri)) DB.ozelGunTalepleri = [];
             DB.ozelGunTalepleri.push({
                 id: `og_${Date.now()}`, ad: staff.name, staffId: staff.id, kisit: newConstraint,
-                yillar: kontrol.yillar, gerekce, t: new Date().toISOString()
+                yillar: kontrol.yillar, gerekce, t: new Date().toISOString(),
+                sebep: kontrol.asiyor ? (donduruldu ? 'kota+dondurma' : 'kota') : 'dondurma'
             });
             saveToLocalStorage();
-            logAction('user', 'Özel Gün Onay Talebi', `${staff.name}: yıllık özel gün kotasını aşan talep yönetici onayına gönderildi (${kontrol.yillar.map(y => `${y.yil}: ${y.sonra}/${K}`).join(', ')}). Gerekçe: ${gerekce}`);
+            logAction('user', 'Özel Gün Onay Talebi', `${staff.name}: ${kontrol.asiyor ? `yıllık kotayı aşan (${kontrol.yillar.map(y => `${y.yil}: ${y.sonra}/${K}`).join(', ')})` : 'dondurma süresinde'} özel tarih talebi yönetici onayına gönderildi. Gerekçe: ${gerekce}`);
             renderProfileConstraints();
             showToast('⏳ Özel tarih talebiniz yönetici onayına gönderildi.', 'info');
             return;
@@ -11794,6 +11829,7 @@ async function handleProfileConstraintAdd() {
 
     if (!DB.constraints) DB.constraints = {};
     if (!DB.constraints[staff.name]) DB.constraints[staff.name] = [];
+    kisitDegisikligiKaydet(staff.name, DB.constraints[staff.name], [...DB.constraints[staff.name], newConstraint], 'Kısıt Ayarlarım: özel tarih ekleme', staff.name);
     DB.constraints[staff.name].push(newConstraint);
 
     saveToLocalStorage();
@@ -11805,7 +11841,9 @@ window.handleProfileConstraintDelete = function(name, idx) {
     if (confirm("Bu kisiti silmek istediğinize emin misiniz?")) {
         if (!DB.constraints) DB.constraints = {};
         if (DB.constraints[name]) {
+            const once = DB.constraints[name].slice();
             DB.constraints[name].splice(idx, 1);
+            kisitDegisikligiKaydet(name, once, DB.constraints[name], 'Kısıt Ayarlarım: silme', name);
             saveToLocalStorage();
             renderProfileConstraints();
             showToast("Kisit silindi.", "info");

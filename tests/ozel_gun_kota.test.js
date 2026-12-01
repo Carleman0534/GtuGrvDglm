@@ -110,7 +110,7 @@ test('Kişinin ekleme akışı ve rapor: kota aşımı onaya gider, raporda kull
     const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const f = src.match(/async function handleProfileConstraintAdd\(\) \{[\s\S]*?\n}\n/)[0];
     assert.match(f, /ozelGunKotaKontrol\(staff\.name, newConstraint\)/);
-    const onay = f.slice(f.indexOf('if (kontrol.asiyor)'));
+    const onay = f.slice(f.indexOf('if (kontrol.asiyor || donduruldu)'));
     assert.ok(onay.indexOf('return;') < onay.indexOf('DB.constraints[staff.name].push'), 'onay talebinde kısıt eklenmez');
     assert.match(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), /id="ozel-gun-kota"/);
 

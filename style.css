@@ -6863,3 +6863,5 @@ body.dark-theme .ky-tablo thead th { background: #111827; }
 .kmo-ekler { margin-top: 6px; font-size: 0.76rem; }
 .kmo-ekler summary { cursor: pointer; font-weight: 700; }
 .kmo-ekler ul { margin: 4px 0 0 1.1rem; line-height: 1.5; }
+.ky-gecmis-btn { background: transparent; border: 1px solid var(--glass-border); color: var(--text-secondary); font-size: 0.7rem; padding: 1px 7px; border-radius: 6px; cursor: pointer; }
+.ky-gecmis-btn:hover { border-color: var(--primary); color: var(--text-primary); }

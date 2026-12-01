@@ -1075,8 +1075,7 @@ function logAction(category, action, details = "") {
 }
 window.logAction = logAction;
 function getKatsayi(date, duration = 0, examId = null) {
-    const day = date.getDay();
-    const isWeekend = (day === 0 || day === 6);
+    const isWeekend = haftaSonuVeyaTatil(date);   // resmî tatil de hafta sonu katsayısı alır
     
     // Multipliers
     const ktsDay = isWeekend ? KATSAYILAR.HAFTA_SONU_GUNDUZ : KATSAYILAR.HAFTA_ICI_MESAI;
@@ -1117,11 +1116,12 @@ function calculateScore(date, duration, examId = null) {
 function puanDokumu(date, duration, examId = null) {
     duration = parseFloat(duration) || 60;
     const day = date.getDay();
-    const isWeekend = (day === 0 || day === 6);
+    const tatil = resmiTatilMi(date);
+    const isWeekend = haftaSonuVeyaTatil(date);   // resmî tatil de hafta sonu katsayısı alır
 
     const ktsDay = isWeekend ? KATSAYILAR.HAFTA_SONU_GUNDUZ : KATSAYILAR.HAFTA_ICI_MESAI;
     const ktsNight = isWeekend ? KATSAYILAR.HAFTA_SONU_AKSAM : KATSAYILAR.HAFTA_ICI_AKSAM;
-    const gunTuru = isWeekend ? 'Hafta sonu' : 'Hafta içi';
+    const gunTuru = (tatil && day !== 0 && day !== 6) ? `Resmî tatil (${tatil.ad})` : (isWeekend ? 'Hafta sonu' : 'Hafta içi');
     const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     const r2 = (x) => Math.round(x * 1000) / 1000;
     const satirlar = [];
@@ -1520,6 +1520,7 @@ function ozelGunTarihleri(kisitlar, yil = null) {
         for (let d = new Date(bas), i = 0; d <= bit && i < 800; d.setDate(d.getDate() + 1), i++) {
             const g = d.getDay();
             if (g === 0 || g === 6) continue;
+            if (resmiTatilMi(d)) continue;                  // resmî tatile denk gelen izin kotadan düşmez
             if (yil !== null && d.getFullYear() !== yil) continue;
             gunler.add(ymd(d));
         }
@@ -1553,6 +1554,193 @@ if (typeof window !== 'undefined') {
     window.ozelGunTarihleri = ozelGunTarihleri;
     window.ozelGunKullanimi = ozelGunKullanimi;
     window.ozelGunKotaKontrol = ozelGunKotaKontrol;
+}
+
+// =====================================================================
+// 📜 KISIT DEĞİŞİKLİK GEÇMİŞİ
+// Her kısıt değişikliği (kişinin kaydı, ekleme/silme, yönetici düzenlemesi, onay) farkıyla saklanır:
+// DB.kisitGecmisi = [{ t, ad, islem, kim, eklenen: [...], cikarilan: [...] }] (en yeni sonda)
+// =====================================================================
+const KISIT_GECMIS_SINIRI = 3000;
+const _kisitAnahtari = (c) => JSON.stringify(['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay']
+    .map(k => (c && c[k] !== undefined && c[k] !== null && c[k] !== '') ? c[k] : null));
+
+/** İki kısıt listesinin farkı */
+function kisitFarki(once, sonra) {
+    const say = (l) => { const m = new Map(); (l || []).forEach(c => { const k = _kisitAnahtari(c); m.set(k, (m.get(k) || []).concat([c])); }); return m; };
+    const a = say(once), b = say(sonra);
+    const eklenen = [], cikarilan = [];
+    b.forEach((liste, k) => { const fazla = liste.length - ((a.get(k) || []).length); for (let i = 0; i < fazla; i++) eklenen.push(liste[i]); });
+    a.forEach((liste, k) => { const fazla = liste.length - ((b.get(k) || []).length); for (let i = 0; i < fazla; i++) cikarilan.push(liste[i]); });
+    const sade = (c) => { const o = {}; ['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay'].forEach(k => { if (c[k] !== undefined && c[k] !== null && c[k] !== '') o[k] = c[k]; }); return o; };
+    return { eklenen: eklenen.map(sade), cikarilan: cikarilan.map(sade) };
+}
+
+/** Değişiklik varsa geçmişe yazar; kaydı döndürür (yoksa null) */
+function kisitDegisikligiKaydet(ad, once, sonra, islem, kim) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const f = kisitFarki(once, sonra);
+    if (!f.eklenen.length && !f.cikarilan.length) return null;
+    if (!Array.isArray(db.kisitGecmisi)) db.kisitGecmisi = [];
+    const kayit = { t: new Date().toISOString(), ad, islem, kim: kim || ad, eklenen: f.eklenen, cikarilan: f.cikarilan };
+    db.kisitGecmisi.push(kayit);
+    if (db.kisitGecmisi.length > KISIT_GECMIS_SINIRI) db.kisitGecmisi.splice(0, db.kisitGecmisi.length - KISIT_GECMIS_SINIRI);
+    return kayit;
+}
+
+/** Kişinin (ya da herkesin) son N gündeki kısıt değişiklikleri, en yeni önce */
+function kisitGecmisi(ad, gun) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const sinir = gun ? Date.now() - gun * 86400000 : 0;
+    return (Array.isArray(db.kisitGecmisi) ? db.kisitGecmisi : [])
+        .filter(k => (!ad || k.ad === ad) && Date.parse(k.t) >= sinir).slice().reverse();
+}
+
+/** Kısıtın okunur metni: "Her Salı 13:00–14:00", "05.12.2026 tüm gün" */
+function kisitOkunur(c) {
+    const GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+    const saat = (c.allDay || (!c.start && !c.end)) ? 'tüm gün' : `${c.start || '00:00'}–${c.end || '23:59'}`;
+    if (c.day !== undefined && c.day !== null && c.day !== '') return `Her ${GUN[parseInt(c.day, 10)] || '?'} ${saat}`;
+    if (c.startDate) return `${formatTarih(c.startDate)} – ${formatTarih(c.endDate)} ${saat}`;
+    if (c.date) return `${formatTarih(c.date)} ${saat}`;
+    return saat;
+}
+
+// =====================================================================
+// ❄️ KISIT DONDURMA (toplu atama öncesi)
+// Taslak sınav programı varken (ya da yönetici elle dondurduğunda) yeni eklenen haftalık kısıt ve
+// programın tarih aralığına düşen yeni özel tarih yönetici onayı ister. Kısıt kaldırmak serbesttir.
+// =====================================================================
+
+/** @returns {{ aktif: boolean, neden: string, bas?: string, bit?: string, elle?: boolean }} */
+function kisitDondurmaDurumu() {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const elle = db.kisitDondurma && db.kisitDondurma.aktif;
+    const taslaklar = (typeof _pendingDrafts === 'function') ? _pendingDrafts() : [];
+    if (taslaklar.length) {
+        const tarihler = taslaklar.map(e => e.date).filter(Boolean).sort();
+        return { aktif: true, elle: !!elle, neden: `Taslak sınav programı var (${taslaklar.length} sınav)`, bas: tarihler[0], bit: tarihler[tarihler.length - 1] };
+    }
+    if (elle) return { aktif: true, elle: true, neden: db.kisitDondurma.neden || 'Yönetici kısıtları dondurdu' };
+    return { aktif: false, neden: '' };
+}
+
+/** Haftalık kısıtlarda yeni kapatılan süre var mı? (yalnızca kaldırma/daraltma serbesttir) */
+function haftalikEklemeVarMi(once, sonra) {
+    const aralik = (l) => {
+        const g = {};
+        (l || []).forEach(c => {
+            if (!c || c.day === undefined || c.day === null || c.day === '') return;
+            const tum = c.allDay || (!c.start && !c.end);
+            const b = tum ? 0 : timeToMins(c.start || '00:00'), e = tum ? 1440 : ((c.end === '24:00' || c.end === '23:59') ? 1440 : timeToMins(c.end || '23:59'));
+            (g[c.day] = g[c.day] || []).push([b, e]);
+        });
+        return g;
+    };
+    const a = aralik(once), b = aralik(sonra);
+    return Object.keys(b).some(g => b[g].some(([x, y]) => {
+        // [x,y] tamamen eski aralıkların birleşimi içinde mi?
+        let kalan = [[x, y]];
+        (a[g] || []).forEach(([p, q]) => { kalan = kalan.flatMap(([u, v]) => (q <= u || p >= v) ? [[u, v]] : [[u, Math.max(u, p)], [Math.min(v, q), v]].filter(z => z[1] > z[0])); });
+        return kalan.length > 0;
+    }));
+}
+
+/** Yeni özel tarih kısıtı dondurma kapsamında mı? (taslak programın tarih aralığına düşüyorsa; elle dondurmada hep) */
+function tarihDondurmaKapsamindaMi(kisit, durum) {
+    const d = durum || kisitDondurmaDurumu();
+    if (!d.aktif || !kisit) return false;
+    if (!d.bas) return true;
+    const bas = kisit.startDate || kisit.date, bit = kisit.endDate || kisit.date;
+    if (!bas || String(bas).length !== 10) return true;
+    return !(bit < d.bas || bas > d.bit);
+}
+
+// =====================================================================
+// 📆 DÖNEMLİK HAFTALIK KISITLAR
+// Haftalık kısıtlar kaydedildikleri akademik dönemle damgalanır (c.donem). Dönem değişince eski
+// dönemden kalanlar uyarı olarak gösterilir; silinmez ve atamada uygulanmaya devam eder.
+// =====================================================================
+function simdikiDonem(now) {
+    const engine = (typeof window !== 'undefined' && window.FinalForecastEngine) || (typeof FinalForecastEngine !== 'undefined' ? FinalForecastEngine : null);
+    const d = now ? new Date(now) : new Date();
+    const gun = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    try { if (engine && engine.getAcademicTerm) { const t = engine.getAcademicTerm(gun); return { key: t.key, ad: t.name || t.key }; } } catch (e) { /* aşağıdaki yedek */ }
+    const yil = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1;
+    const ad = d.getMonth() >= 8 || d.getMonth() === 0 ? 'Güz' : (d.getMonth() <= 5 ? 'Bahar' : 'Yaz');
+    return { key: `${yil}-${yil + 1}-${ad}`, ad: `${yil}-${yil + 1} ${ad}` };
+}
+
+/** Damgasız haftalık kısıtları bu dönemle damgalar (ilk geçiş). Değişen kişi sayısını döndürür. */
+function haftalikKisitlariDamgala(now) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    if (!db || !db.constraints) return 0;
+    const donem = simdikiDonem(now).key;
+    let sayi = 0;
+    Object.keys(db.constraints).forEach(ad => {
+        let degisti = false;
+        (db.constraints[ad] || []).forEach(c => {
+            if (c && c.day !== undefined && c.day !== null && c.day !== '' && !c.donem) { c.donem = donem; degisti = true; }
+        });
+        if (degisti) sayi++;
+    });
+    return sayi;
+}
+
+/** Kişinin eski dönemden kalan haftalık kısıtları */
+function eskiDonemHaftalik(ad, now) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const donem = simdikiDonem(now).key;
+    return ((db.constraints || {})[ad] || []).filter(c => c && c.day !== undefined && c.day !== null && c.day !== '' && c.donem && c.donem !== donem);
+}
+
+// =====================================================================
+// 🎌 RESMÎ TATİLLER
+// DB.resmiTatiller = [{ tarih: 'YYYY-AA-GG', ad }] (yönetici girer). Tatil günü:
+//   - puanlamada hafta sonu katsayısı alır
+//   - yıllık özel gün kotasında sayılmaz
+// =====================================================================
+const SABIT_MILLI_TATILLER = [
+    ['01-01', 'Yılbaşı'], ['04-23', 'Ulusal Egemenlik ve Çocuk Bayramı'], ['05-01', 'Emek ve Dayanışma Günü'],
+    ['05-19', 'Atatürk\'ü Anma, Gençlik ve Spor Bayramı'], ['07-15', 'Demokrasi ve Millî Birlik Günü'],
+    ['08-30', 'Zafer Bayramı'], ['10-29', 'Cumhuriyet Bayramı']
+];
+let _tatilOnbellek = { kaynak: null, uzunluk: -1, harita: null };
+function _tatilHaritasi() {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
+    const liste = (db && Array.isArray(db.resmiTatiller)) ? db.resmiTatiller : [];
+    if (_tatilOnbellek.kaynak === liste && _tatilOnbellek.uzunluk === liste.length) return _tatilOnbellek.harita;
+    const h = new Map();
+    liste.forEach(t => { if (t && t.tarih) h.set(String(t.tarih).slice(0, 10), t); });
+    _tatilOnbellek = { kaynak: liste, uzunluk: liste.length, harita: h };
+    return h;
+}
+/** Tarih resmî tatil mi? (Date ya da 'YYYY-AA-GG'); tatil kaydını ya da null döndürür */
+function resmiTatilMi(tarih) {
+    let k = tarih;
+    if (tarih instanceof Date) k = `${tarih.getFullYear()}-${String(tarih.getMonth() + 1).padStart(2, '0')}-${String(tarih.getDate()).padStart(2, '0')}`;
+    return _tatilHaritasi().get(String(k).slice(0, 10)) || null;
+}
+/** Puanlamada hafta sonu sayılır mı? (Cumartesi, Pazar ya da resmî tatil) */
+function haftaSonuVeyaTatil(tarih) {
+    const g = tarih.getDay();
+    return g === 0 || g === 6 || !!resmiTatilMi(tarih);
+}
+/** Sabit millî tatilleri o yıl için ekler (var olanları tekrarlamaz); eklenen sayısını döndürür */
+function sabitTatilleriEkle(yil) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    if (!Array.isArray(db.resmiTatiller)) db.resmiTatiller = [];
+    let n = 0;
+    SABIT_MILLI_TATILLER.forEach(([ag, ad]) => {
+        const tarih = `${yil}-${ag}`;
+        if (!db.resmiTatiller.some(t => t.tarih === tarih)) { db.resmiTatiller.push({ tarih, ad }); n++; }
+    });
+    db.resmiTatiller.sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
+    return n;
+}
+if (typeof window !== 'undefined') {
+    Object.assign(window, { kisitFarki, kisitDegisikligiKaydet, kisitGecmisi, kisitOkunur, kisitDondurmaDurumu, haftalikEklemeVarMi,
+        tarihDondurmaKapsamindaMi, simdikiDonem, haftalikKisitlariDamgala, eskiDonemHaftalik, resmiTatilMi, haftaSonuVeyaTatil, sabitTatilleriEkle });
 }
 
 /**
@@ -1640,6 +1828,9 @@ function cleanExpiredConstraints(silent = true) {
     if (!silent && typeof confirm === 'function' && !confirm("Tarihi geçmiş tüm kısıtlar silinecek. Emin misiniz?")) return 0;
 
     const deletedCount = zamaniGecmisKisitlariSil(new Date());
+    // Damgasız haftalık kısıtlara bu dönemi yaz (yalnızca alan eklenir; dönem değişince uyarı için)
+    const damgalanan = haftalikKisitlariDamgala(new Date());
+    if (damgalanan > 0 && deletedCount === 0 && typeof saveToLocalStorage === 'function') saveToLocalStorage();
 
     if (deletedCount > 0) {
         if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
@@ -1647,8 +1838,8 @@ function cleanExpiredConstraints(silent = true) {
         // Profildeki "Kısıt Ayarlarım" listesi açıksa o da yenilensin
         const profilKisitTablosu = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#profile-table-constraints tbody') : null;
         if (profilKisitTablosu && profilKisitTablosu.offsetParent !== null && typeof renderProfileConstraints === 'function') renderProfileConstraints();
-        if (typeof logAction === 'function') logAction('admin', 'Kısıt Temizliği', `${deletedCount} adet tarihi geçmiş kısıt otomatik silindi.`);
-        if (!silent && typeof showToast === 'function') showToast(`${deletedCount} adet tarihi geçmiş kısıt başarıyla temizlendi.`, "success");
+        if (typeof logAction === 'function') logAction('admin', 'Kısıt Temizliği', `${deletedCount} adet tarihi geçmiş kısıt arşive taşındı.`);
+        if (!silent && typeof showToast === 'function') showToast(`${deletedCount} adet tarihi geçmiş kısıt arşive taşındı.`, "success");
     } else {
         if (!silent && typeof showToast === 'function') showToast("Tarihi geçmiş kısıt bulunamadı.", "info");
     }
@@ -2399,7 +2590,12 @@ function kisitYogunlukRaporu() {
         // Eksik: sınırı aşıyor ama yönetici onaylamamış
         const mesaiEksik = mesaiDurum === 'onay' && !(gerekceKaydi && gerekceKaydi.onaylayan);
         const ozelGun = ozelGunKullanimi(s.name, new Date(now).getFullYear());
+        // Son 30 günde eklenen kısıt sayısı (geçmişten) ve geçen dönemden kalan haftalık kısıtlar
+        const son30 = kisitGecmisi(s.name, 30);
+        const son30Ekleme = son30.reduce((t, k) => t + (k.eklenen || []).length, 0);
+        const eskiDonem = eskiDonemHaftalik(s.name, now).length;
         return {
+            son30Ekleme, sonDegisiklik: son30.length ? son30[0].t : null, eskiDonem,
             ozelGun, ozelGunAsan: ozelGun > OZEL_GUN.KOTA,
             mesaiDk, mesaiDurum, mesaiEksik, mesaiGirilenDk,
             // Parçalı / kenar kısıt: etkin saat girilenden en az 2 saat fazla
@@ -2435,6 +2631,8 @@ function kisitYogunlukRaporu() {
             kisitli: kisiler.filter(k => k.kisitli).length,
             yetisemiyor: kisiler.filter(k => k.durum === 'yetisemiyor').length,
             mesaiAsan: kisiler.filter(k => k.mesaiDurum !== 'serbest').length,
+            son30Ekleyen: kisiler.filter(k => k.son30Ekleme > 0).length,
+            eskiDonemli: kisiler.filter(k => k.eskiDonem > 0).length,
             mesaiEksik: kisiler.filter(k => k.mesaiEksik).length,
             onayBekleyen: Object.keys(DB.kisitOnayBekleyen || {}).length + (Array.isArray(DB.ozelGunTalepleri) ? DB.ozelGunTalepleri.length : 0),
             ortalamaDonemSonu: Math.round(ort),
@@ -4209,9 +4407,8 @@ function getDetailedStats() {
                 // Tarih formatını güvenli hale getir
                 const dateParts = ex.date.split('-');
                 const dateObj = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
-                const day = dateObj.getDay();
                 const minutes = timeToMins(ex.time);
-                const isWeekend = (day === 0 || day === 6);
+                const isWeekend = haftaSonuVeyaTatil(dateObj);
                 const isWorkHours = (minutes >= 510 && minutes < 1050); // 08:30 - 17:30
 
                 let category = "";
@@ -4468,8 +4665,7 @@ function computeTimeScoreStats(opts = {}) {
     // Görev zaman dilimi: hafta sonu → 'hsonu'; tamamı hafta içi 09:00–17:00 içindeyse → 'mesai'; aksi halde → 'disari'
     const zamanDilimi = (d, dk) => {
         if (isNaN(d.getTime())) return 'mesai';
-        const gun = d.getDay();
-        if (gun === 0 || gun === 6) return 'hsonu';
+        if (haftaSonuVeyaTatil(d)) return 'hsonu';   // resmî tatil de hafta sonu dilimi
         const bas = d.getHours() * 60 + d.getMinutes();
         return (bas >= 9 * 60 && bas + dk <= 17 * 60) ? 'mesai' : 'disari';
     };

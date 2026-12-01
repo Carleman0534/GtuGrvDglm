@@ -200,9 +200,10 @@ test('Kişinin kaydı: 20 saat üstü gerekçeyle onaya gider ve eski kısıtlar
     assert.ok(m, 'vcgSaveAll bulunamadı');
     const f = m[0];
     assert.match(f, /mesaiKisitDurumu\(dk\)/);
-    assert.match(f, /if \(durum === 'onay' && !onayliSinirIcinde\)[\s\S]*?kisitGerekcesiIste\(dk, true/);
+    assert.match(f, /const sinirAsimi = durum === 'onay' && !onayliSinirIcinde;/);
+    assert.match(f, /if \(sinirAsimi \|\| dondurmaEk\)[\s\S]*?kisitGerekcesiIste\(dk, true/);
     // Onay talebinde DB.constraints yazılmadan önce return
-    const onay = f.slice(f.indexOf("if (durum === 'onay' && !onayliSinirIcinde)"));
+    const onay = f.slice(f.indexOf('if (sinirAsimi || dondurmaEk)'));
     assert.ok(onay.indexOf('return;') < onay.indexOf('DB.constraints[staff.name] ='), 'onay talebinde kısıtlar değişmez');
     assert.match(f, /DB\.kisitOnayBekleyen\[staff\.name\] = \{ staffId: staff\.id, kisitlar: haftalik/);
     // Yöneticinin onayladığı süreyi aşmayan değişiklik yeniden onaya gitmez

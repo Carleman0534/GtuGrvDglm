@@ -48,7 +48,12 @@ window.openKisitYogunlukRaporu = function () {
             + (k.gerekce && !k.bekleyen ? `<div class="ky-alt ky-gerekce">“${esc(k.gerekce)}”</div>` : '');
         return `
             <tr title="${esc(k.ad)}: ${k.uygun}/${k.oturum} oturuma uygun (%${yuzde}). ${esc(d.ipucu)}">
-                <td><strong>${esc(k.ad)}</strong></td>
+                <td><strong>${esc(k.ad)}</strong>
+                    <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:3px; align-items:center;">
+                        <button type="button" class="ky-gecmis-btn" onclick="kisitGecmisiGoster('${esc(k.ad).replace(/&#39;/g, "\\'")}')" title="Kısıt değişiklik geçmişi">📜 Geçmiş</button>
+                        ${k.son30Ekleme ? `<span class="ky-durum" style="--ky-renk:#38bdf8;" title="Son 30 günde eklenen kısıt sayısı">＋${k.son30Ekleme} (30 gün)</span>` : ''}
+                        ${k.eskiDonem ? `<span class="ky-durum" style="--ky-renk:#f59e0b;" title="Geçen dönemden kalan haftalık kısıt">📆 Eski dönem ${k.eskiDonem}</span>` : ''}
+                    </div></td>
                 <td><span class="ky-durum" style="--ky-renk:${d.renk};"><span aria-hidden="true">${d.ikon}</span> ${d.ad}</span></td>
                 <td style="min-width:120px;">
                     <div class="ky-cubuk" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${yuzde}" aria-label="Müsaitlik yüzde ${yuzde}">
@@ -90,7 +95,19 @@ window.openKisitYogunlukRaporu = function () {
                 <div><span class="ky-ozet-sayi">${n(o.toplamPayAcigi)}</span><span>Kısıt yüzünden adil paydan eksik puan</span></div>
                 <div><span class="ky-ozet-sayi">${n(o.ortalamaDonemSonu)}</span><span>Ortalama dönem sonu puanı</span></div>
                 <div><span class="ky-ozet-sayi">${o.mesaiAsan}</span><span>⏰ Mesai içi ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşan${o.mesaiEksik ? ` (${o.mesaiEksik} onaysız)` : ''}</span></div>
+                <div><span class="ky-ozet-sayi">${o.son30Ekleyen}</span><span>＋ Son 30 günde kısıt ekleyen</span></div>
+                <div><span class="ky-ozet-sayi">${o.eskiDonemli}</span><span>📆 Geçen dönemden kısıtı olan</span></div>
             </div>
+            ${(() => {
+                const d = kisitDondurmaDurumu();
+                const metin = d.aktif
+                    ? `❄️ <b>Kısıtlar dondurulmuş</b>: ${esc(d.neden)}${d.bas ? ` (${formatTarih(d.bas)} – ${formatTarih(d.bit)})` : ''}. Yeni haftalık kısıt ve bu aralığa düşen özel tarihler yönetici onayına gelir; kaldırmak serbest.`
+                    : `Kısıtlar serbest. Taslak sınav programı girildiğinde otomatik dondurulur; isterseniz şimdi elle dondurabilirsiniz.`;
+                const dugme = (DB.kisitDondurma && DB.kisitDondurma.aktif)
+                    ? `<button type="button" class="btn-secondary" style="padding:5px 12px; font-size:0.78rem;" onclick="kisitDondurmaDegistir(false)">Elle dondurmayı kaldır</button>`
+                    : `<button type="button" class="btn-secondary" style="padding:5px 12px; font-size:0.78rem;" onclick="kisitDondurmaDegistir(true)">❄️ Elle dondur</button>`;
+                return `<div class="ky-uyari" role="note" style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;"><span>${metin}</span>${dugme}</div>`;
+            })()}
             ${kisitTalepleriHtml(r, esc)}
             ${o.mesaiEksik ? `<div class="ky-uyari" role="note" style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
                 <span>⚠️ <b>${o.mesaiEksik}</b> kişinin mesai içi haftalık kısıtı ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşıyor ve onaylı değil. Kısıtları silinmez; güncellemeleri ya da onaya göndermeleri istenir.</span>
@@ -135,7 +152,7 @@ function kisitTalepleriHtml(r, esc) {
         const tarih = k.startDate ? `${formatTarih(k.startDate)} – ${formatTarih(k.endDate)}` : formatTarih(k.date);
         const yillar = (t.yillar || []).filter(y => y.yeni > 0).map(y => `${y.yil}: ${y.once} + ${y.yeni} = ${y.sonra}/${OZEL_GUN.KOTA}`).join(', ');
         return `<div class="ky-talep">
-            <div><strong>${esc(t.ad)}</strong> — 📅 özel gün: <strong>${esc(tarih)}</strong> <span class="ky-alt">(${esc(yillar)} · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
+            <div><strong>${esc(t.ad)}</strong> — 📅 özel gün: <strong>${esc(tarih)}</strong> ${String(t.sebep || 'kota').includes('dondurma') ? '<span class="ky-durum" style="--ky-renk:#38bdf8;">❄️ Dondurma</span>' : ''} <span class="ky-alt">(${esc(yillar)} · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
             <div class="ky-gerekce">“${esc(t.gerekce)}”</div>
             <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
                 <button type="button" class="btn-primary" style="padding:5px 12px; font-size:0.78rem;" onclick="ozelGunTalebiniOnayla('${esc(t.id)}')">✓ Onayla</button>
@@ -150,7 +167,8 @@ function kisitTalepleriHtml(r, esc) {
         const simdiki = (r.kisiler.find(k => k.ad === ad) || {}).mesaiDk || 0;
         const adJs = esc(ad).replace(/\\/g, '\\\\').replace(/&#39;/g, "\\'");
         return `<div class="ky-talep">
-            <div><strong>${esc(ad)}</strong> — mesai içi <strong>${saat(t.dakika)} sa</strong> istiyor <span class="ky-alt">(şu an ${saat(simdiki)} sa · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
+            <div><strong>${esc(ad)}</strong> — haftalık kısıt, mesai içi <strong>${saat(t.dakika)} sa</strong> ${String(t.sebep || '').includes('dondurma') ? '<span class="ky-durum" style="--ky-renk:#38bdf8;">❄️ Dondurma</span>' : ''} <span class="ky-alt">(şu an ${saat(simdiki)} sa · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
+            ${(() => { const f = kisitFarki(((DB.constraints || {})[ad] || []).filter(c => c.day !== undefined), t.kisitlar || []); return (f.eklenen.length || f.cikarilan.length) ? `<div class="ky-alt">${f.eklenen.map(c => '＋ ' + esc(kisitOkunur(c))).join(' · ')}${f.eklenen.length && f.cikarilan.length ? ' · ' : ''}${f.cikarilan.map(c => '− ' + esc(kisitOkunur(c))).join(' · ')}</div>` : ''; })()}
             <div class="ky-gerekce">“${esc(t.gerekce)}”</div>
             <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
                 <button type="button" class="btn-primary" style="padding:5px 12px; font-size:0.78rem;" onclick="kisitTalebiniOnayla('${adJs}')">✓ Onayla</button>
@@ -181,7 +199,9 @@ window.kisitTalebiniOnayla = function (ad) {
     if (!confirm(`${ad} için mesai içi ${Math.round(t.dakika / 6) / 10} saatlik haftalık kısıt onaylansın mı?\n\nGerekçe: ${t.gerekce}`)) return;
     if (!DB.constraints) DB.constraints = {};
     const tarihli = (DB.constraints[ad] || []).filter(c => c.day === undefined);
-    DB.constraints[ad] = [...tarihli, ...t.kisitlar];
+    const yeni = [...tarihli, ...t.kisitlar];
+    kisitDegisikligiKaydet(ad, DB.constraints[ad] || [], yeni, 'Yönetici onayı: haftalık kısıt talebi', 'Yönetici');
+    DB.constraints[ad] = yeni;
     if (!DB.kisitGerekceleri) DB.kisitGerekceleri = {};
     DB.kisitGerekceleri[ad] = { gerekce: t.gerekce, dakika: t.dakika, t: t.t, onaylayan: 'Yönetici', onayT: new Date().toISOString() };
     delete DB.kisitOnayBekleyen[ad];
@@ -217,6 +237,7 @@ window.ozelGunTalebiniOnayla = function (id) {
     if (!confirm(`${t.ad} için ${ozelGunTarihMetni(t.kisit)} özel tarih kısıtı (yıllık kotanın üstünde) onaylansın mı?\n\nGerekçe: ${t.gerekce}`)) return;
     if (!DB.constraints) DB.constraints = {};
     if (!Array.isArray(DB.constraints[t.ad])) DB.constraints[t.ad] = [];
+    kisitDegisikligiKaydet(t.ad, DB.constraints[t.ad], [...DB.constraints[t.ad], t.kisit], 'Yönetici onayı: özel tarih talebi', 'Yönetici');
     DB.constraints[t.ad].push(Object.assign({}, t.kisit, { kotaOnayi: { onaylayan: 'Yönetici', t: new Date().toISOString(), gerekce: t.gerekce } }));
     DB.ozelGunTalepleri = liste.filter(x => x.id !== id);
     kisitDuyurusu([t.staffId], '✅ Özel tarih talebiniz onaylandı', `${ozelGunTarihMetni(t.kisit)} özel tarih kısıtınız yönetici tarafından onaylandı ve eklendi.`);
@@ -239,6 +260,124 @@ window.ozelGunTalebiniReddet = function (id) {
     saveToLocalStorage();
     if (typeof showToast === 'function') showToast(`${t.ad} için özel tarih talebi reddedildi; kişiye bildirildi.`, 'info');
     openKisitYogunlukRaporu();
+};
+
+// ----- 📜 Kısıt değişiklik geçmişi (kişi başına) -----
+window.kisitGecmisiGoster = function (ad) {
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const kayitlar = kisitGecmisi(ad).slice(0, 100);
+    const tarihSaat = (t) => { const d = new Date(t); return `${formatTarih(d.toISOString().slice(0, 10))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const satir = kayitlar.map(k => `
+        <div class="ky-talep">
+            <div><strong>${esc(tarihSaat(k.t))}</strong> · ${esc(k.islem)} <span class="ky-alt">(${esc(k.kim)})</span></div>
+            ${k.eklenen.map(c => `<div class="ky-alt" style="color:#34d399;">＋ ${esc(kisitOkunur(c))}</div>`).join('')}
+            ${k.cikarilan.map(c => `<div class="ky-alt" style="color:#f87171;">− ${esc(kisitOkunur(c))}</div>`).join('')}
+        </div>`).join('');
+    let modal = document.getElementById('modal-kisit-gecmisi');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-kisit-gecmisi';
+        modal.className = 'modal hidden';
+        modal.style.zIndex = '2100';
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div class="modal-content ky-modal" style="max-width:620px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:0.6rem;">
+                <h2 style="margin:0; font-size:1.1rem;">📜 ${esc(ad)}: kısıt geçmişi</h2>
+                <button type="button" class="btn-secondary" style="padding:2px 10px;" onclick="document.getElementById('modal-kisit-gecmisi').classList.add('hidden')" aria-label="Kapat">✕</button>
+            </div>
+            ${satir || '<p class="ky-alt">Henüz kayıtlı değişiklik yok. (Geçmiş bu özellikle birlikte tutulmaya başladı.)</p>'}
+        </div>`;
+    modal.classList.remove('hidden');
+};
+
+// ----- ❄️ Elle dondurma -----
+window.kisitDondurmaDegistir = function (aktif) {
+    if (aktif) {
+        const neden = prompt('Dondurma nedeni (kişilere gösterilir):', 'Sınav programı hazırlanıyor');
+        if (neden === null) return;
+        DB.kisitDondurma = { aktif: true, neden: neden.trim() || 'Yönetici kısıtları dondurdu', t: new Date().toISOString() };
+        if (typeof logAction === 'function') logAction('admin', 'Kısıt Dondurma', `Kısıtlar elle donduruldu: ${DB.kisitDondurma.neden}`);
+    } else {
+        DB.kisitDondurma = { aktif: false, t: new Date().toISOString() };
+        if (typeof logAction === 'function') logAction('admin', 'Kısıt Dondurma', 'Elle dondurma kaldırıldı.');
+    }
+    saveToLocalStorage();
+    openKisitYogunlukRaporu();
+};
+
+// ----- 🎌 Resmî tatiller -----
+window.openResmiTatiller = function () {
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const liste = (Array.isArray(DB.resmiTatiller) ? DB.resmiTatiller : []).slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
+    const yil = new Date().getFullYear();
+    const gunAdi = (t) => ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'][new Date(t + 'T12:00:00').getDay()];
+    let modal = document.getElementById('modal-resmi-tatiller');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-resmi-tatiller';
+        modal.className = 'modal hidden';
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div class="modal-content ky-modal" style="max-width:560px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:0.4rem;">
+                <h2 style="margin:0; font-size:1.15rem;">🎌 Resmî tatiller</h2>
+                <button type="button" class="btn-secondary" style="padding:2px 10px;" onclick="document.getElementById('modal-resmi-tatiller').classList.add('hidden')" aria-label="Kapat">✕</button>
+            </div>
+            <p class="ky-alt" style="margin:0 0 0.8rem; line-height:1.5;">Tatil günündeki sınavlar <b>hafta sonu katsayısı</b> alır; tatile denk gelen izinler yıllık özel gün kotasından düşmez.
+                Dinî bayram tarihleri her yıl değiştiği için elle eklenmelidir (arife yarım günleri eklemeyin).</p>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:end; margin-bottom:0.8rem;">
+                <div><label class="ky-alt" for="tatil-tarih">Tarih</label><br><input type="date" id="tatil-tarih"></div>
+                <div style="flex:1; min-width:160px;"><label class="ky-alt" for="tatil-ad">Ad</label><br><input type="text" id="tatil-ad" placeholder="Ör. Ramazan Bayramı 1. gün" style="width:100%;"></div>
+                <button type="button" class="btn-primary" style="padding:6px 12px;" onclick="resmiTatilEkle()">+ Ekle</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:0.8rem;">
+                <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="sabitTatilleriEkleDugme(${yil})">Sabit millî tatilleri ekle (${yil})</button>
+                <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="sabitTatilleriEkleDugme(${yil + 1})">Sabit millî tatilleri ekle (${yil + 1})</button>
+            </div>
+            <div class="table-container" style="max-height:45vh; overflow:auto;">
+                <table class="ky-tablo" style="width:100%; font-size:0.82rem;">
+                    <thead><tr><th>Tarih</th><th>Ad</th><th></th></tr></thead>
+                    <tbody>${liste.map(t => `<tr><td style="white-space:nowrap;">${esc(formatTarih(t.tarih))} <span class="ky-alt">${gunAdi(t.tarih)}</span></td><td>${esc(t.ad)}</td>
+                        <td style="text-align:right;"><button type="button" class="btn-secondary" style="padding:2px 8px; font-size:0.75rem;" onclick="resmiTatilSil('${esc(t.tarih)}')">Sil</button></td></tr>`).join('')
+                        || '<tr><td colspan="3" class="ky-alt" style="text-align:center; padding:1rem;">Henüz tatil girilmedi.</td></tr>'}</tbody>
+                </table>
+            </div>
+        </div>`;
+    modal.classList.remove('hidden');
+};
+
+function resmiTatillerDegisti(mesaj) {
+    if (typeof recalculateAllScores === 'function') recalculateAllScores();   // tatildeki sınavların puanı değişir
+    saveToLocalStorage();
+    if (typeof logAction === 'function') logAction('admin', 'Resmî Tatil', mesaj);
+    if (typeof showToast === 'function') showToast(mesaj, 'success');
+    openResmiTatiller();
+}
+window.resmiTatilEkle = function () {
+    const tarih = document.getElementById('tatil-tarih').value;
+    const ad = document.getElementById('tatil-ad').value.trim();
+    if (!tarih || !ad) { alert('Tarih ve ad girin.'); return; }
+    if (!Array.isArray(DB.resmiTatiller)) DB.resmiTatiller = [];
+    if (DB.resmiTatiller.some(t => t.tarih === tarih)) { alert('Bu tarih zaten listede.'); return; }
+    DB.resmiTatiller.push({ tarih, ad });
+    DB.resmiTatiller.sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
+    resmiTatillerDegisti(`${formatTarih(tarih)} ${ad} resmî tatil olarak eklendi.`);
+};
+window.resmiTatilSil = function (tarih) {
+    const t = (DB.resmiTatiller || []).find(x => x.tarih === tarih);
+    if (!t || !confirm(`${formatTarih(tarih)} ${t.ad} listeden kaldırılsın mı?`)) return;
+    DB.resmiTatiller = DB.resmiTatiller.filter(x => x.tarih !== tarih);
+    resmiTatillerDegisti(`${formatTarih(tarih)} ${t.ad} resmî tatil listesinden kaldırıldı.`);
+};
+window.sabitTatilleriEkleDugme = function (yil) {
+    const n = sabitTatilleriEkle(yil);
+    if (!n) { showToast(`${yil} sabit millî tatilleri zaten listede.`, 'info'); return; }
+    resmiTatillerDegisti(`${yil} için ${n} sabit millî tatil eklendi.`);
 };
 
 /** Sınırı aşıp gerekçesi/onayı olmayanlara hedefli duyuru (günde bir kez) */
