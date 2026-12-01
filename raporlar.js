@@ -32,6 +32,14 @@ window.openKisitYogunlukRaporu = function () {
         const yuzde = Math.round(k.oran * 100);
         const kisitMetni = [k.haftalikSaat ? `Haftalık ${String(k.haftalikSaat).replace('.', ',')} sa` : '', k.tarihKisiti ? `${k.tarihKisiti} tarih` : '']
             .filter(Boolean).join(' · ') || '—';
+        // Mesai içi (Pzt–Cum 08:30–17:30) haftalık kısıt ve sınır durumu
+        const M = MESAI_KISIT;
+        const mesaiSaat = String(Math.round(k.mesaiDk / 6) / 10).replace('.', ',');
+        let mesaiEk = '';
+        if (k.bekleyen) mesaiEk = `<span class="ky-durum" style="--ky-renk:#38bdf8;" title="${esc(k.bekleyen.gerekce)}">⏳ Onay bekliyor</span>`;
+        else if (k.mesaiEksik) mesaiEk = `<span class="ky-durum" style="--ky-renk:#ef4444;" title="${M.SINIR_SAAT} saat sınırını aşıyor; yönetici onayı yok">⚠️ Onaysız</span>`;
+        else if (k.gerekce) mesaiEk = `<span class="ky-durum" style="--ky-renk:#64748b;" title="${esc(k.gerekce)}">💬 ${k.gerekceOnayli ? 'Onaylı' : 'Gerekçeli'}</span>`;
+        const mesaiHucre = `<div style="white-space:nowrap;"><strong>${mesaiSaat}</strong> <span class="ky-alt">/ ${M.SINIR_SAAT} sa</span></div>${mesaiEk ? `<div style="margin-top:3px;">${mesaiEk}</div>` : ''}${k.gerekce && !k.bekleyen ? `<div class="ky-alt ky-gerekce">“${esc(k.gerekce)}”</div>` : ''}`;
         return `
             <tr title="${esc(k.ad)}: ${k.uygun}/${k.oturum} oturuma uygun (%${yuzde}). ${esc(d.ipucu)}">
                 <td><strong>${esc(k.ad)}</strong></td>
@@ -43,6 +51,7 @@ window.openKisitYogunlukRaporu = function () {
                     <div class="ky-alt">%${yuzde} · ${k.uygun}/${k.oturum} oturum</div>
                 </td>
                 <td style="white-space:nowrap;">${kisitMetni}</td>
+                <td style="min-width:120px;">${mesaiHucre}</td>
                 <td style="text-align:right;">${n(k.bugun)}</td>
                 <td style="text-align:right; white-space:nowrap;">${n(k.beklenen)} <span class="ky-alt">/ ${n(k.adil)}</span>${k.payAcigi ? `<div class="ky-alt">−${n(k.payAcigi)} eksik</div>` : ''}</td>
                 <td style="text-align:right; white-space:nowrap;"><strong>${n(k.donemSonu)}</strong><div class="ky-alt">${isaretli(k.sapma)} ort.</div></td>
@@ -74,11 +83,18 @@ window.openKisitYogunlukRaporu = function () {
                 <div><span class="ky-ozet-sayi">${o.kisitli}</span><span>⚠️ Az müsait (toplam)</span></div>
                 <div><span class="ky-ozet-sayi">${n(o.toplamPayAcigi)}</span><span>Kısıt yüzünden adil paydan eksik puan</span></div>
                 <div><span class="ky-ozet-sayi">${n(o.ortalamaDonemSonu)}</span><span>Ortalama dönem sonu puanı</span></div>
+                <div><span class="ky-ozet-sayi">${o.mesaiAsan}</span><span>⏰ Mesai içi ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşan${o.mesaiEksik ? ` (${o.mesaiEksik} onaysız)` : ''}</span></div>
             </div>
+            ${kisitTalepleriHtml(r, esc)}
+            ${o.mesaiEksik ? `<div class="ky-uyari" role="note" style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+                <span>⚠️ <b>${o.mesaiEksik}</b> kişinin mesai içi haftalık kısıtı ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşıyor ve onaylı değil. Kısıtları silinmez; güncellemeleri ya da onaya göndermeleri istenir.</span>
+                <button type="button" class="btn-primary" style="padding:6px 12px; font-size:0.78rem;" onclick="kisitSiniriHaberVer()">📢 Bu kişilere haber ver</button>
+            </div>` : ''}
             <div class="table-container" style="max-height:55vh; overflow:auto;">
                 <table class="ky-tablo" style="width:100%; font-size:0.8rem;">
                     <thead><tr>
                         <th>Kişi</th><th>Durum</th><th>Müsaitlik</th><th>Kısıtlar</th>
+                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} arasındaki haftalık kısıt / olağan sınır">Mesai içi kısıt</th>
                         <th style="text-align:right;">Bugünkü puan</th>
                         <th style="text-align:right;" title="Kalan dönemde müsaitliğine göre beklenen pay / herkes eşit müsait olsaydı adil pay">Kalan pay / adil</th>
                         <th style="text-align:right;" title="Bugünkü puan + beklenen pay; altında ortalamadan fark">Dönem sonu</th>
@@ -97,6 +113,111 @@ window.openKisitYogunlukRaporu = function () {
         </div>`;
     modal.classList.remove('hidden');
 };
+
+// ===== ⏰ MESAİ İÇİ KISIT TALEPLERİ (yönetici onayı) =====
+// Kişi Pzt–Cum 08:30–17:30 arasında haftalık SINIR_SAAT saatten fazla kısıt kaydetmek isterse talep
+// DB.kisitOnayBekleyen[ad] olarak bekler; onaylanana kadar eski kısıtları geçerlidir.
+
+/** Onay bekleyen talepler bölümü (rapor penceresinin üstünde) */
+function kisitTalepleriHtml(r, esc) {
+    const bek = DB.kisitOnayBekleyen || {};
+    const adlar = Object.keys(bek);
+    if (!adlar.length) return '';
+    const saat = (dk) => String(Math.round(dk / 6) / 10).replace('.', ',');
+    const satir = adlar.map(ad => {
+        const t = bek[ad];
+        const simdiki = (r.kisiler.find(k => k.ad === ad) || {}).mesaiDk || 0;
+        const adJs = esc(ad).replace(/\\/g, '\\\\').replace(/&#39;/g, "\\'");
+        return `<div class="ky-talep">
+            <div><strong>${esc(ad)}</strong> — mesai içi <strong>${saat(t.dakika)} sa</strong> istiyor <span class="ky-alt">(şu an ${saat(simdiki)} sa · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
+            <div class="ky-gerekce">“${esc(t.gerekce)}”</div>
+            <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+                <button type="button" class="btn-primary" style="padding:5px 12px; font-size:0.78rem;" onclick="kisitTalebiniOnayla('${adJs}')">✓ Onayla</button>
+                <button type="button" class="btn-secondary" style="padding:5px 12px; font-size:0.78rem;" onclick="kisitTalebiniReddet('${adJs}')">✕ Reddet</button>
+            </div>
+        </div>`;
+    }).join('');
+    return `<div class="ky-talepler"><div style="font-weight:800; margin-bottom:6px;">⏳ Onay bekleyen kısıt talepleri (${adlar.length})</div>${satir}</div>`;
+}
+
+/** Kişiye hedefli duyuru (🔔 paneli + telefon bildirimi) */
+function kisitDuyurusu(pids, baslik, mesaj, id) {
+    if (!Array.isArray(DB.adminBroadcasts)) DB.adminBroadcasts = [];
+    if (id && DB.adminBroadcasts.some(b => b.id === id)) return null;
+    const now = Date.now();
+    const bc = {
+        id: id || `bc_kisit_${now}`, title: baslik, message: mesaj, priority: 'normal',
+        target: pids.map(String), pushToDevice: true, senderName: 'Yönetici', senderRole: 'admin', kaynak: 'kisit_siniri',
+        createdAt: new Date(now).toISOString(), timestamp: now
+    };
+    DB.adminBroadcasts.unshift(bc);
+    return bc;
+}
+
+window.kisitTalebiniOnayla = function (ad) {
+    const t = DB.kisitOnayBekleyen && DB.kisitOnayBekleyen[ad];
+    if (!t) return;
+    if (!confirm(`${ad} için mesai içi ${Math.round(t.dakika / 6) / 10} saatlik haftalık kısıt onaylansın mı?\n\nGerekçe: ${t.gerekce}`)) return;
+    if (!DB.constraints) DB.constraints = {};
+    const tarihli = (DB.constraints[ad] || []).filter(c => c.day === undefined);
+    DB.constraints[ad] = [...tarihli, ...t.kisitlar];
+    if (!DB.kisitGerekceleri) DB.kisitGerekceleri = {};
+    DB.kisitGerekceleri[ad] = { gerekce: t.gerekce, dakika: t.dakika, t: t.t, onaylayan: 'Yönetici', onayT: new Date().toISOString() };
+    delete DB.kisitOnayBekleyen[ad];
+    kisitDuyurusu([t.staffId], '✅ Kısıt talebiniz onaylandı', `Mesai içi ${String(Math.round(t.dakika / 6) / 10).replace('.', ',')} saatlik haftalık kısıtınız yönetici tarafından onaylandı ve geçerli.`);
+    if (typeof logAction === 'function') logAction('admin', 'Kısıt Talebi Onayı', `${ad}: mesai içi ${Math.round(t.dakika / 6) / 10} saatlik haftalık kısıt onaylandı.`);
+    saveToLocalStorage();
+    if (typeof showToast === 'function') showToast(`✅ ${ad} için kısıt talebi onaylandı.`, 'success');
+    openKisitYogunlukRaporu();
+};
+
+window.kisitTalebiniReddet = function (ad) {
+    const t = DB.kisitOnayBekleyen && DB.kisitOnayBekleyen[ad];
+    if (!t) return;
+    const neden = prompt(`${ad} kişisinin talebini reddetme nedeniniz (kişiye iletilir, isteğe bağlı):`, '');
+    if (neden === null) return;
+    delete DB.kisitOnayBekleyen[ad];
+    const M = MESAI_KISIT;
+    kisitDuyurusu([t.staffId], '⏰ Kısıt talebiniz onaylanmadı',
+        `Mesai içi ${String(Math.round(t.dakika / 6) / 10).replace('.', ',')} saatlik haftalık kısıt talebiniz onaylanmadı.${neden.trim() ? ' Neden: ' + neden.trim() + '.' : ''} Mevcut kısıtlarınız geçerli. Lütfen "Kısıt Ayarlarım"dan ${M.SINIR_SAAT} saati aşmayacak şekilde güncelleyin.`);
+    if (typeof logAction === 'function') logAction('admin', 'Kısıt Talebi Reddi', `${ad}: mesai içi kısıt talebi reddedildi.${neden.trim() ? ' Neden: ' + neden.trim() : ''}`);
+    saveToLocalStorage();
+    if (typeof showToast === 'function') showToast(`${ad} için kısıt talebi reddedildi; kişiye bildirildi.`, 'info');
+    openKisitYogunlukRaporu();
+};
+
+/** Sınırı aşıp gerekçesi/onayı olmayanlara hedefli duyuru (günde bir kez) */
+window.kisitSiniriHaberVer = function () {
+    const r = kisitYogunlukRaporu();
+    const kisiler = r.kisiler.filter(k => k.mesaiEksik && !k.bekleyen);
+    if (!kisiler.length) { showToast('Haber verilecek kişi yok.', 'info'); return; }
+    const M = MESAI_KISIT;
+    if (!confirm(`${kisiler.length} kişiye "kısıtlarınızı güncelleyin" bildirimi gönderilsin mi?\n\n${kisiler.map(k => '• ' + k.ad).join('\n')}`)) return;
+    const gun = new Date().toISOString().slice(0, 10);
+    const bc = kisitDuyurusu(kisiler.map(k => k.id), '⏰ Kısıtlarınızı gözden geçirin',
+        `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak mesai içi (Pzt–Cum ${M.BAS}–${M.BIT}) haftalık kısıt sınırınız ${M.SINIR_SAAT} saattir; kayıtlı kısıtlarınız bunu aşıyor. Lütfen "Kısıt Ayarlarım"dan güncelleyin ya da "Kısıtları Kaydet"e basıp gerekçenizle yönetici onayına gönderin.`,
+        `bc_kisit_siniri_${gun}`);
+    if (!bc) { showToast('Bugün bu bildirim zaten gönderildi.', 'info'); return; }
+    if (typeof logAction === 'function') logAction('admin', 'Kısıt Sınırı Bildirimi', `${kisiler.length} kişiye mesai içi kısıt sınırı bildirimi gönderildi.`);
+    saveToLocalStorage();
+    showToast(`📢 ${kisiler.length} kişiye bildirim gönderildi.`, 'success');
+};
+
+/** Yönetici araçlarındaki "Kısıt Yoğunluğu" düğmesinde bekleyen talep sayısı */
+function kisitTalepRozetiGuncelle() {
+    const btn = typeof document !== 'undefined' && document.getElementById('btn-nav-kisit-yogunluk');
+    if (!btn || typeof DB === 'undefined' || !DB) return;
+    const sayi = Object.keys(DB.kisitOnayBekleyen || {}).length;
+    let rozet = btn.querySelector('.ky-rozet');
+    if (!sayi) { if (rozet) rozet.remove(); return; }
+    if (!rozet) { rozet = document.createElement('span'); rozet.className = 'badge-count ky-rozet'; rozet.style.marginLeft = '6px'; btn.appendChild(rozet); }
+    rozet.textContent = sayi;
+    btn.title = `${sayi} kısıt talebi onay bekliyor`;
+}
+if (typeof window !== 'undefined' && typeof setInterval === 'function') {
+    setTimeout(kisitTalepRozetiGuncelle, 3000);
+    setInterval(kisitTalepRozetiGuncelle, 15000);
+}
 
 // ===== "PUANIM NASIL HESAPLANDI?" =====
 /**

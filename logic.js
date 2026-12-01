@@ -1297,6 +1297,88 @@ function kisitHizliSecim(kod, now) {
 }
 if (typeof window !== 'undefined') window.kisitHizliSecim = kisitHizliSecim;
 
+// =====================================================================
+// ⏰ MESAİ İÇİ HAFTALIK KISIT SINIRI
+// Pzt–Cum 08:30–17:30 arasında haftalık kısıt sınırı SINIR_SAAT (ders saatleri, kendi dersleri ve
+// danışman görüşmeleri hesaba katılarak 20 saat):
+//   ≤ SINIR_SAAT → serbest
+//   > SINIR_SAAT → gerekçe + yönetici onayı; onaylanana kadar eski kısıtlar geçerli
+// Akşam, hafta sonu ve tek seferlik tarih kısıtları (izin, rapor) bu sınıra sayılmaz.
+// =====================================================================
+const MESAI_KISIT = { BAS: '08:30', BIT: '17:30', SINIR_SAAT: 20 };
+if (typeof window !== 'undefined') window.MESAI_KISIT = MESAI_KISIT;
+
+/** Haftalık kısıtların Pzt–Cum mesai içine düşen toplamı (dakika); aynı gündeki çakışmalar bir kez sayılır */
+function mesaiIciKisitDakika(kisitlar) {
+    const mb = timeToMins(MESAI_KISIT.BAS), me = timeToMins(MESAI_KISIT.BIT);
+    const gunler = {};
+    (kisitlar || []).forEach(c => {
+        if (!c || c.day === undefined || c.day === null || c.day === '') return;
+        const g = parseInt(c.day, 10);
+        if (!(g >= 1 && g <= 5)) return;                               // yalnızca hafta içi
+        const tumGun = c.allDay || (!c.start && !c.end);
+        let b = tumGun ? 0 : timeToMins(c.start || '00:00');
+        let e = tumGun ? 1440 : (c.end === '24:00' || c.end === '23:59' ? 1440 : timeToMins(c.end || '23:59'));
+        b = Math.max(b, mb); e = Math.min(e, me);
+        if (e > b) (gunler[g] = gunler[g] || []).push([b, e]);
+    });
+    let toplam = 0;
+    Object.values(gunler).forEach(araliklar => {
+        araliklar.sort((x, y) => x[0] - y[0]);
+        let [cb, ce] = araliklar[0];
+        for (let i = 1; i < araliklar.length; i++) {
+            const [b, e] = araliklar[i];
+            if (b <= ce) ce = Math.max(ce, e); else { toplam += ce - cb; cb = b; ce = e; }
+        }
+        toplam += ce - cb;
+    });
+    return toplam;
+}
+
+/**
+ * "Kısıt Ayarlarım" ızgarası yalnızca [bas, bit] aralığını gösterir (08:00–18:30). Izgaradan kaydedince
+ * haftalık kısıtların bu aralık DIŞINDA kalan kısımları (ör. Salı 19:00–21:00, ya da 17:00–20:00'nin
+ * 18:30–20:00 kısmı) korunmalı; eskiden hepsi silinip yalnızca ızgaradaki seçim yazılıyordu.
+ * @returns haftalık kısıt parçaları (yalnızca ızgara dışı)
+ */
+function izgaraDisiParcalar(kisitlar, bas = '08:00', bit = '18:30') {
+    const ib = timeToMins(bas), ie = timeToMins(bit);
+    const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const out = [];
+    (kisitlar || []).forEach(c => {
+        if (!c || c.day === undefined || c.day === null || c.day === '') return;
+        const tumGun = c.allDay || (!c.start && !c.end);
+        const b = tumGun ? 0 : timeToMins(c.start || '00:00');
+        const e = tumGun ? 1440 : (c.end === '24:00' ? 1440 : timeToMins(c.end || '23:59'));
+        const ek = {};
+        if (c.reason) ek.reason = c.reason;
+        if (b < ib) out.push(Object.assign({ day: c.day, start: hhmm(b), end: hhmm(Math.min(e, ib)) }, ek));
+        if (e > ie) out.push(Object.assign({ day: c.day, start: hhmm(Math.max(b, ie)), end: e >= 1440 ? '23:59' : hhmm(e) }, ek));
+    });
+    return out.filter(p => p.start < p.end);
+}
+if (typeof window !== 'undefined') window.izgaraDisiParcalar = izgaraDisiParcalar;
+
+/** Mesai içi kısıt saatine göre durum: 'serbest' (≤ sınır) | 'onay' (sınırın üstü: gerekçe + yönetici onayı) */
+function mesaiKisitDurumu(dakika) {
+    return dakika / 60 > MESAI_KISIT.SINIR_SAAT + 1e-9 ? 'onay' : 'serbest';
+}
+if (typeof window !== 'undefined') {
+    window.mesaiIciKisitDakika = mesaiIciKisitDakika;
+    window.mesaiKisitDurumu = mesaiKisitDurumu;
+}
+
+/**
+ * Yeni personelin başlangıç (taban) puanı: aktif gözetmenlerin şu anki en düşük sınav gözetmenliği puanı.
+ * (0 ile başlayan yeni kişi, binlerce puan yetişene kadar neredeyse bütün yeni görevleri alırdı.)
+ */
+function yeniPersonelBaslangicPuani() {
+    const havuz = getActiveProctorStaff(DB.staff || []).filter(s => (s.totalScore || 0) > 0);
+    if (!havuz.length) return 0;
+    return Math.round(Math.min(...havuz.map(s => s.totalScore || 0)) * 10) / 10;
+}
+if (typeof window !== 'undefined') window.yeniPersonelBaslangicPuani = yeniPersonelBaslangicPuani;
+
 /** DB'deki zamanı geçmiş kısıtları siler; silinen sayısını döndürür (kayıt/ekran işi çağırana kalır) */
 function zamaniGecmisKisitlariSil(now) {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
@@ -2109,7 +2191,18 @@ function kisitYogunlukRaporu() {
             }
         });
         const bugun = s.totalScore || 0;
+        // Mesai içi haftalık kısıt sınırı (gerekçe / yönetici onayı)
+        const mesaiDk = mesaiIciKisitDakika(liste);
+        const gerekceKaydi = (DB.kisitGerekceleri || {})[s.name] || null;
+        const bekleyen = (DB.kisitOnayBekleyen || {})[s.name] || null;
+        const mesaiDurum = mesaiKisitDurumu(mesaiDk);
+        // Eksik: sınırı aşıyor ama yönetici onaylamamış
+        const mesaiEksik = mesaiDurum === 'onay' && !(gerekceKaydi && gerekceKaydi.onaylayan);
         return {
+            mesaiDk, mesaiDurum, mesaiEksik,
+            gerekce: gerekceKaydi ? gerekceKaydi.gerekce : null,
+            gerekceOnayli: !!(gerekceKaydi && gerekceKaydi.onaylayan),
+            bekleyen: bekleyen ? { dakika: bekleyen.dakika, gerekce: bekleyen.gerekce, t: bekleyen.t } : null,
             id: s.id, ad: s.name,
             oran: f.oran, uygun: f.uygun, oturum: f.oturum, gercekOturum: f.gercekOturum,
             haftalikSaat: Math.round(haftalikDk / 6) / 10,   // saat, 1 ondalık
@@ -2136,6 +2229,9 @@ function kisitYogunlukRaporu() {
             kisi: kisiler.length,
             kisitli: kisiler.filter(k => k.kisitli).length,
             yetisemiyor: kisiler.filter(k => k.durum === 'yetisemiyor').length,
+            mesaiAsan: kisiler.filter(k => k.mesaiDurum !== 'serbest').length,
+            mesaiEksik: kisiler.filter(k => k.mesaiEksik).length,
+            onayBekleyen: Object.keys(DB.kisitOnayBekleyen || {}).length,
             ortalamaDonemSonu: Math.round(ort),
             oturum: kisiler.length ? kisiler[0].oturum : 0,
             gercekOturum: kisiler.length ? kisiler[0].gercekOturum : 0,
@@ -4357,7 +4453,8 @@ function recalculateAllScores() {
         const normName = normalize(s.name);
         const mappedBase = BASE_MAP[normName];
         
-        if (mappedBase !== undefined) {
+        // Yönetici taban puanı elle girdiyse (personel ekleme/düzenleme) sabit tablo onu ezmez
+        if (mappedBase !== undefined && !s.tabanElle) {
             s.baseScore = mappedBase;
         } else if (s.baseScore === undefined) {
             s.baseScore = 0;

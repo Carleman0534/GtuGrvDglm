@@ -6258,6 +6258,14 @@ function showAddStaffModal() {
                 <option value="Kadin">Kadin</option>
             </select>
         </div>
+        <div class="form-group">
+            <label for="staff-base-score">Başlangıç (taban) puanı</label>
+            <input type="number" id="staff-base-score" step="0.1" min="0" value="${typeof yeniPersonelBaslangicPuani === 'function' ? yeniPersonelBaslangicPuani() : 0}">
+            <small style="display:block; margin-top:4px; color:var(--text-muted); font-size:0.75rem; line-height:1.4;">
+                Varsayılan: aktif gözetmenlerin şu anki <strong>en düşük</strong> puanı. 0 ile başlayan kişi, diğerlerine yetişene kadar
+                neredeyse bütün yeni görevleri alırdı. Gerekirse değiştirebilirsiniz.
+            </small>
+        </div>
     `;
     modal.classList.remove('hidden');
 
@@ -6267,20 +6275,25 @@ function showAddStaffModal() {
         const email = document.getElementById('staff-email').value;
         const genderVal = document.getElementById('staff-gender').value;
         const gender = genderVal === 'Belirtilmemiş' ? predictGender(name) : genderVal;
+        const taban = Math.max(0, parseFloat(document.getElementById('staff-base-score').value) || 0);
         const newStaff = {
             id: Date.now(),
             name: name,
             email: email,
             gender: gender,
-            totalScore: 0,
+            totalScore: taban,
             taskCount: 0,
-            baseScore: 0
+            baseScore: taban,
+            tabanElle: true,          // puanlar yeniden hesaplanırken sabit tablo bu değeri ezmesin
+            role: 'assistant'         // aktif gözetmen havuzunda yer alsın
         };
         DB.staff.push(newStaff);
+        if (typeof recalculateAllScores === 'function') recalculateAllScores();
         saveToLocalStorage();
-        logAction('admin', 'Personel Ekleme', `${newStaff.name} personel listesine eklendi.`);
+        logAction('admin', 'Personel Ekleme', `${newStaff.name} personel listesine eklendi (başlangıç puanı ${taban}).`);
         hideModal();
         renderStaff();
+        showToast(`✅ ${newStaff.name} eklendi (başlangıç puanı ${String(taban).replace('.', ',')}). Kişiye giriş bilgilerini iletin ve "Kısıt Ayarlarım"ı doldurmasını isteyin.`, 'success');
     };
 }
 
@@ -6311,16 +6324,38 @@ window.showEditStaffModal = (id) => {
                 <option value="Kadin" ${gender === 'Kadin' ? 'selected' : ''}>Kadin</option>
             </select>
         </div>
+        <div class="form-group">
+            <label for="staff-base-score">Taban puanı</label>
+            <input type="number" id="staff-base-score" step="0.1" min="0" value="${staff.baseScore || 0}">
+            <small style="display:block; margin-top:4px; color:var(--text-muted); font-size:0.75rem;">Sisteme girmeden önceki görevlerin karşılığı. Değiştirirseniz toplam puan buna göre yeniden hesaplanır.</small>
+        </div>
     `;
     modal.classList.remove('hidden');
 
     document.getElementById('modal-form').onsubmit = (e) => {
         e.preventDefault();
+        const eskiAd = staff.name;
         staff.name = document.getElementById('staff-name').value;
         staff.email = document.getElementById('staff-email').value;
         const genderVal = document.getElementById('staff-gender').value;
         staff.gender = genderVal === 'Belirtilmemiş' ? predictGender(staff.name) : genderVal;
-        
+        const yeniTaban = Math.max(0, parseFloat(document.getElementById('staff-base-score').value) || 0);
+        if (Math.abs(yeniTaban - (staff.baseScore || 0)) > 0.001) {
+            logAction('admin', 'Taban Puan Değişikliği', `${staff.name}: taban puanı ${staff.baseScore || 0} → ${yeniTaban}.`);
+            staff.baseScore = yeniTaban;
+            staff.tabanElle = true;
+            if (typeof recalculateAllScores === 'function') recalculateAllScores();
+        }
+        // Ad değiştiyse kısıtlar ve kısıt gerekçeleri yeni ada taşınsın (kısıtlar ada göre tutuluyor)
+        if (eskiAd !== staff.name) {
+            ['constraints', 'kisitGerekceleri', 'kisitOnayBekleyen'].forEach(alan => {
+                if (DB[alan] && DB[alan][eskiAd] !== undefined && DB[alan][staff.name] === undefined) {
+                    DB[alan][staff.name] = DB[alan][eskiAd];
+                    delete DB[alan][eskiAd];
+                }
+            });
+        }
+
         saveToLocalStorage();
         logAction('admin', 'Personel Güncelleme', `${staff.name} bilgileri güncellendi.`);
         hideModal();
@@ -6356,6 +6391,8 @@ window.deleteStaff = async (id) => {
         if (DB.constraints && DB.constraints[staff.name]) {
             delete DB.constraints[staff.name];
         }
+        if (DB.kisitGerekceleri) delete DB.kisitGerekceleri[staff.name];
+        if (DB.kisitOnayBekleyen) delete DB.kisitOnayBekleyen[staff.name];
 
         saveToLocalStorage();
         logAction('admin', 'Personel Silme', `${staff.name} sistemden silindi (Sinavlardaki görev geçmişi korundu).`);
@@ -11363,8 +11400,10 @@ function vcgBuild(staffName) {
         if (c.day === undefined) return; // Sadece haftalik kisitlar
         const dayIdx = VCG_DAYS.indexOf(c.day);
         if (dayIdx === -1) return;
-        const startMins = timeStrToMins(c.start);
-        const endMins   = timeStrToMins(c.end);
+        // Saatsiz / tüm gün haftalık kısıt: tüm gün kapalı (eskiden timeStrToMins(undefined) hata veriyordu)
+        const tumGun = c.allDay || (!c.start && !c.end);
+        const startMins = tumGun ? 0 : timeStrToMins(c.start || '00:00');
+        const endMins   = tumGun ? 1440 : timeStrToMins(c.end || '23:59');
         VCG_SLOTS.forEach((slotStr, si) => {
             if (si >= VCG_SLOTS.length - 1) return;
             const slotStart = timeStrToMins(slotStr);
@@ -11400,6 +11439,7 @@ function vcgBuild(staffName) {
         });
         tbody.appendChild(tr);
     });
+    vcgMesaiOzetGuncelle();
 }
 
 function timeStrToMins(t) {
@@ -11417,9 +11457,101 @@ function vcgToggle(di, si, td) {
         cell.style.color         = isBlocked ? '#f87171' : 'rgba(134,239,172,0.7)';
         cell.textContent         = isBlocked ? '🔴' : '✅';
     }
+    vcgMesaiOzetGuncelle();
 }
 
-window.vcgSaveAll = function() {
+/** Izgaradaki seçimden haftalık kısıt listesi (ardışık bloklar birleşik) */
+function vcgHaftalikKisitlar() {
+    const out = [];
+    VCG_DAYS.forEach((dayNum, di) => {
+        let blockStart = null;
+        for (let si = 0; si <= VCG_SLOTS.length - 1; si++) {
+            const isBlocked = si < VCG_SLOTS.length - 1 && vcgState[di] && vcgState[di][si];
+            if (isBlocked && blockStart === null) blockStart = si;
+            if (!isBlocked && blockStart !== null) {
+                out.push({ day: dayNum, start: VCG_SLOTS[blockStart], end: VCG_SLOTS[si] });
+                blockStart = null;
+            }
+        }
+        if (blockStart !== null) out.push({ day: dayNum, start: VCG_SLOTS[blockStart], end: VCG_SLOTS[VCG_SLOTS.length - 1] });
+    });
+    return out;
+}
+
+const saatYaz = (dk) => String(Math.round(dk / 6) / 10).replace('.', ',');
+
+/** "Kısıt Ayarlarım": mesai içi haftalık kısıt sayacı (seçim yapılırken güncellenir) */
+function vcgMesaiOzetGuncelle() {
+    const kutu = document.getElementById('kisit-mesai-ozet');
+    if (!kutu || typeof mesaiIciKisitDakika !== 'function') return;
+    const dk = mesaiIciKisitDakika(vcgHaftalikKisitlar());
+    const durum = mesaiKisitDurumu(dk);
+    const M = MESAI_KISIT;
+    const olcekSaat = M.SINIR_SAAT * 1.5;   // çubuk: sınır %67'de, aşım görünsün
+    const yuzde = Math.min(100, Math.round(dk / 60 / olcekSaat * 100));
+    const metin = durum === 'onay'
+        ? `Sınırı aşıyor: fazlası için yönetici onayı gerekir. Onaylanana kadar mevcut kısıtlarınız geçerlidir.`
+        : `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız ${M.SINIR_SAAT} saattir.`;
+    const myStaffId = localStorage.getItem('myStaffId');
+    const staff = (DB.staff || []).find(s => String(s.id) === String(myStaffId));
+    const bekleyen = staff && DB.kisitOnayBekleyen && DB.kisitOnayBekleyen[staff.name];
+    // Kayıtlı kısıtlar sınırı aşıyor ama gerekçe/onay yoksa kişiye güncelleme hatırlatması
+    let kayitliUyari = '';
+    if (staff && !bekleyen) {
+        const kayitliDk = mesaiIciKisitDakika((DB.constraints && DB.constraints[staff.name]) || []);
+        const kd = mesaiKisitDurumu(kayitliDk);
+        const g = DB.kisitGerekceleri && DB.kisitGerekceleri[staff.name];
+        if (kd === 'onay' && !(g && g.onaylayan)) {
+            kayitliUyari = `<div class="kmo-bekleyen" style="color:#f87171;">⚠️ Kayıtlı kısıtlarınız ${saatYaz(kayitliDk)} saat; ${M.SINIR_SAAT} saat sınırını aşıyor. Lütfen güncelleyin ya da "Kısıtları Kaydet"e basıp onaya gönderin.</div>`;
+        }
+    }
+    kutu.className = `kisit-mesai-ozet durum-${durum}`;
+    kutu.innerHTML = `
+        <div class="kmo-ust"><strong>⏰ Mesai içi haftalık kısıt: ${saatYaz(dk)} / ${M.SINIR_SAAT} sa</strong></div>
+        <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${olcekSaat * 60}" aria-valuenow="${dk}" aria-label="Mesai içi kısıt"><span style="width:${yuzde}%"></span><i style="left:${Math.round(M.SINIR_SAAT / olcekSaat * 100)}%"></i></div>
+        <div class="kmo-alt">${metin} Pzt–Cum ${M.BAS}–${M.BIT} sayılır; akşam, hafta sonu ve izin/rapor tarihleri sayılmaz.</div>
+        ${bekleyen ? `<div class="kmo-bekleyen">⏳ ${saatYaz(bekleyen.dakika)} saatlik talebiniz yönetici onayı bekliyor. Onaylanana kadar mevcut kısıtlarınız geçerli.</div>` : ''}${kayitliUyari}`;
+}
+
+/** Gerekçe penceresi: Promise<string|null> (iptal → null) */
+function kisitGerekcesiIste(dk, _onay, onceki) {
+    return new Promise(resolve => {
+        const M = MESAI_KISIT;
+        let modal = document.getElementById('modal-kisit-gerekce');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'modal-kisit-gerekce';
+            modal.className = 'modal hidden';
+            document.body.appendChild(modal);
+        }
+        modal.innerHTML = `
+            <div class="modal-content" style="max-width:520px;">
+                <h2 style="margin:0 0 0.5rem; font-size:1.15rem;">⏰ Mesai içi kısıtınız ${saatYaz(dk)} saat</h2>
+                <p style="font-size:0.85rem; line-height:1.5; margin:0 0 0.8rem;">
+                    Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız <strong>${M.SINIR_SAAT} saattir</strong>.
+                    Fazlası için kısa bir gerekçe yazın; talebiniz <strong>yönetici onayına</strong> gider. Onaylanana kadar mevcut kısıtlarınız geçerlidir.
+                </p>
+                <label for="kisit-gerekce-metin" style="font-size:0.8rem; font-weight:700;">Gerekçe</label>
+                <textarea id="kisit-gerekce-metin" rows="4" maxlength="500" style="width:100%; margin-top:4px;" placeholder="Ör. Bu dönem 6 saat ders veriyorum; laboratuvar sorumluluğum Salı ve Perşembe öğleden sonra.">${onceki ? String(onceki).replace(/</g, '&lt;') : ''}</textarea>
+                <div id="kisit-gerekce-hata" style="color:#f87171; font-size:0.78rem; min-height:1.1em;"></div>
+                <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:0.6rem; flex-wrap:wrap;">
+                    <button type="button" class="btn-secondary" id="kisit-gerekce-iptal">Vazgeç</button>
+                    <button type="button" class="btn-primary" id="kisit-gerekce-tamam">Onaya gönder</button>
+                </div>
+            </div>`;
+        const kapat = (v) => { modal.classList.add('hidden'); resolve(v); };
+        modal.querySelector('#kisit-gerekce-iptal').onclick = () => kapat(null);
+        modal.querySelector('#kisit-gerekce-tamam').onclick = () => {
+            const t = modal.querySelector('#kisit-gerekce-metin').value.trim();
+            if (t.length < 10) { modal.querySelector('#kisit-gerekce-hata').textContent = 'Lütfen en az birkaç kelimeyle açıklayın (en az 10 karakter).'; return; }
+            kapat(t);
+        };
+        modal.classList.remove('hidden');
+        setTimeout(() => modal.querySelector('#kisit-gerekce-metin').focus(), 50);
+    });
+}
+
+window.vcgSaveAll = async function() {
     const myStaffId = localStorage.getItem('myStaffId');
     const staff = DB.staff.find(s => String(s.id) === String(myStaffId));
     if (!staff) {
@@ -11432,35 +11564,43 @@ window.vcgSaveAll = function() {
     // Mevcut özel tarih kisitlarini koru (sadece haftalik olanlari sil ve yeniden yaz)
     const oldConstraints = DB.constraints[staff.name] || [];
     const nonDayConstraints = oldConstraints.filter(c => c.day === undefined);
+    // Izgara 08:00–18:30'u gösterir: dışında kalan haftalık kısıt parçaları (akşam vb.) korunur
+    const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
+    const haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()];
 
-    // vcgState'den ardişik bloklari birleştirerek kisit oluştur
-    const newConstraints = [...nonDayConstraints];
+    // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT, 20 sa): üstü gerekçe + yönetici onayı
+    const dk = mesaiIciKisitDakika(haftalik);
+    const durum = mesaiKisitDurumu(dk);
+    if (!DB.kisitGerekceleri) DB.kisitGerekceleri = {};
+    if (!DB.kisitOnayBekleyen) DB.kisitOnayBekleyen = {};
+    const nowIso = new Date().toISOString();
 
-    VCG_DAYS.forEach((dayNum, di) => {
-        let blockStart = null;
-        for (let si = 0; si <= VCG_SLOTS.length - 1; si++) {
-            const isBlocked = si < VCG_SLOTS.length - 1 && vcgState[di][si];
-            if (isBlocked && blockStart === null) {
-                blockStart = si;
-            }
-            if (!isBlocked && blockStart !== null) {
-                newConstraints.push({ day: dayNum, start: VCG_SLOTS[blockStart], end: VCG_SLOTS[si] });
-                blockStart = null;
-            }
-        }
-        if (blockStart !== null) {
-            newConstraints.push({ day: dayNum, start: VCG_SLOTS[blockStart], end: VCG_SLOTS[VCG_SLOTS.length - 1] });
-        }
-    });
+    const onayli = DB.kisitGerekceleri[staff.name];
+    const onayliSinirIcinde = durum === 'onay' && onayli && onayli.onaylayan && dk <= (onayli.dakika || 0);
+    if (durum === 'onay' && !onayliSinirIcinde) {
+        // Sınırın üstü: gerekçe + yönetici onayı; onaylanana kadar mevcut kısıtlar geçerli
+        const onceki = (DB.kisitOnayBekleyen[staff.name] || onayli || {}).gerekce;
+        const gerekce = await kisitGerekcesiIste(dk, true, onceki);
+        if (!gerekce) { showToast('Kısıtlar kaydedilmedi.', 'info'); return; }
+        DB.kisitOnayBekleyen[staff.name] = { staffId: staff.id, kisitlar: haftalik, dakika: dk, gerekce, t: nowIso };
+        saveToLocalStorage();
+        logAction('user', 'Kısıt Onay Talebi', `${staff.name}: mesai içi ${saatYaz(dk)} saatlik haftalık kısıt yönetici onayına gönderildi. Gerekçe: ${gerekce}`);
+        vcgMesaiOzetGuncelle();
+        showToast(`⏳ ${saatYaz(dk)} saatlik kısıt talebiniz yönetici onayına gönderildi. Onaylanana kadar mevcut kısıtlarınız geçerli.`, 'info');
+        return;
+    }
+    // Sınır içinde: eski gerekçe/onay kaydı gereksiz. Yöneticinin onayladığı süreyi aşmayan değişiklik onayı korur.
+    if (!onayliSinirIcinde) delete DB.kisitGerekceleri[staff.name];
+    delete DB.kisitOnayBekleyen[staff.name];   // yeni kayıt, bekleyen talebin yerine geçer
 
-    DB.constraints[staff.name] = newConstraints;
+    DB.constraints[staff.name] = [...nonDayConstraints, ...haftalik];
     saveToLocalStorage();
     renderProfileConstraints();
     showToast('✅ Kisitlariniz kaydedildi!', 'success');
 };
 
 window.vcgClearAll = function() {
-    if (!confirm('Tüm haftalik kisitlariniz silinecek. Emin misiniz?')) return;
+    if (!confirm('Izgaradaki (08:00–18:30) haftalık kısıtlarınız silinecek. Izgara dışındaki akşam/sabah kısıtlarınız ve tarih kısıtlarınız korunur. Emin misiniz?')) return;
     const myStaffId = localStorage.getItem('myStaffId');
     const staff = DB.staff.find(s => String(s.id) === String(myStaffId));
     if (!staff) {
@@ -11469,7 +11609,9 @@ window.vcgClearAll = function() {
     }
     if (!DB.constraints) DB.constraints = {};
     const oldConstraints = DB.constraints[staff.name] || [];
-    DB.constraints[staff.name] = oldConstraints.filter(c => c.day === undefined);
+    // Yalnızca ızgarada görünenler silinir; görünmeyen akşam/sabah parçaları ve tarih kısıtları kalır
+    const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
+    DB.constraints[staff.name] = [...oldConstraints.filter(c => c.day === undefined), ...izgaraDisi];
     vcgState = Array.from({length: 7}, () => Array(VCG_SLOTS.length - 1).fill(false));
     saveToLocalStorage();
     renderProfileConstraints();

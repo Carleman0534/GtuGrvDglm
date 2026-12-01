@@ -6842,3 +6842,18 @@ body.dark-theme .ky-tablo thead th { background: #111827; }
 .ky-tablo thead th, body.dark-theme .ky-tablo thead th { background: #1e293b; color: #e2e8f0; }
 .ky-uyari { font-size: 0.78rem; line-height: 1.5; padding: 8px 12px; margin-bottom: 0.8rem; border-radius: 10px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.1); }
 #modal-kisit-yogunluk .ky-cubuk > span { background: #60a5fa; }
+
+/* ===== ⏰ Mesai içi kısıt sınırı ===== */
+.kisit-mesai-ozet { margin-top: 0.9rem; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); font-size: 0.8rem; line-height: 1.45; }
+.kisit-mesai-ozet:empty { display: none; }
+.kisit-mesai-ozet.durum-onay { border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.08); }
+.kmo-cubuk { position: relative; height: 8px; border-radius: 4px; background: rgba(100, 116, 139, 0.2); margin: 6px 0; overflow: visible; }
+.kmo-cubuk > span { display: block; height: 100%; border-radius: 4px; background: #60a5fa; }
+.durum-onay .kmo-cubuk > span { background: #ef4444; }
+.kmo-cubuk > i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text-primary); opacity: 0.6; }
+.kmo-alt { color: var(--text-muted); font-size: 0.74rem; }
+.kmo-bekleyen { margin-top: 6px; font-weight: 700; color: #38bdf8; }
+.ky-talepler { margin-bottom: 0.9rem; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.08); font-size: 0.8rem; }
+.ky-talep { padding: 8px 0; border-top: 1px solid var(--glass-border); }
+.ky-talep:first-of-type { border-top: none; }
+.ky-gerekce { font-style: italic; color: var(--text-secondary); margin-top: 3px; max-width: 260px; white-space: normal; }
