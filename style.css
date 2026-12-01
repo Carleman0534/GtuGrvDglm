@@ -6857,3 +6857,9 @@ body.dark-theme .ky-tablo thead th { background: #111827; }
 .ky-talep { padding: 8px 0; border-top: 1px solid var(--glass-border); }
 .ky-talep:first-of-type { border-top: none; }
 .ky-gerekce { font-style: italic; color: var(--text-secondary); margin-top: 3px; max-width: 260px; white-space: normal; }
+/* Etkin mesai kısıtı: kısıt girilmemiş ama sınava girilemeyen hücreler */
+.vcg-cell.vcg-etkin { outline: 2px dashed #f59e0b; outline-offset: -2px; background: rgba(245, 158, 11, 0.18) !important; }
+.kmo-girilen { font-weight: 400; color: var(--text-muted); font-size: 0.75rem; }
+.kmo-ekler { margin-top: 6px; font-size: 0.76rem; }
+.kmo-ekler summary { cursor: pointer; font-weight: 700; }
+.kmo-ekler ul { margin: 4px 0 0 1.1rem; line-height: 1.5; }

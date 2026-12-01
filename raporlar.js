@@ -39,7 +39,13 @@ window.openKisitYogunlukRaporu = function () {
         if (k.bekleyen) mesaiEk = `<span class="ky-durum" style="--ky-renk:#38bdf8;" title="${esc(k.bekleyen.gerekce)}">⏳ Onay bekliyor</span>`;
         else if (k.mesaiEksik) mesaiEk = `<span class="ky-durum" style="--ky-renk:#ef4444;" title="${M.SINIR_SAAT} saat sınırını aşıyor; yönetici onayı yok">⚠️ Onaysız</span>`;
         else if (k.gerekce) mesaiEk = `<span class="ky-durum" style="--ky-renk:#64748b;" title="${esc(k.gerekce)}">💬 ${k.gerekceOnayli ? 'Onaylı' : 'Gerekçeli'}</span>`;
-        const mesaiHucre = `<div style="white-space:nowrap;"><strong>${mesaiSaat}</strong> <span class="ky-alt">/ ${M.SINIR_SAAT} sa</span></div>${mesaiEk ? `<div style="margin-top:3px;">${mesaiEk}</div>` : ''}${k.gerekce && !k.bekleyen ? `<div class="ky-alt ky-gerekce">“${esc(k.gerekce)}”</div>` : ''}`;
+        const girilenSaat = String(Math.round(k.mesaiGirilenDk / 6) / 10).replace('.', ',');
+        const ekListe = (k.mesaiEkler || []).map(x => `${['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum'][x.day]} ${x.bas}–${x.bit}: ${x.neden}`).join('\n');
+        const parcaliEtiket = k.parcali ? `<span class="ky-durum" style="--ky-renk:#f59e0b;" title="${esc(ekListe)}">⚠️ Parçalı/kenar</span>` : '';
+        const mesaiHucre = `<div style="white-space:nowrap;"><strong>${mesaiSaat}</strong> <span class="ky-alt">/ ${M.SINIR_SAAT} sa</span></div>`
+            + (k.mesaiDk > k.mesaiGirilenDk ? `<div class="ky-alt" title="${esc(ekListe)}">girilen ${girilenSaat} sa</div>` : '')
+            + (mesaiEk || parcaliEtiket ? `<div style="margin-top:3px; display:flex; gap:4px; flex-wrap:wrap;">${mesaiEk}${parcaliEtiket}</div>` : '')
+            + (k.gerekce && !k.bekleyen ? `<div class="ky-alt ky-gerekce">“${esc(k.gerekce)}”</div>` : '');
         return `
             <tr title="${esc(k.ad)}: ${k.uygun}/${k.oturum} oturuma uygun (%${yuzde}). ${esc(d.ipucu)}">
                 <td><strong>${esc(k.ad)}</strong></td>
@@ -50,7 +56,7 @@ window.openKisitYogunlukRaporu = function () {
                     </div>
                     <div class="ky-alt">%${yuzde} · ${k.uygun}/${k.oturum} oturum</div>
                 </td>
-                <td style="white-space:nowrap;">${kisitMetni}</td>
+                <td style="white-space:nowrap;">${kisitMetni}<div class="ky-alt" title="Bu takvim yılında hafta içi tüm gün özel tarih / ${OZEL_GUN.KOTA} gün kota">📅 Özel gün ${k.ozelGun}/${OZEL_GUN.KOTA}${k.ozelGunAsan ? ' ⚠️' : ''}</div></td>
                 <td style="min-width:120px;">${mesaiHucre}</td>
                 <td style="text-align:right;">${n(k.bugun)}</td>
                 <td style="text-align:right; white-space:nowrap;">${n(k.beklenen)} <span class="ky-alt">/ ${n(k.adil)}</span>${k.payAcigi ? `<div class="ky-alt">−${n(k.payAcigi)} eksik</div>` : ''}</td>
@@ -94,7 +100,7 @@ window.openKisitYogunlukRaporu = function () {
                 <table class="ky-tablo" style="width:100%; font-size:0.8rem;">
                     <thead><tr>
                         <th>Kişi</th><th>Durum</th><th>Müsaitlik</th><th>Kısıtlar</th>
-                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} arasındaki haftalık kısıt / olağan sınır">Mesai içi kısıt</th>
+                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} arasında sınava girilemeyen haftalık süre (${MESAI_KISIT.SINAV_DK} dk'lık sınavın sığmadığı boşluklar ve kısıtın denk geldiği sınav saatleri dahil) / sınır">Mesai içi kısıt (etkin)</th>
                         <th style="text-align:right;">Bugünkü puan</th>
                         <th style="text-align:right;" title="Kalan dönemde müsaitliğine göre beklenen pay / herkes eşit müsait olsaydı adil pay">Kalan pay / adil</th>
                         <th style="text-align:right;" title="Bugünkü puan + beklenen pay; altında ortalamadan fark">Dönem sonu</th>
@@ -122,7 +128,22 @@ window.openKisitYogunlukRaporu = function () {
 function kisitTalepleriHtml(r, esc) {
     const bek = DB.kisitOnayBekleyen || {};
     const adlar = Object.keys(bek);
-    if (!adlar.length) return '';
+    const ozel = Array.isArray(DB.ozelGunTalepleri) ? DB.ozelGunTalepleri : [];
+    if (!adlar.length && !ozel.length) return '';
+    const ozelSatir = ozel.map(t => {
+        const k = t.kisit || {};
+        const tarih = k.startDate ? `${formatTarih(k.startDate)} – ${formatTarih(k.endDate)}` : formatTarih(k.date);
+        const yillar = (t.yillar || []).filter(y => y.yeni > 0).map(y => `${y.yil}: ${y.once} + ${y.yeni} = ${y.sonra}/${OZEL_GUN.KOTA}`).join(', ');
+        return `<div class="ky-talep">
+            <div><strong>${esc(t.ad)}</strong> — 📅 özel gün: <strong>${esc(tarih)}</strong> <span class="ky-alt">(${esc(yillar)} · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
+            <div class="ky-gerekce">“${esc(t.gerekce)}”</div>
+            <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+                <button type="button" class="btn-primary" style="padding:5px 12px; font-size:0.78rem;" onclick="ozelGunTalebiniOnayla('${esc(t.id)}')">✓ Onayla</button>
+                <button type="button" class="btn-secondary" style="padding:5px 12px; font-size:0.78rem;" onclick="ozelGunTalebiniReddet('${esc(t.id)}')">✕ Reddet</button>
+            </div>
+        </div>`;
+    }).join('');
+    if (!adlar.length) return `<div class="ky-talepler"><div style="font-weight:800; margin-bottom:6px;">⏳ Onay bekleyen kısıt talepleri (${ozel.length})</div>${ozelSatir}</div>`;
     const saat = (dk) => String(Math.round(dk / 6) / 10).replace('.', ',');
     const satir = adlar.map(ad => {
         const t = bek[ad];
@@ -137,7 +158,7 @@ function kisitTalepleriHtml(r, esc) {
             </div>
         </div>`;
     }).join('');
-    return `<div class="ky-talepler"><div style="font-weight:800; margin-bottom:6px;">⏳ Onay bekleyen kısıt talepleri (${adlar.length})</div>${satir}</div>`;
+    return `<div class="ky-talepler"><div style="font-weight:800; margin-bottom:6px;">⏳ Onay bekleyen kısıt talepleri (${adlar.length + ozel.length})</div>${satir}${ozelSatir}</div>`;
 }
 
 /** Kişiye hedefli duyuru (🔔 paneli + telefon bildirimi) */
@@ -186,6 +207,40 @@ window.kisitTalebiniReddet = function (ad) {
     openKisitYogunlukRaporu();
 };
 
+// ----- Yıllık özel gün kotasını aşan talepler -----
+const ozelGunTarihMetni = (k) => k.startDate ? `${formatTarih(k.startDate)} – ${formatTarih(k.endDate)}` : formatTarih(k.date);
+
+window.ozelGunTalebiniOnayla = function (id) {
+    const liste = Array.isArray(DB.ozelGunTalepleri) ? DB.ozelGunTalepleri : [];
+    const t = liste.find(x => x.id === id);
+    if (!t) return;
+    if (!confirm(`${t.ad} için ${ozelGunTarihMetni(t.kisit)} özel tarih kısıtı (yıllık kotanın üstünde) onaylansın mı?\n\nGerekçe: ${t.gerekce}`)) return;
+    if (!DB.constraints) DB.constraints = {};
+    if (!Array.isArray(DB.constraints[t.ad])) DB.constraints[t.ad] = [];
+    DB.constraints[t.ad].push(Object.assign({}, t.kisit, { kotaOnayi: { onaylayan: 'Yönetici', t: new Date().toISOString(), gerekce: t.gerekce } }));
+    DB.ozelGunTalepleri = liste.filter(x => x.id !== id);
+    kisitDuyurusu([t.staffId], '✅ Özel tarih talebiniz onaylandı', `${ozelGunTarihMetni(t.kisit)} özel tarih kısıtınız yönetici tarafından onaylandı ve eklendi.`);
+    if (typeof logAction === 'function') logAction('admin', 'Özel Gün Talebi Onayı', `${t.ad}: ${ozelGunTarihMetni(t.kisit)} (yıllık kota üstü) onaylandı.`);
+    saveToLocalStorage();
+    if (typeof showToast === 'function') showToast(`✅ ${t.ad} için özel tarih eklendi.`, 'success');
+    openKisitYogunlukRaporu();
+};
+
+window.ozelGunTalebiniReddet = function (id) {
+    const liste = Array.isArray(DB.ozelGunTalepleri) ? DB.ozelGunTalepleri : [];
+    const t = liste.find(x => x.id === id);
+    if (!t) return;
+    const neden = prompt(`${t.ad} kişisinin ${ozelGunTarihMetni(t.kisit)} talebini reddetme nedeniniz (kişiye iletilir, isteğe bağlı):`, '');
+    if (neden === null) return;
+    DB.ozelGunTalepleri = liste.filter(x => x.id !== id);
+    kisitDuyurusu([t.staffId], '📅 Özel tarih talebiniz onaylanmadı',
+        `${ozelGunTarihMetni(t.kisit)} özel tarih talebiniz onaylanmadı (yıllık ${OZEL_GUN.KOTA} hafta içi gün kotası).${neden.trim() ? ' Neden: ' + neden.trim() + '.' : ''}`);
+    if (typeof logAction === 'function') logAction('admin', 'Özel Gün Talebi Reddi', `${t.ad}: ${ozelGunTarihMetni(t.kisit)} reddedildi.${neden.trim() ? ' Neden: ' + neden.trim() : ''}`);
+    saveToLocalStorage();
+    if (typeof showToast === 'function') showToast(`${t.ad} için özel tarih talebi reddedildi; kişiye bildirildi.`, 'info');
+    openKisitYogunlukRaporu();
+};
+
 /** Sınırı aşıp gerekçesi/onayı olmayanlara hedefli duyuru (günde bir kez) */
 window.kisitSiniriHaberVer = function () {
     const r = kisitYogunlukRaporu();
@@ -207,7 +262,7 @@ window.kisitSiniriHaberVer = function () {
 function kisitTalepRozetiGuncelle() {
     const btn = typeof document !== 'undefined' && document.getElementById('btn-nav-kisit-yogunluk');
     if (!btn || typeof DB === 'undefined' || !DB) return;
-    const sayi = Object.keys(DB.kisitOnayBekleyen || {}).length;
+    const sayi = Object.keys(DB.kisitOnayBekleyen || {}).length + (Array.isArray(DB.ozelGunTalepleri) ? DB.ozelGunTalepleri.length : 0);
     let rozet = btn.querySelector('.ky-rozet');
     if (!sayi) { if (rozet) rozet.remove(); return; }
     if (!rozet) { rozet = document.createElement('span'); rozet.className = 'badge-count ky-rozet'; rozet.style.marginLeft = '6px'; btn.appendChild(rozet); }

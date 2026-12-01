@@ -11365,6 +11365,7 @@ function renderProfileConstraints() {
 
     // Görsel izgarayi ve mini takvimi aninda yenile
     vcgBuild(staff.name);
+    ozelGunKotaGuncelle(staff);
     if (typeof renderMiniAvailabilityGrid === 'function') renderMiniAvailabilityGrid(userConstraints);
     if (typeof renderPersonalCalendar === 'function') renderPersonalCalendar(myStaffId);
 }
@@ -11483,9 +11484,16 @@ const saatYaz = (dk) => String(Math.round(dk / 6) / 10).replace('.', ',');
 /** "Kısıt Ayarlarım": mesai içi haftalık kısıt sayacı (seçim yapılırken güncellenir) */
 function vcgMesaiOzetGuncelle() {
     const kutu = document.getElementById('kisit-mesai-ozet');
-    if (!kutu || typeof mesaiIciKisitDakika !== 'function') return;
-    const dk = mesaiIciKisitDakika(vcgHaftalikKisitlar());
+    if (!kutu || typeof mesaiEtkinDegerlendirme !== 'function') return;
+    // Kaydetmeyle aynı hesap: ızgaradaki seçim + ızgara dışında kalan kayıtlı haftalık parçalar
+    const myStaffIdOn = localStorage.getItem('myStaffId');
+    const staffOn = (DB.staff || []).find(s => String(s.id) === String(myStaffIdOn));
+    const kayitliOn = (staffOn && DB.constraints && DB.constraints[staffOn.name]) || [];
+    const degerlendirme = mesaiEtkinDegerlendirme([...izgaraDisiParcalar(kayitliOn, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]), ...vcgHaftalikKisitlar()]);
+    const dk = degerlendirme.etkinDk;
+    const girilenDk = degerlendirme.girilenDk;
     const durum = mesaiKisitDurumu(dk);
+    vcgEtkinHucreleriIsaretle(degerlendirme);
     const M = MESAI_KISIT;
     const olcekSaat = M.SINIR_SAAT * 1.5;   // çubuk: sınır %67'de, aşım görünsün
     const yuzde = Math.min(100, Math.round(dk / 60 / olcekSaat * 100));
@@ -11498,7 +11506,7 @@ function vcgMesaiOzetGuncelle() {
     // Kayıtlı kısıtlar sınırı aşıyor ama gerekçe/onay yoksa kişiye güncelleme hatırlatması
     let kayitliUyari = '';
     if (staff && !bekleyen) {
-        const kayitliDk = mesaiIciKisitDakika((DB.constraints && DB.constraints[staff.name]) || []);
+        const kayitliDk = mesaiEtkinKisitDakika((DB.constraints && DB.constraints[staff.name]) || []);
         const kd = mesaiKisitDurumu(kayitliDk);
         const g = DB.kisitGerekceleri && DB.kisitGerekceleri[staff.name];
         if (kd === 'onay' && !(g && g.onaylayan)) {
@@ -11507,16 +11515,62 @@ function vcgMesaiOzetGuncelle() {
     }
     kutu.className = `kisit-mesai-ozet durum-${durum}`;
     kutu.innerHTML = `
-        <div class="kmo-ust"><strong>⏰ Mesai içi haftalık kısıt: ${saatYaz(dk)} / ${M.SINIR_SAAT} sa</strong></div>
+        <div class="kmo-ust"><strong>⏰ Mesai içi haftalık kısıt: ${saatYaz(dk)} / ${M.SINIR_SAAT} sa</strong>${dk > girilenDk ? ` <span class="kmo-girilen">(girdiğiniz ${saatYaz(girilenDk)} sa)</span>` : ''}</div>
         <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${olcekSaat * 60}" aria-valuenow="${dk}" aria-label="Mesai içi kısıt"><span style="width:${yuzde}%"></span><i style="left:${Math.round(M.SINIR_SAAT / olcekSaat * 100)}%"></i></div>
         <div class="kmo-alt">${metin} Pzt–Cum ${M.BAS}–${M.BIT} sayılır; akşam, hafta sonu ve izin/rapor tarihleri sayılmaz.</div>
+        ${degerlendirme.ekler.length ? `<details class="kmo-ekler"><summary>🟧 Sınava girilemeyen ${saatYaz(dk - girilenDk)} saat de sayıldı (neden?)</summary>
+            <div class="kmo-alt">Sayaç, sınava giremediğiniz süreyi ölçer: ${M.SINAV_DK} dakikalık bir sınavın sığmadığı boşluklar ve kısıtınızın denk geldiği sınav saatleri de sayılır.</div>
+            <ul>${degerlendirme.ekler.map(x => `<li>${['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum'][x.day]} ${x.bas}–${x.bit}: ${x.neden}</li>`).join('')}</ul></details>` : ''}
         ${bekleyen ? `<div class="kmo-bekleyen">⏳ ${saatYaz(bekleyen.dakika)} saatlik talebiniz yönetici onayı bekliyor. Onaylanana kadar mevcut kısıtlarınız geçerli.</div>` : ''}${kayitliUyari}`;
 }
 
-/** Gerekçe penceresi: Promise<string|null> (iptal → null) */
+/** "Kısıt Ayarlarım": bu yıl kullanılan hafta içi özel gün ve bekleyen talepler */
+function ozelGunKotaGuncelle(staff) {
+    const kutu = document.getElementById('ozel-gun-kota');
+    if (!kutu || !staff || typeof ozelGunKullanimi !== 'function') return;
+    const yil = new Date().getFullYear();
+    const K = OZEL_GUN.KOTA;
+    const kullanilan = ozelGunKullanimi(staff.name, yil);
+    const bekleyen = (DB.ozelGunTalepleri || []).filter(t => t.ad === staff.name);
+    const yuzde = Math.min(100, Math.round(kullanilan / K * 100));
+    kutu.className = `kisit-mesai-ozet ${kullanilan >= K ? 'durum-onay' : ''}`;
+    kutu.innerHTML = `
+        <div class="kmo-ust"><strong>📅 ${yil} yılı hafta içi özel gün: ${kullanilan} / ${K}</strong></div>
+        <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${K}" aria-valuenow="${kullanilan}" aria-label="Özel gün kotası"><span style="width:${yuzde}%"></span></div>
+        <div class="kmo-alt">Bir takvim yılında en fazla ${K} hafta içi tüm gün özel tarih girilebilir; fazlası yönetici onayı gerektirir. Birkaç saatlik kısıtlar ve hafta sonu sayılmaz.</div>
+        ${bekleyen.map(t => `<div class="kmo-bekleyen">⏳ ${formatTarih(t.kisit.date || t.kisit.startDate)}${t.kisit.endDate ? ' – ' + formatTarih(t.kisit.endDate) : ''} talebiniz yönetici onayı bekliyor.</div>`).join('')}`;
+}
+
+/** Mesai sınırı için gerekçe penceresi */
 function kisitGerekcesiIste(dk, _onay, onceki) {
+    const M = MESAI_KISIT;
+    return gerekceIste(`⏰ Mesai içi kısıtınız ${saatYaz(dk)} saat`,
+        `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız <strong>${M.SINIR_SAAT} saattir</strong>.
+         Fazlası için kısa bir gerekçe yazın; talebiniz <strong>yönetici onayına</strong> gider. Onaylanana kadar mevcut kısıtlarınız geçerlidir.`,
+        onceki, 'Ör. Bu dönem 6 saat ders veriyorum; laboratuvar sorumluluğum Salı ve Perşembe öğleden sonra.');
+}
+
+/** Izgarada kısıt girilmemiş ama etkin sayılan (sınava girilemeyen) hücreleri işaretler */
+function vcgEtkinHucreleriIsaretle(degerlendirme) {
+    const tbody = document.getElementById('vcg-body');
+    if (!tbody) return;
+    tbody.querySelectorAll('td[data-day]').forEach(td => {
+        const di = parseInt(td.dataset.day, 10), si = parseInt(td.dataset.slot, 10);
+        const gun = VCG_DAYS[di];
+        const b = timeStrToMins(VCG_SLOTS[si]), e = timeStrToMins(VCG_SLOTS[si + 1]);
+        const etkin = ((degerlendirme.gunler[gun] || {}).etkin || []).some(([x, y]) => x < e && y > b);
+        const isaretle = etkin && !(vcgState[di] && vcgState[di][si]);
+        const cell = td.querySelector('.vcg-cell');
+        if (cell) {
+            cell.classList.toggle('vcg-etkin', isaretle);
+            cell.title = isaretle ? 'Sınava girilemeyen süre: sayaçta sayılır' : '';
+        }
+    });
+}
+
+/** Genel gerekçe penceresi (yönetici onayına gidecek talepler): Promise<string|null> (iptal → null) */
+function gerekceIste(baslik, aciklamaHtml, onceki, ornek) {
     return new Promise(resolve => {
-        const M = MESAI_KISIT;
         let modal = document.getElementById('modal-kisit-gerekce');
         if (!modal) {
             modal = document.createElement('div');
@@ -11526,13 +11580,10 @@ function kisitGerekcesiIste(dk, _onay, onceki) {
         }
         modal.innerHTML = `
             <div class="modal-content" style="max-width:520px;">
-                <h2 style="margin:0 0 0.5rem; font-size:1.15rem;">⏰ Mesai içi kısıtınız ${saatYaz(dk)} saat</h2>
-                <p style="font-size:0.85rem; line-height:1.5; margin:0 0 0.8rem;">
-                    Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız <strong>${M.SINIR_SAAT} saattir</strong>.
-                    Fazlası için kısa bir gerekçe yazın; talebiniz <strong>yönetici onayına</strong> gider. Onaylanana kadar mevcut kısıtlarınız geçerlidir.
-                </p>
+                <h2 style="margin:0 0 0.5rem; font-size:1.15rem;">${baslik}</h2>
+                <p style="font-size:0.85rem; line-height:1.5; margin:0 0 0.8rem;">${aciklamaHtml}</p>
                 <label for="kisit-gerekce-metin" style="font-size:0.8rem; font-weight:700;">Gerekçe</label>
-                <textarea id="kisit-gerekce-metin" rows="4" maxlength="500" style="width:100%; margin-top:4px;" placeholder="Ör. Bu dönem 6 saat ders veriyorum; laboratuvar sorumluluğum Salı ve Perşembe öğleden sonra.">${onceki ? String(onceki).replace(/</g, '&lt;') : ''}</textarea>
+                <textarea id="kisit-gerekce-metin" rows="4" maxlength="500" style="width:100%; margin-top:4px;" placeholder="${String(ornek || '').replace(/"/g, '&quot;')}">${onceki ? String(onceki).replace(/</g, '&lt;') : ''}</textarea>
                 <div id="kisit-gerekce-hata" style="color:#f87171; font-size:0.78rem; min-height:1.1em;"></div>
                 <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:0.6rem; flex-wrap:wrap;">
                     <button type="button" class="btn-secondary" id="kisit-gerekce-iptal">Vazgeç</button>
@@ -11568,8 +11619,8 @@ window.vcgSaveAll = async function() {
     const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
     const haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()];
 
-    // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT, 20 sa): üstü gerekçe + yönetici onayı
-    const dk = mesaiIciKisitDakika(haftalik);
+    // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT, 20 sa, etkin saat): üstü gerekçe + yönetici onayı
+    const dk = mesaiEtkinKisitDakika(haftalik);
     const durum = mesaiKisitDurumu(dk);
     if (!DB.kisitGerekceleri) DB.kisitGerekceleri = {};
     if (!DB.kisitOnayBekleyen) DB.kisitOnayBekleyen = {};
@@ -11686,7 +11737,7 @@ function renderMiniAvailabilityGrid(constraints) {
     });
 }
 
-function handleProfileConstraintAdd() {
+async function handleProfileConstraintAdd() {
     const myStaffId = localStorage.getItem('myStaffId');
     const staff = DB.staff.find(s => String(s.id) === String(myStaffId));
     if (!staff) {
@@ -11715,6 +11766,30 @@ function handleProfileConstraintAdd() {
         if (startVal > endVal) { alert("Başlangiç tarihi bitiş tarihinden sonra olamaz!"); return; }
         newConstraint.startDate = startVal;
         newConstraint.endDate = endVal;
+    }
+
+    // Yıllık hafta içi özel gün kotası (logic.js OZEL_GUN): aşarsa gerekçe + yönetici onayı
+    if ((type === 'date' || type === 'daterange') && typeof ozelGunKotaKontrol === 'function') {
+        const kontrol = ozelGunKotaKontrol(staff.name, newConstraint);
+        if (kontrol.asiyor) {
+            const K = OZEL_GUN.KOTA;
+            const ozet = kontrol.yillar.filter(y => y.yeni > 0).map(y => `${y.yil}: ${y.once} + ${y.yeni} = <strong>${y.sonra}</strong> gün`).join(', ');
+            const gerekce = await gerekceIste('📅 Yıllık özel gün kotası',
+                `Bir takvim yılında en fazla <strong>${K} hafta içi</strong> tüm gün özel tarih kısıtı girilebilir (${ozet}).
+                 Fazlası için kısa bir gerekçe yazın; talebiniz <strong>yönetici onayına</strong> gider. Onaylanana kadar bu tarih eklenmez.`,
+                '', 'Ör. 5 gün yurt dışı konferans; davet yazısı yönetimde.');
+            if (!gerekce) { showToast('Özel tarih eklenmedi.', 'info'); return; }
+            if (!Array.isArray(DB.ozelGunTalepleri)) DB.ozelGunTalepleri = [];
+            DB.ozelGunTalepleri.push({
+                id: `og_${Date.now()}`, ad: staff.name, staffId: staff.id, kisit: newConstraint,
+                yillar: kontrol.yillar, gerekce, t: new Date().toISOString()
+            });
+            saveToLocalStorage();
+            logAction('user', 'Özel Gün Onay Talebi', `${staff.name}: yıllık özel gün kotasını aşan talep yönetici onayına gönderildi (${kontrol.yillar.map(y => `${y.yil}: ${y.sonra}/${K}`).join(', ')}). Gerekçe: ${gerekce}`);
+            renderProfileConstraints();
+            showToast('⏳ Özel tarih talebiniz yönetici onayına gönderildi.', 'info');
+            return;
+        }
     }
 
     if (!DB.constraints) DB.constraints = {};

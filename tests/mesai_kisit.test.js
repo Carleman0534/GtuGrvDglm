@@ -38,7 +38,7 @@ test('Tek sınır 20 saat: 20 saate kadar serbest, üstü gerekçe + yönetici o
     assert.equal(d(0), 'serbest'); assert.equal(d(15), 'serbest'); assert.equal(d(19.5), 'serbest');
     assert.equal(d(20), 'serbest', 'tam 20 saat sınırın içinde');
     assert.equal(d(20.5), 'onay');
-    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '08:30', BIT: '17:30', SINIR_SAAT: 20 });
+    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '08:30', BIT: '17:30', SINIR_SAAT: 20, SINAV_DK: 90, SLOT_MIN_ADET: 5 });
 });
 
 test('Rapor: 20 saat sınırını aşan ve onaylı olmayan kişiler işaretlenir', () => {
@@ -57,13 +57,80 @@ test('Rapor: 20 saat sınırını aşan ve onaylı olmayan kişiler işaretlenir
     app.setDB(fx);
     const r = app.run('kisitYogunlukRaporu()');
     const k = (i) => r.kisiler.find(x => x.ad === ad(i));
-    assert.equal(k(0).mesaiDk, 900); assert.equal(k(0).mesaiEksik, false);
+    assert.equal(k(0).mesaiGirilenDk, 900); assert.ok(k(0).mesaiDk >= 900, 'etkin ≥ girilen'); assert.equal(k(0).mesaiEksik, false);
     assert.equal(k(1).mesaiDurum, 'serbest'); assert.equal(k(1).mesaiEksik, false, '18 saat sınırın içinde');
     assert.equal(k(2).mesaiDurum, 'onay'); assert.equal(k(2).mesaiEksik, true);
     assert.equal(k(3).mesaiEksik, true, 'gerekçe tek başına yetmez; onay gerekir');
     assert.equal(k(4).mesaiEksik, false); assert.equal(k(4).gerekceOnayli, true);
     assert.equal(r.ozet.mesaiAsan, 3);
     assert.equal(r.ozet.mesaiEksik, 2);
+});
+
+// ------------------------------------------------------------------ Etkin saat (kurnazlığa karşı)
+const SLOT = "['08:30','09:30','10:00','10:30','11:00','13:30','14:00','15:00','15:30','17:00'].map(timeToMins)";
+const etkin = (app, k) => app.run(`(() => { const r = mesaiEtkinDegerlendirme(${JSON.stringify(k)}, ${SLOT}); return { g: r.girilenDk / 60, e: r.etkinDk / 60, ek: r.ekler }; })()`);
+
+test('Etkin saat: kısıtı bölmek avantaj sağlamaz (kısa boşluk ve denk gelen sınav saati sayılır)', () => {
+    const app = createApp({ now: NOW });
+    app.setDB(buildFixture());
+    const bolunmus = etkin(app, [{ day: 2, start: '13:00', end: '14:00' }, { day: 2, start: '15:00', end: '16:30' }]);
+    assert.equal(bolunmus.g, 2.5); assert.equal(bolunmus.e, 3.5, '13:00–16:30');
+    const tek = etkin(app, [{ day: 2, start: '13:30', end: '16:30' }]);
+    assert.equal(tek.g, 3); assert.equal(tek.e, 3, 'dürüst tek parça kısıt değişmez');
+    assert.ok(bolunmus.e > tek.e, 'bölünmüş hali daha az sayılmaz');
+    // Saf boşluk kuralı (sınav saati listesi boş: yalnızca A kuralı)
+    const bosluk = app.run(`(() => { const r = mesaiEtkinDegerlendirme([{ day: 1, start: '11:30', end: '12:00' }, { day: 1, start: '13:00', end: '13:30' }], []); return { e: r.etkinDk / 60, ek: r.ekler }; })()`);
+    assert.equal(bosluk.e, 2, '11:30–13:30 (boşluk 60 dk < 90)');
+    assert.ok(bosluk.ek.some(x => /kısa boşluk/.test(x.neden)));
+    assert.equal(app.run(`mesaiEtkinDegerlendirme([{ day: 1, start: '09:00', end: '10:00' }, { day: 1, start: '12:00', end: '13:00' }], []).etkinDk`) / 60, 2, '120 dk boşluk sayılmaz');
+});
+
+test('Etkin saat: sınav saatinin hemen arkasından başlayan kısıt o sınav saatinden sayılır', () => {
+    const app = createApp({ now: NOW });
+    app.setDB(buildFixture());
+    const sabah = etkin(app, [{ day: 3, start: '10:30', end: '12:30' }]);
+    assert.equal(sabah.g, 2); assert.equal(sabah.e, 3, '09:30 sınavına denk geldiği için 09:30–12:30');
+    assert.deepEqual(sabah.ek.map(x => [x.bas, x.bit]), [['09:30', '10:30']]);
+    assert.match(sabah.ek[0].neden, /09:30 sınavına denk/);
+    // Sınav saatinde başlayan kısıt kaymaz
+    assert.equal(etkin(app, [{ day: 3, start: '09:30', end: '12:30' }]).e, 4, '08:30 sınavına (08:30–10:00) denk gelir → 08:30–12:30');
+    assert.equal(etkin(app, [{ day: 3, start: '08:30', end: '10:00' }]).e, 1.5, 'mesai başında: öncesinde sınav saati yok');
+    assert.equal(etkin(app, [{ day: 3, start: '13:30', end: '16:30' }]).e, 3, '13:30: öncesinde denk gelen sınav saati yok');
+});
+
+test('Etkin saat: akşamı boş kişinin mesai sonundaki kısa boşluğu sayılmaz; akşamı doluysa sayılır', () => {
+    const app = createApp({ now: NOW });
+    app.setDB(buildFixture());
+    assert.equal(etkin(app, [{ day: 4, start: '14:00', end: '16:30' }]).e, 3, '13:30–16:30; 16:30–17:30 boş (17:00 sınavına girebilir)');
+    assert.equal(etkin(app, [{ day: 4, start: '14:00', end: '16:30' }, { day: 4, start: '17:30', end: '20:00' }]).e, 4, '17:00 sınavı da engelli → 13:30–17:30');
+    assert.equal(etkin(app, [{ day: 6, allDay: true }]).e, 0, 'hafta sonu yine sayılmaz');
+});
+
+test('Sınav saatleri gerçek sınavlardan alınır; yeterli veri yoksa varsayılan saatler', () => {
+    const app = createApp({ now: NOW });
+    const fx = buildFixture();
+    app.setDB(fx);
+    const slotlar = app.run('sinavBaslangicSlotlari()');
+    assert.ok(slotlar.length >= 3 && slotlar.every(m => m >= 510 && m < 1050), 'mesai içindeki başlangıçlar');
+    const bos = createApp({ now: NOW });
+    const fx2 = buildFixture(); fx2.exams = [];
+    bos.setDB(fx2);
+    assert.deepEqual(bos.run('sinavBaslangicSlotlari().length'), 10, 'varsayılan 10 sınav saati');
+});
+
+test('Sınır, kayıt ve rapor etkin saati kullanır; parçalı kısıt raporda işaretlenir', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const f = src.match(/window\.vcgSaveAll = async function\(\) \{[\s\S]*?\n\};/)[0];
+    assert.match(f, /const dk = mesaiEtkinKisitDakika\(haftalik\)/);
+    const app = createApp({ now: NOW });
+    const fx = buildFixture();
+    // Her gün sınav saatlerinin hemen arkasından başlayan kısa kısıtlar: girilen az, etkin çok
+    fx.constraints = { [fx.staff[0].name]: [1, 2, 3, 4, 5].flatMap(day => [{ day, start: '10:30', end: '11:30' }, { day, start: '14:30', end: '15:30' }]) };
+    app.setDB(fx);
+    const k = app.run(`kisitYogunlukRaporu().kisiler.find(x => x.id === ${fx.staff[0].id})`);
+    assert.ok(k.mesaiDk - k.mesaiGirilenDk >= 120, `etkin ${k.mesaiDk} girilen ${k.mesaiGirilenDk}`);
+    assert.equal(k.parcali, true);
+    assert.ok(k.mesaiEkler.length > 0);
 });
 
 // raporlar.js'i gerçekten çalıştırır (onay / ret / haber ver)
