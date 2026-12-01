@@ -111,6 +111,21 @@ test('Resmî tatil: hafta içi tatildeki sınav hafta sonu katsayısı alır ve 
     assert.equal(app.run(`ozelGunTarihleri([{ date: '2027-03-10', allDay: true }], 2027).size`), 0);
 });
 
+test('GTÜ akademik takvimi: dinî bayramlar eklenir, tekrar eklenmez; Ramazan Bayramı kotada sayılmaz', () => {
+    const { app } = app0();
+    app.run('sabitTatilleriEkle(2027)');
+    const n = app.run(`takvimTatilleriniEkle('2026-2027')`);
+    assert.equal(n, 7, '2026-10-29 + 3 Ramazan + 3 Kurban (19 Mayıs zaten var)');
+    assert.equal(app.run(`takvimTatilleriniEkle('2026-2027')`), 0);
+    assert.match(app.run(`resmiTatilMi('2027-03-10').ad`), /Ramazan/);
+    assert.equal(app.run(`resmiTatilMi('2027-03-08')`), null, 'arife eklenmez');
+    // 8–12 Mart 2027: 5 hafta içi gün, 9–11 bayram → 2
+    assert.equal(app.run(`ozelGunTarihleri([{ startDate: '2027-03-08', endDate: '2027-03-12', allDay: true }], 2027).size`), 2);
+    // Simdiki dönem: GTÜ takvimine göre
+    assert.equal(app.run(`simdikiDonem(new Date(2026, 8, 22)).key`), '2026-2027-guz', 'Güz ilk hafta');
+    assert.equal(app.run(`simdikiDonem(new Date(2027, 1, 16)).key`), '2026-2027-bahar', 'Bahar ilk hafta');
+});
+
 test('Arayüz bağlantıları: geçmiş kaydı, dondurma, dönem damgası ve tatil ekranı', () => {
     const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const rap = fs.readFileSync(path.join(ROOT, 'raporlar.js'), 'utf8');

@@ -51,13 +51,18 @@
             const parts = String(dateStr).split('-');
             const year = parseInt(parts[0], 10);
             const month = parseInt(parts[1], 10);
+            const day = parseInt(parts[2], 10) || 1;
+            // GTÜ akademik takvimi (gtu.edu.tr/icerik/1318/436): Güz kayıtları ~14 Eylül, Güz bütünlemesi Ocak sonu;
+            // Bahar kayıtları ~8 Şubat, Bahar bütünlemesi Temmuz başı; Yaz okulu ~12 Temmuz – Eylül başı.
+            const md = month * 100 + day;   // AAGG
+            const BAHAR_BAS = 208, YAZ_BAS = 711, GUZ_BAS = 914;
 
-            if (month >= 3 && month <= 7) {
+            if (md >= BAHAR_BAS && md < YAZ_BAS) {
                 return { key: `${year - 1}-${year}-bahar`, name: `${year - 1}-${year} Bahar`, season: 'Bahar', year };
-            } else if (month >= 8 && month <= 9) {
+            } else if (md >= YAZ_BAS && md < GUZ_BAS) {
                 return { key: `${year - 1}-${year}-yaz`, name: `${year - 1}-${year} Yaz (Yaz Okulu)`, season: 'Yaz', year };
             } else {
-                const termStartYear = month >= 10 ? year : year - 1;
+                const termStartYear = md >= GUZ_BAS ? year : year - 1;
                 return { key: `${termStartYear}-${termStartYear + 1}-guz`, name: `${termStartYear}-${termStartYear + 1} Güz`, season: 'Güz', year: termStartYear };
             }
         },

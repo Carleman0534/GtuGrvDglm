@@ -86,7 +86,7 @@ function buildFixture() {
     }
     for (let k = 0; k < 8; k++) {
         const ids = take(1);
-        add({ date: addDays('2026-08-26', k * 3), time: '10:00', duration: 100, type: 'Mazeret', name: `MATH ${301 + (k % 4)} Mazeret`, proctorIds: ids, proctorId: ids[0] });
+        add({ date: addDays('2026-08-26', k * 2), time: '10:00', duration: 100, type: 'Mazeret', name: `MATH ${301 + (k % 4)} Mazeret`, proctorIds: ids, proctorId: ids[0] });
     }
 
     // ---------------- 2026-2027 GÜZ (devam eden dönem) ----------------

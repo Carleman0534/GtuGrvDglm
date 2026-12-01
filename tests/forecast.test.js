@@ -22,16 +22,20 @@ const forecast = (app) => app.run('FinalForecastEngine.calculateForecastData()')
 const sum = (arr, f) => arr.reduce((a, x) => a + x[f], 0);
 
 // ---------------------------------------------------------------- Yardımcılar
-test('getAcademicTerm: ay → dönem eşlemesi', () => {
+test('getAcademicTerm: GTÜ akademik takvimine göre dönem sınırları', () => {
     const app = freshApp();
     const t = (d) => app.run(`FinalForecastEngine.getAcademicTerm('${d}').key`);
     assert.equal(t('2026-03-01'), '2025-2026-bahar');
-    assert.equal(t('2026-07-31'), '2025-2026-bahar');
-    assert.equal(t('2026-08-01'), '2025-2026-yaz');
-    assert.equal(t('2026-09-30'), '2025-2026-yaz');
-    assert.equal(t('2026-10-01'), '2026-2027-guz');
-    assert.equal(t('2027-01-20'), '2026-2027-guz');
-    assert.equal(t('2027-02-28'), '2026-2027-guz');
+    assert.equal(t('2026-07-03'), '2025-2026-bahar', 'Bahar bütünlemesi (29 Haz – 3 Tem)');
+    assert.equal(t('2026-07-13'), '2025-2026-yaz', 'Yaz okulu başlangıcı');
+    assert.equal(t('2026-09-04'), '2025-2026-yaz', 'Yaz okulu sınavları');
+    assert.equal(t('2026-09-14'), '2026-2027-guz', 'Güz kayıt yenileme');
+    assert.equal(t('2026-09-21'), '2026-2027-guz', 'Güz derslerin başlaması');
+    assert.equal(t('2027-01-29'), '2026-2027-guz', 'Güz bütünlemesi');
+    assert.equal(t('2027-02-07'), '2026-2027-guz');
+    assert.equal(t('2027-02-08'), '2026-2027-bahar', 'Bahar kayıt yenileme');
+    assert.equal(t('2027-02-15'), '2026-2027-bahar', 'Bahar derslerin başlaması');
+    assert.equal(t('2027-06-18'), '2026-2027-bahar', 'Bahar final');
 });
 
 test('localDateStr: gece yarısından sonra UTC yüzünden önceki güne düşmez', () => {

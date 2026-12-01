@@ -1738,9 +1738,37 @@ function sabitTatilleriEkle(yil) {
     db.resmiTatiller.sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
     return n;
 }
+/**
+ * GTÜ 2026-2027 akademik takviminde yazan resmî tatiller (gtu.edu.tr/icerik/1318/436/akademik-takvim.aspx,
+ * son güncelleme 28 Ağustos 2026). Dinî bayramlar takvimden alınmıştır; arife yarım günleri eklenmez.
+ */
+const GTU_TAKVIM_TATILLERI = {
+    '2026-2027': [
+        ['2026-10-29', 'Cumhuriyet Bayramı'], ['2027-01-01', 'Yılbaşı'],
+        ['2027-03-09', 'Ramazan Bayramı 1. gün'], ['2027-03-10', 'Ramazan Bayramı 2. gün'], ['2027-03-11', 'Ramazan Bayramı 3. gün'],
+        ['2027-04-23', 'Ulusal Egemenlik ve Çocuk Bayramı'], ['2027-05-01', 'Emek ve Dayanışma Günü'],
+        ['2027-05-16', 'Kurban Bayramı 1. gün'], ['2027-05-17', 'Kurban Bayramı 2. gün'], ['2027-05-18', 'Kurban Bayramı 3. gün'],
+        ['2027-05-19', 'Kurban Bayramı 4. gün · Atatürk\'ü Anma, Gençlik ve Spor Bayramı'],
+        ['2027-07-15', 'Demokrasi ve Millî Birlik Günü'], ['2027-08-30', 'Zafer Bayramı']
+    ]
+};
+/** Akademik takvimdeki tatilleri ekler (var olan tarihleri tekrarlamaz); eklenen sayısını döndürür */
+function takvimTatilleriniEkle(akademikYil) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const liste = GTU_TAKVIM_TATILLERI[akademikYil];
+    if (!liste) return 0;
+    if (!Array.isArray(db.resmiTatiller)) db.resmiTatiller = [];
+    let n = 0;
+    liste.forEach(([tarih, ad]) => {
+        if (!db.resmiTatiller.some(t => t.tarih === tarih)) { db.resmiTatiller.push({ tarih, ad, kaynak: `GTÜ ${akademikYil} akademik takvimi` }); n++; }
+    });
+    db.resmiTatiller.sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
+    return n;
+}
 if (typeof window !== 'undefined') {
     Object.assign(window, { kisitFarki, kisitDegisikligiKaydet, kisitGecmisi, kisitOkunur, kisitDondurmaDurumu, haftalikEklemeVarMi,
-        tarihDondurmaKapsamindaMi, simdikiDonem, haftalikKisitlariDamgala, eskiDonemHaftalik, resmiTatilMi, haftaSonuVeyaTatil, sabitTatilleriEkle });
+        tarihDondurmaKapsamindaMi, simdikiDonem, haftalikKisitlariDamgala, eskiDonemHaftalik, resmiTatilMi, haftaSonuVeyaTatil, sabitTatilleriEkle,
+        takvimTatilleriniEkle, GTU_TAKVIM_TATILLERI });
 }
 
 /**

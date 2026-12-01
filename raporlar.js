@@ -329,13 +329,14 @@ window.openResmiTatiller = function () {
                 <button type="button" class="btn-secondary" style="padding:2px 10px;" onclick="document.getElementById('modal-resmi-tatiller').classList.add('hidden')" aria-label="Kapat">✕</button>
             </div>
             <p class="ky-alt" style="margin:0 0 0.8rem; line-height:1.5;">Tatil günündeki sınavlar <b>hafta sonu katsayısı</b> alır; tatile denk gelen izinler yıllık özel gün kotasından düşmez.
-                Dinî bayram tarihleri her yıl değiştiği için elle eklenmelidir (arife yarım günleri eklemeyin).</p>
+                Dinî bayramlar her yıl değişir: GTÜ takvimi düğmesiyle ya da yeni yılın takvimine bakarak elle ekleyin (arife yarım günleri eklenmez).</p>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:end; margin-bottom:0.8rem;">
                 <div><label class="ky-alt" for="tatil-tarih">Tarih</label><br><input type="date" id="tatil-tarih"></div>
                 <div style="flex:1; min-width:160px;"><label class="ky-alt" for="tatil-ad">Ad</label><br><input type="text" id="tatil-ad" placeholder="Ör. Ramazan Bayramı 1. gün" style="width:100%;"></div>
                 <button type="button" class="btn-primary" style="padding:6px 12px;" onclick="resmiTatilEkle()">+ Ekle</button>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:0.8rem;">
+                ${Object.keys(GTU_TAKVIM_TATILLERI).map(ay => `<button type="button" class="btn-primary" style="padding:5px 10px; font-size:0.78rem;" onclick="takvimTatilleriniEkleDugme('${ay}')" title="Dinî bayramlar dahil; GTÜ akademik takviminden">GTÜ ${ay} takviminden ekle</button>`).join('')}
                 <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="sabitTatilleriEkleDugme(${yil})">Sabit millî tatilleri ekle (${yil})</button>
                 <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="sabitTatilleriEkleDugme(${yil + 1})">Sabit millî tatilleri ekle (${yil + 1})</button>
             </div>
@@ -373,6 +374,11 @@ window.resmiTatilSil = function (tarih) {
     if (!t || !confirm(`${formatTarih(tarih)} ${t.ad} listeden kaldırılsın mı?`)) return;
     DB.resmiTatiller = DB.resmiTatiller.filter(x => x.tarih !== tarih);
     resmiTatillerDegisti(`${formatTarih(tarih)} ${t.ad} resmî tatil listesinden kaldırıldı.`);
+};
+window.takvimTatilleriniEkleDugme = function (akademikYil) {
+    const n = takvimTatilleriniEkle(akademikYil);
+    if (!n) { showToast(`GTÜ ${akademikYil} takvimindeki tatiller zaten listede.`, 'info'); return; }
+    resmiTatillerDegisti(`GTÜ ${akademikYil} akademik takviminden ${n} resmî tatil eklendi.`);
 };
 window.sabitTatilleriEkleDugme = function (yil) {
     const n = sabitTatilleriEkle(yil);
