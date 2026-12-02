@@ -59,6 +59,7 @@
         return (exam.proctorId !== undefined && exam.proctorId !== null && exam.proctorId !== '') ? [exam.proctorId] : [];
     }
     const holds = (exam, staffId) => proctorIdsOf(exam).map(S).includes(S(staffId));
+    const sabitMi = (exam, staffId) => typeof sabitGozetmenMi === 'function' && sabitGozetmenMi(exam, staffId);
 
     function parseLocalDate(d) {
         const p = String(d || '').split('-').map(Number);
@@ -249,6 +250,7 @@
         if (!holds(exam, fromId)) errors.push('Görevi devreden hoca artık bu görevde kayıtlı değil');
         if (S(fromId) === S(toId)) errors.push('Görev aynı kişiye devredilemez');
         const c = candidateIssues(exam, toId);
+        if (sabitMi(exam, fromId)) warnings.push(`"${exam.name}" görevinde sabit gözetmen (hoca talebi)`);
         return { errors: errors.concat(c.errors), warnings: warnings.concat(c.warnings) };
     }
 
@@ -262,6 +264,8 @@
         if (!holds(examB, bId)) errors.push(`"${examB.name}" görevi artık karşı tarafta değil`);
         const c1 = candidateIssues(examA, bId, [examB.id], { swap: true });
         const c2 = candidateIssues(examB, aId, [examA.id], { swap: true });
+        if (sabitMi(examA, aId)) warnings.push(`"${examA.name}" görevinde sabit gözetmen (hoca talebi)`);
+        if (sabitMi(examB, bId)) warnings.push(`"${examB.name}" görevinde sabit gözetmen (hoca talebi)`);
         return { errors: errors.concat(c1.errors, c2.errors), warnings: warnings.concat(c1.warnings, c2.warnings) };
     }
 
@@ -824,6 +828,7 @@ ${signature(claimer)}`
         }
 
         directSwapState.myExamId = myExam.id;
+        directSwapState.myStaffId = S(me);
         directSwapState.targetStaffId = null;
         directSwapState.targetExamId = null;
 
@@ -857,8 +862,84 @@ ${signature(claimer)}`
         const mailCheckbox = document.getElementById('direct-swap-create-mail');
         if (mailCheckbox) mailCheckbox.checked = true;
         updateDirectSwapSummary();
+        renderDengeliTakaslar(myExam, S(me));
         const modal = document.getElementById('modal-direct-swap');
         if (modal) modal.classList.remove('hidden');
+    }
+
+    /** Takas özeti / yönetici onayı için: denge satırı + iki kişinin toplam puanı önce → sonra */
+    function dengeOzetiHTML(eA, aId, eB, bId) {
+        const etki = dengeEtkisi(eA, aId, eB, bId);
+        if (!etki) return '';
+        const A = staffById(aId), B = staffById(bId);
+        const f = v => (Math.round(v * 10) / 10).toLocaleString('tr-TR');
+        return `${dengeSatiriHTML(etki)}
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">Toplam puan: ${esc(A ? A.name : '')} ${f(etki.aOnce)} → ${f(etki.aSonra)} · ${esc(B ? B.name : '')} ${f(etki.bOnce)} → ${f(etki.bSonra)}</div>`;
+    }
+
+    // ---- Puan dengesi (logic.js → takasDengeEtkisi) ----
+    function dengeEtkisi(eA, aId, eB, bId) {
+        return typeof takasDengeEtkisi === 'function' ? takasDengeEtkisi(eA, aId, eB, bId) : null;
+    }
+    function dengeSatiriHTML(etki) {
+        if (!etki || typeof takasDengeYazisi !== 'function') return '';
+        const renk = etki.durum === 'iyilesir' ? '#34d399' : etki.durum === 'bozar' ? '#fbbf24' : '#94a3b8';
+        return `<div class="swap-denge" style="font-size:0.78rem; font-weight:600; color:${renk}; margin-top:4px;">${esc(takasDengeYazisi(etki))}</div>`;
+    }
+
+    /**
+     * Verilecek sınav için herkesle karşılıklı uygun olan ve puan dengesini iyileştiren takaslar
+     * (takastan sonra aradaki fark en küçük olan önce).
+     */
+    function dengeliTakasOnerileri(myExam, kaynakId, limit = 5) {
+        if (!myExam || !kaynakId || sabitMi(myExam, kaynakId)) return [];
+        const sonuc = [];
+        (DB.exams || []).forEach(ex => {
+            if (S(ex.id) === S(myExam.id) || !isUpcoming(ex) || holds(ex, kaynakId)) return;
+            if (activeRequestsForExam(ex.id).length) return;
+            proctorIdsOf(ex).forEach(pid => {
+                if (S(pid) === S(kaynakId) || !staffById(pid)) return;
+                if (sabitMi(ex, pid)) return;
+                const etki = dengeEtkisi(myExam, kaynakId, ex, pid);
+                if (!etki || etki.durum !== 'iyilesir') return;
+                if (validateSwap(myExam, kaynakId, ex, pid).errors.length) return;
+                sonuc.push({ exam: ex, staffId: S(pid), etki });
+            });
+        });
+        return sonuc
+            .sort((a, b) => a.etki.farkSonra - b.etki.farkSonra || a.etki.degisim - b.etki.degisim || examStart(a.exam) - examStart(b.exam))
+            .slice(0, limit);
+    }
+
+    function renderDengeliTakaslar(myExam, kaynakId) {
+        const kutu = document.getElementById('direct-swap-dengeli');
+        if (!kutu) return;
+        let oneriler = [];
+        try { oneriler = dengeliTakasOnerileri(myExam, kaynakId); } catch (e) { console.warn('Dengeli takas önerileri hesaplanamadı:', e); }
+        if (!oneriler.length) { kutu.innerHTML = ''; kutu.classList.add('hidden'); return; }
+        kutu.innerHTML = `<label style="display:block; margin-bottom:0.4rem;">⚖️ Puan dengesi için en uygun takaslar</label>
+            <div style="display:grid; gap:8px;">${oneriler.map(o => {
+                const st = staffById(o.staffId);
+                return `<div class="swap-exam-option dengeli-oneri" data-staff-id="${esc(o.staffId)}" data-exam-id="${esc(S(o.exam.id))}" style="cursor:pointer;">
+                    ${examCardHTML(o.exam, `<div class="swap-check-line ok">👤 ${esc(st ? st.name : '')}</div>${dengeSatiriHTML(o.etki)}`)}
+                </div>`;
+            }).join('')}</div>
+            <small style="display:block; margin-top:6px; color:var(--text-muted);">Yalnızca iki tarafın da kısıtlarına uyan takaslar listelenir. Seçince aşağıda hoca ve sınav seçilir.</small>`;
+        kutu.classList.remove('hidden');
+        kutu.querySelectorAll('.dengeli-oneri').forEach(el => {
+            el.onclick = () => {
+                const staffId = el.getAttribute('data-staff-id'), examId = el.getAttribute('data-exam-id');
+                const sel = document.getElementById('direct-swap-target-proctor');
+                if (sel) sel.value = staffId;
+                directSwapState.targetStaffId = staffId;
+                directSwapState.targetExamId = null;
+                renderDirectSwapTargetExams(staffId);
+                const hedef = document.querySelector(`#direct-swap-exam-list .swap-exam-option[data-exam-id="${CSS.escape(examId)}"]`);
+                if (hedef && !hedef.classList.contains('disabled')) selectDirectSwapTargetExam(examId, hedef);
+                else updateDirectSwapSummary();
+                kutu.querySelectorAll('.dengeli-oneri').forEach(x => x.classList.toggle('active', x === el));
+            };
+        });
     }
 
     function renderDirectSwapTargetExams(targetStaffId) {
@@ -867,20 +948,26 @@ ${signature(claimer)}`
         if (!targetStaffId) { container.classList.add('hidden'); return; }
         const me = myId();
         const myExam = examById(directSwapState.myExamId);
+        const kaynakId = directSwapState.myStaffId || me;
+        // Uygun olanlar önce; kendi içlerinde puan dengesini en çok iyileştiren (takas sonrası fark en küçük) önce
         const exams = (DB.exams || [])
             .filter(e => holds(e, targetStaffId) && isUpcoming(e) && S(e.id) !== S(myExam.id))
-            .sort((a, b) => examStart(a) - examStart(b));
+            .map(ex => {
+                const busy = activeRequestsForExam(ex.id).length > 0;
+                const v = validateSwap(myExam, me, ex, targetStaffId);
+                return { ex, busy, v, ok: !busy && v.errors.length === 0, etki: dengeEtkisi(myExam, kaynakId, ex, targetStaffId) };
+            })
+            .sort((a, b) => (b.ok - a.ok) ||
+                ((a.etki ? a.etki.farkSonra : 0) - (b.etki ? b.etki.farkSonra : 0)) ||
+                (examStart(a.ex) - examStart(b.ex)));
 
         if (!exams.length) {
             list.innerHTML = '<p class="swap-empty">Bu hocanın aktif görevi bulunmuyor.</p>';
         } else {
-            list.innerHTML = exams.map(ex => {
-                const busy = activeRequestsForExam(ex.id).length > 0;
-                const v = validateSwap(myExam, me, ex, targetStaffId);
-                const ok = !busy && v.errors.length === 0;
+            list.innerHTML = exams.map(({ ex, busy, v, ok, etki }) => {
                 const reason = busy ? 'Bu görev için başka aktif bir talep var' : v.errors.join(' · ');
                 return `<div class="swap-exam-option ${ok ? '' : 'disabled'}" data-exam-id="${esc(S(ex.id))}">
-                    ${examCardHTML(ex, `<div class="swap-check-line ${ok ? 'ok' : 'bad'}">${ok ? '✅ Takasa uygun' + (v.warnings.length ? ' · ⚠️ ' + esc(v.warnings.join(' · ')) : '') : '⛔ ' + esc(reason)}</div>`)}
+                    ${examCardHTML(ex, `<div class="swap-check-line ${ok ? 'ok' : 'bad'}">${ok ? '✅ Takasa uygun' + (v.warnings.length ? ' · ⚠️ ' + esc(v.warnings.join(' · ')) : '') : '⛔ ' + esc(reason)}</div>${ok ? dengeSatiriHTML(etki) : ''}`)}
                 </div>`;
             }).join('');
             list.querySelectorAll('.swap-exam-option:not(.disabled)').forEach(el => {
@@ -904,6 +991,7 @@ ${signature(claimer)}`
         const B = staffById(directSwapState.targetStaffId);
         if (!eA || !eB || !B) { box.classList.add('hidden'); btn.disabled = true; return; }
         box.innerHTML = `<div class="swap-summary-head">Takas Özeti</div>${summaryTableHTML(eA, eB, 'Sizdeki (verilecek)', esc(B.name) + ' (alınacak)')}
+            ${dengeOzetiHTML(eA, directSwapState.myStaffId || myId(), eB, B.id)}
             <div class="swap-mail-preview-to">Alıcı: ${validEmail(B.email) ? esc(B.email) : '<span style="color:#fbbf24">e-posta adresi kayıtlı değil (talep yine de sisteme kaydedilir)</span>'}</div>`;
         box.classList.remove('hidden');
         btn.disabled = false;
@@ -1390,6 +1478,8 @@ ${signature(claimer)}`
             const eA = examById(initExamIdOf(r)), eB = examById(recvExamIdOf(r));
             if (eA && eB) extra = summaryTableHTML(role === 'incoming' ? eB : eA, role === 'incoming' ? eA : eB,
                 role === 'incoming' ? 'Sizdeki (verilecek)' : 'Sizdeki (verilecek)', role === 'incoming' ? esc(r.initiatorName) + ' (alınacak)' : esc(r.receiverName) + ' (alınacak)');
+            // Sonuçlanmamış takasta puan dengesine etkisi (gözetmen değişince geçmiş talepte anlamsızlaşır)
+            if (eA && eB && isActiveReq(r)) extra += dengeOzetiHTML(eA, r.initiatorId, eB, r.receiverId);
             desc = role === 'incoming'
                 ? `<b>${esc(r.initiatorName)}</b> takas teklif ediyor${r.type === 'smart_swap' ? ' <span class="swap-type">AI önerisi</span>' : ''}`
                 : `<b>${esc(r.receiverName)}</b> hocaya takas teklifi`;
@@ -1633,6 +1723,7 @@ ${signature(claimer)}`
                     <div class="request-card-head"><div><b>${esc(r.initiatorName)}</b> ${isSwapReq(r) ? '⇄' : '→'} <b>${esc(r.receiverName)}</b> · ${esc(reqTitle(r))}</div>
                     <span class="swap-status st-admin">${isSwapReq(r) ? 'Takas' : 'Devir'}</span></div>
                     ${v.errors.length ? `<div class="swap-check-line bad">⛔ ${esc(v.errors.join(' · '))}</div>` : `<div class="swap-check-line ok">✅ Kurallara uygun${v.warnings.length ? ' · ⚠️ ' + esc(v.warnings.join(' · ')) : ''}</div>`}
+                    ${isSwapReq(r) ? dengeOzetiHTML(examById(initExamIdOf(r)), r.initiatorId, examById(recvExamIdOf(r)), r.receiverId) : ''}
                     <div class="request-card-foot"><small>${new Date(r.peerApprovedAt || r.createdAt).toLocaleString('tr-TR')}</small>
                     <div class="market-actions"><button class="btn-primary" style="background:var(--accent-green)" ${v.errors.length ? 'disabled' : ''} onclick="SwapMarket.adminApprove('${rid}')">✓ Onayla ve Uygula</button><button class="btn-delete" onclick="SwapMarket.adminReject('${rid}')">Reddet</button></div></div>
                 </div>`;
@@ -1684,7 +1775,7 @@ ${signature(claimer)}`
         getMarketRecipients, finalizeRequest, renderMyRequests, openRequestsTab, resendMail,
         withdrawClaim, adminApprove, adminReject, setSetting, closeModal, renderAdminPanel,
         confirmDirectSwap, confirmMarketDrop, sendMarketMail, historyLabel, activeRequestsForExam,
-        buildSwapMail, buildMarketMail, buildClaimMail,
+        buildSwapMail, buildMarketMail, buildClaimMail, dengeliTakasOnerileri,
         mail: { open: openMailDraft, openWith: openWithClient, copy: copyDraft, sendVia, registerProvider }
     };
 

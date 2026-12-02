@@ -423,11 +423,25 @@ window.runFairnessRebalanceSimulation = function(isManual = false) {
 
     if (!swapsCont) return;
 
+    // Sabit (hoca talebiyle istenen) gözetmenler simülasyona dahil edilmez
+    const sabitListe = (typeof sabitGorevler === 'function') ? sabitGorevler() : [];
+    const sabitNotHtml = sabitListe.length ? `
+        <div style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:0.76rem; color:#bae6fd;">
+            📌 <b>${sabitListe.length} sabit görev</b> simülasyona dahil edilmedi (bu gözetmenler o sınavlardan alınmaz).
+            <details style="margin-top:4px;"><summary style="cursor:pointer;">Listeyi göster</summary>
+                <ul style="margin:4px 0 0 1.1rem; padding:0; line-height:1.5;">${sabitListe.map(x => {
+                    const st = (DB.staff || []).find(s => String(s.id) === String(x.staffId));
+                    const e = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                    return `<li>${e(x.exam.name)} (${e(formatTarih(x.exam.date))}): <b>${e(st ? st.name : x.staffId)}</b>${x.not ? ` · ${e(x.not)}` : ''}</li>`;
+                }).join('')}</ul>
+            </details>
+        </div>` : '';
+
     const actions = simResult.suggestedActions || simResult.proposedSwaps || [];
 
     if (actions.length === 0) {
         let catName = mode === 'non_exam' ? 'Sınav Dışı Görevler' : (mode === 'exam' ? 'Sınav Gözetmenlikleri' : 'Tüm Görevler');
-        swapsCont.innerHTML = `
+        swapsCont.innerHTML = sabitNotHtml + `
             <div style="background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.3); border-radius: 8px; padding: 18px; text-align: center; color: #6ee7b7; font-size: 0.85rem;">
                 🎉 <strong>Tebrikler!</strong><br>
                 <strong>${catName}</strong> tablosunda mevcut kısıt, çakışma ve gelecek sınav kuralları dahilinde sistem şu anda en adil ve dengeli seviyededir. İlave transfer gerekmemektedir.
@@ -451,7 +465,7 @@ window.runFairnessRebalanceSimulation = function(isManual = false) {
     const transferCount = actions.filter(a => a.type === 'transfer').length;
     const swapCount = actions.filter(a => a.type === 'bilateral_swap').length;
 
-    let swapsHtml = `
+    let swapsHtml = sabitNotHtml + `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px; flex-wrap:wrap; gap:8px; background:rgba(255,255,255,0.03); padding:8px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.08);">
             <div style="display:flex; align-items:center; gap:10px;">
                 <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.78rem; font-weight:700; color:#38bdf8; user-select:none;">
@@ -873,6 +887,8 @@ window.executeFairnessActions = async function(actionsToApply, isBulk = false) {
     const findExam = (id) => (DB.exams || []).find(e => String(e.id) === String(id));
     const getPids = (ex) => (Array.isArray(ex.proctorIds) && ex.proctorIds.length > 0) ? ex.proctorIds : (ex.proctorId ? [ex.proctorId] : []);
     const hasProctor = (ex, sid) => getPids(ex).map(String).includes(String(sid));
+    // Simülasyondan sonra sabitlenen görev de taşınmaz
+    const sabit = (ex, sid) => typeof sabitGozetmenMi === 'function' && sabitGozetmenMi(ex, sid);
 
     // Alıcı gözetmen için müsaitlik, atama kuralları ve 15 dk tamponlu çakışma kontrolü (ortak: logic.js)
     const canReceive = (staffId, exam, ignoreExamId, leavingId) => fairnessCanReceive(DB, staffId, exam, ignoreExamId, leavingId);
@@ -892,6 +908,13 @@ window.executeFairnessActions = async function(actionsToApply, isBulk = false) {
     };
 
     actionsToApply.forEach((action) => {
+        const sabitAdim = action.type === 'transfer'
+            ? sabit(findExam(action.examId) || {}, action.fromStaff.id)
+            : (sabit(findExam(action.examFromA.id) || {}, action.staffA.id) || sabit(findExam(action.examFromB.id) || {}, action.staffB.id));
+        if (sabitAdim) {
+            skipped.push(`${action.examName || (action.examFromA && action.examFromA.name) || '?'} (sabit gözetmen)`);
+            return;
+        }
         if (isNear(action) && typeof createFairnessSwapProposal === 'function') {
             const prop = createFairnessSwapProposal(action, { kaynak: 'simulator_48s' });
             if (prop) offered.push(action);
@@ -900,7 +923,7 @@ window.executeFairnessActions = async function(actionsToApply, isBulk = false) {
         }
         if (action.type === 'transfer') {
             const exam = findExam(action.examId);
-            if (!exam || !hasProctor(exam, action.fromStaff.id) || !canReceive(action.toStaff.id, exam, null, action.fromStaff.id)) {
+            if (!exam || !hasProctor(exam, action.fromStaff.id) || sabit(exam, action.fromStaff.id) || !canReceive(action.toStaff.id, exam, null, action.fromStaff.id)) {
                 skipped.push(action.examName || (exam && exam.name) || action.examId);
                 return;
             }
@@ -914,6 +937,7 @@ window.executeFairnessActions = async function(actionsToApply, isBulk = false) {
             const exB = findExam(action.examFromB.id);
             const valid = exA && exB
                 && hasProctor(exA, action.staffA.id) && hasProctor(exB, action.staffB.id)
+                && !sabit(exA, action.staffA.id) && !sabit(exB, action.staffB.id)
                 && canReceive(action.staffB.id, exA, exB.id, action.staffA.id)
                 && canReceive(action.staffA.id, exB, exA.id, action.staffB.id);
             if (!valid) {

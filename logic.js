@@ -4582,6 +4582,8 @@ function findSmartSwaps(myStaffId) {
         const pIds = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
         const isMyExam = pIds.includes(myStaff.id);
         if (!isMyExam) return false;
+        // Sabit (hoca talebi) görev takasa önerilmez
+        if (sabitGozetmenMi(ex, myStaff.id)) return false;
         
         // Geçmiş sınavları ele (Sınavın bitiş saatini baz alıyoruz)
         const examEnd = getSafeDate(ex.date, ex.time).getTime() + (ex.duration || 60) * 60000;
@@ -4611,6 +4613,7 @@ function findSmartSwaps(myStaffId) {
             const otherStaff = DB.staff.find(s => String(s.id) === String(otherPid));
 
             if (!otherStaff) return;
+            if (sabitGozetmenMi(otherEx, otherPid)) return;
 
             targetExams.forEach(myEx => {
                 const comboKey = `${myEx.id}-${otherEx.id}-${otherStaff.id}`;
@@ -4640,11 +4643,117 @@ function findSmartSwaps(myStaffId) {
         });
     });
 
-    // Önce yüksek öncelikli (çakışma çözümü), sonra tarih olarak en yakın olanları getir
+    // Önce yüksek öncelikli (çakışma çözümü), sonra puan dengesini en çok iyileştiren, sonra en yakın tarih
+    matches.forEach(m => { m.denge = takasDengeEtkisi(m.myExam, myStaff.id, m.otherExam, m.otherStaff.id); });
     return matches.sort((a, b) => {
         if (b.priority !== a.priority) return b.priority - a.priority;
+        const da = a.denge ? a.denge.degisim : 0, db = b.denge ? b.denge.degisim : 0;
+        if (Math.abs(da - db) > 0.01) return da - db;
         return a.myExam.date.localeCompare(b.myExam.date);
     });
+}
+
+/**
+ * TAKASIN PUAN DENGESİNE ETKİSİ
+ * A sınavı aId'de, B sınavı bId'de; takasta A → bId'ye, B → aId'ye geçer.
+ * Takas yalnızca iki kişinin toplam puanını (totalScore = taban + sınav puanları) değiştirir;
+ * havuzun ortalaması aynı kaldığı için en dengeli takas, takastan sonra aradaki farkı en küçük yapandır.
+ * Sınav dışı görevlerin puanı totalScore'a değil nonExamScore'a yazıldığından hesaba katılmaz.
+ * @returns {{aOnce, aSonra, bOnce, bSonra, farkOnce, farkSonra, degisim, durum: 'iyilesir'|'notr'|'bozar'}|null}
+ */
+function takasDengeEtkisi(examA, aId, examB, bId) {
+    if (!examA || !examB || typeof DB === 'undefined' || !Array.isArray(DB.staff)) return null;
+    const A = DB.staff.find(s => String(s.id) === String(aId));
+    const B = DB.staff.find(s => String(s.id) === String(bId));
+    if (!A || !B) return null;
+    const sayilir = (ex) => !(typeof shouldCountAsNonExam === 'function' && shouldCountAsNonExam(ex));
+    const pA = sayilir(examA) ? (parseFloat(examA.score) || 0) : 0;
+    const pB = sayilir(examB) ? (parseFloat(examB.score) || 0) : 0;
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const aOnce = parseFloat(A.totalScore) || 0, bOnce = parseFloat(B.totalScore) || 0;
+    const aSonra = r2(aOnce - pA + pB), bSonra = r2(bOnce - pB + pA);
+    const farkOnce = r2(Math.abs(aOnce - bOnce)), farkSonra = r2(Math.abs(aSonra - bSonra));
+    const degisim = r2(farkSonra - farkOnce);
+    return {
+        aOnce: r2(aOnce), aSonra, bOnce: r2(bOnce), bSonra, farkOnce, farkSonra, degisim,
+        durum: degisim < -0.05 ? 'iyilesir' : degisim > 0.05 ? 'bozar' : 'notr'
+    };
+}
+
+/** "⚖️ Dengeyi iyileştirir · aranızdaki fark 50 → 6 puan" */
+function takasDengeYazisi(etki) {
+    if (!etki) return '';
+    const f = (v) => (Math.round(v * 10) / 10).toLocaleString('tr-TR');
+    const fark = `aradaki puan farkı ${f(etki.farkOnce)} → ${f(etki.farkSonra)}`;
+    if (etki.durum === 'iyilesir') return `⚖️ Dengeyi iyileştirir · ${fark}`;
+    if (etki.durum === 'bozar') return `⚠️ Dengeyi bozar · ${fark}`;
+    return `➖ Dengeyi değiştirmez · ${fark}`;
+}
+
+/**
+ * SABİT GÖZETMEN: hocanın özellikle istediği gözetmen o sınavdan alınmaz.
+ * exam.sabitGozetmenler = { "<staffId>": { not, tarih, kim } }
+ * Adalet simülasyonu bu görevleri taşımaz; takas önerilerinde karşı tarafa önerilmez.
+ * Gözetmen sınavdan başka yolla çıkarılırsa kayıt anlamını yitirir (proctorIds'te değilse sabit sayılmaz).
+ */
+function sabitGozetmenMi(exam, staffId) {
+    if (!exam || staffId == null || !exam.sabitGozetmenler || typeof exam.sabitGozetmenler !== 'object') return false;
+    if (!exam.sabitGozetmenler[String(staffId)]) return false;
+    const ids = Array.isArray(exam.proctorIds) && exam.proctorIds.length ? exam.proctorIds : (exam.proctorId ? [exam.proctorId] : []);
+    return ids.map(String).includes(String(staffId));
+}
+
+function sabitGozetmenBilgisi(exam, staffId) {
+    return sabitGozetmenMi(exam, staffId) ? exam.sabitGozetmenler[String(staffId)] : null;
+}
+
+/** Gözetmeni sınavda sabitler / sabitlemeyi kaldırır. @returns {boolean} değişti mi */
+function sabitGozetmenAyarla(examId, staffId, sabit, not = '') {
+    const ex = (DB.exams || []).find(e => String(e.id) === String(examId));
+    if (!ex) return false;
+    const ids = (Array.isArray(ex.proctorIds) && ex.proctorIds.length ? ex.proctorIds : (ex.proctorId ? [ex.proctorId] : [])).map(String);
+    const sid = String(staffId);
+    if (sabit && !ids.includes(sid)) return false;
+    const harita = (ex.sabitGozetmenler && typeof ex.sabitGozetmenler === 'object') ? { ...ex.sabitGozetmenler } : {};
+    if (sabit) {
+        harita[sid] = { not: String(not || '').trim() || 'Hoca talebi', tarih: new Date().toISOString() };
+    } else {
+        if (!harita[sid]) return false;
+        delete harita[sid];
+    }
+    if (Object.keys(harita).length) ex.sabitGozetmenler = harita; else delete ex.sabitGozetmenler;
+    if (typeof window !== 'undefined') window._hasLocalEdits = true;
+    DB.lastUpdated = new Date().toISOString();
+    if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
+    const st = (DB.staff || []).find(s => String(s.id) === sid);
+    if (typeof logAction === 'function') {
+        logAction('admin', 'Sabit Gözetmen', `${ex.name} (${ex.date}): ${st ? st.name : sid} ${sabit ? `sabitlendi (${harita[sid].not})` : 'sabitlemesi kaldırıldı'}.`);
+    }
+    return true;
+}
+
+/** Gelecekteki sabit görevler: [{exam, staffId, not}] (simülatör notu için) */
+function sabitGorevler(exams) {
+    const liste = exams || (typeof DB !== 'undefined' && Array.isArray(DB.exams) ? DB.exams : []);
+    const simdi = Date.now();
+    const sonuc = [];
+    liste.forEach(ex => {
+        if (!ex || !ex.sabitGozetmenler || !ex.date) return;
+        if (getSafeDate(ex.date, ex.time || '00:00').getTime() <= simdi) return;
+        Object.keys(ex.sabitGozetmenler).forEach(sid => {
+            if (sabitGozetmenMi(ex, sid)) sonuc.push({ exam: ex, staffId: sid, not: ex.sabitGozetmenler[sid].not || '' });
+        });
+    });
+    return sonuc;
+}
+
+if (typeof window !== 'undefined') {
+    window.sabitGozetmenMi = sabitGozetmenMi;
+    window.sabitGozetmenBilgisi = sabitGozetmenBilgisi;
+    window.sabitGozetmenAyarla = sabitGozetmenAyarla;
+    window.sabitGorevler = sabitGorevler;
+    window.takasDengeEtkisi = takasDengeEtkisi;
+    window.takasDengeYazisi = takasDengeYazisi;
 }
 
 /**
@@ -5667,9 +5776,11 @@ function simulateFairnessOptimization(maxSwaps = 10, mode = 'exam') {
                 const currentPairGap = scoreA - scoreB;
 
                 // Yalnızca henüz BAŞLAMAMIŞ sınavlar (bugün saati geçmiş/başlamış sınavlar da devredilemez)
+                // Sabit gözetmen (hoca talebi) olduğu görev taşınmaz: ne devredilir ne takasa girer
                 const examsA = simExams.filter(e => {
                     if (!isFutureExam(e)) return false;
                     if (!_examHasProctor(e, staffA.id)) return false;
+                    if (sabitGozetmenMi(e, staffA.id)) return false;
                     const isNon = typeof shouldCountAsNonExam === 'function' ? shouldCountAsNonExam(e) : !!e.isNonExam;
                     if (mode === 'exam' && isNon) return false;
                     if (mode === 'non_exam' && !isNon) return false;
@@ -5679,6 +5790,7 @@ function simulateFairnessOptimization(maxSwaps = 10, mode = 'exam') {
                 const examsB = simExams.filter(e => {
                     if (!isFutureExam(e)) return false;
                     if (!_examHasProctor(e, staffB.id)) return false;
+                    if (sabitGozetmenMi(e, staffB.id)) return false;
                     const isNon = typeof shouldCountAsNonExam === 'function' ? shouldCountAsNonExam(e) : !!e.isNonExam;
                     if (mode === 'exam' && isNon) return false;
                     if (mode === 'non_exam' && !isNon) return false;
@@ -5917,7 +6029,8 @@ function simulateFairnessOptimization(maxSwaps = 10, mode = 'exam') {
         searchSteps: suggestedActions.length,
         initialSpread: net.initialSpread,
         stopAt,
-        simulatedStaff: net.finalStaff
+        simulatedStaff: net.finalStaff,
+        sabitGorevSayisi: sabitGorevler(dbObj.exams).length
     };
 }
 
@@ -6002,10 +6115,11 @@ function netFairnessActions(dbObj, simExams, mode, getStaffScore, getStaffTasks)
     const isValid = (u) => {
         if (u.tur === 'devir') {
             const ex = byId(work, u.a.exId), A = sById(u.a.from), B = sById(u.a.to);
-            return !!(ex && A && B && _examHasProctor(ex, A.id) && fairnessCanReceive(workDb, B.id, ex, null, A.id));
+            return !!(ex && A && B && _examHasProctor(ex, A.id) && !sabitGozetmenMi(ex, A.id) && fairnessCanReceive(workDb, B.id, ex, null, A.id));
         }
         const e1 = byId(work, u.a.exId), e2 = byId(work, u.b.exId), A = sById(u.a.from), B = sById(u.a.to);
         return !!(e1 && e2 && A && B && _examHasProctor(e1, A.id) && _examHasProctor(e2, B.id)
+            && !sabitGozetmenMi(e1, A.id) && !sabitGozetmenMi(e2, B.id)
             && fairnessCanReceive(workDb, B.id, e1, e2.id, A.id) && fairnessCanReceive(workDb, A.id, e2, e1.id, B.id));
     };
 

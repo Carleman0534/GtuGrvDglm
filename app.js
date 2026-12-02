@@ -2804,239 +2804,6 @@ window.deleteConstraint = function(staffName, index) {
     }
 }
 
-/**
- * Sınav bilgisinin altına "Önceki sınav (Vize, 12.11.2026): 90 dk sürdü" satırı.
- * Süre bu sınavın süresinden farklıysa sarı gösterilir. kisa: tablolar için kısa biçim ("🕘 Vize: 90 dk ✓").
- */
-function oncekiSureHtml(ex, kisa = false) {
-    if (!ex || typeof oncekiSinavSuresi !== 'function') return '';
-    const o = oncekiSinavSuresi(ex);
-    if (!o) return '';
-    const yazi = oncekiSureYazisi(ex);
-    const farkli = ex.duration && parseInt(ex.duration, 10) !== o.sure;
-    const renk = farkli ? '#fbbf24' : 'var(--text-muted)';
-    const metin = kisa ? `${o.type}: ${o.sure} dk${o.teyitli ? ' ✓' : ''}` : yazi;
-    return `<div class="onceki-sure" style="font-size:${kisa ? '0.68rem' : '0.75rem'}; color:${renk}; font-weight:600; margin-top:3px;" title="${yazi.replace(/"/g, '&quot;')}">🕘 ${metin}</div>`;
-}
-window.oncekiSureHtml = oncekiSureHtml;
-
-/** Aktif sınavda süre önceki sınavdan farklıysa (yalnızca yönetici) "⏱️ 90 dk uygula" düğmesi */
-function sureUygulaButonu(ex) {
-    if (sessionStorage.getItem('isAdmin') !== 'true') return '';
-    if (typeof sinavAktifMi !== 'function' || !sinavAktifMi(ex)) return '';
-    const o = oncekiSinavSuresi(ex);
-    if (!o || parseInt(ex.duration, 10) === o.sure) return '';
-    return `<button type="button" class="admin-only" onclick="oncekiSureyiUygulaOnayli('${ex.id}')" title="Süreyi önceki sınavdaki gibi ${o.sure} dk yap" style="margin-top:3px; padding:1px 6px; font-size:0.65rem; border-radius:4px; cursor:pointer; background:rgba(251,191,36,0.15); border:1px solid rgba(251,191,36,0.4); color:#fbbf24; font-weight:600;">⏱️ ${o.sure} dk uygula</button>`;
-}
-
-// ---- Sınav Programı tablosunda hücreye tıklayıp yerinde düzenleme (yalnızca yönetici) ----
-const PROGRAM_DUZENLENEBILIR = {
-    lecturer: { tip: 'text', ad: 'Dersi veren' },
-    capacity: { tip: 'number', ad: 'Sınıf mevcudu' },
-    location: { tip: 'text', ad: 'Derslik / yer' },
-    date: { tip: 'date', ad: 'Tarih' },
-    time: { tip: 'time', ad: 'Saat' },
-    duration: { tip: 'number', ad: 'Süre' }
-};
-
-/** Program satırının grup anahtarındaki (tür|ad|tarih|saat|yer) tüm sınav kayıtları */
-function programGrubuSinavlari(grupAnahtari) {
-    let parcalar;
-    try { parcalar = decodeURIComponent(atob(grupAnahtari)).split('|'); } catch (e) { return []; }
-    if (parcalar.length < 5) return [];
-    const [type, , date, time] = parcalar;
-    const location = parcalar[parcalar.length - 1];
-    const name = parcalar.slice(1, parcalar.length - 3).join('|');
-    return DB.exams.filter(e => (e.type || 'vize') === type && e.name === name && e.date === date &&
-        e.time === time && (e.location || '-') === location);
-}
-
-/** Program hücresine "tıkla-düzenle" özellikleri (yönetici değilse boş) */
-function programHucreAttr(alan, grupAnahtari) {
-    if (sessionStorage.getItem('isAdmin') !== 'true') return '';
-    return ` data-alan="${alan}" data-grup="${grupAnahtari}" title="${PROGRAM_DUZENLENEBILIR[alan].ad}: düzenlemek için tıklayın" style="cursor:pointer;"`;
-}
-
-/**
- * Girilen değeri doğrular ve updateExam verisine çevirir.
- * @returns {{veri?: object, hata?: string}}
- */
-function programHucreVerisi(alan, ham, ex) {
-    const v = String(ham == null ? '' : ham).trim();
-    if (alan === 'duration') {
-        const n = parseInt(v, 10);
-        if (!/^\d+$/.test(v) || n < 5 || n > 600) return { hata: 'Süre 5–600 dakika arasında bir tam sayı olmalı.' };
-        const veri = { duration: n };
-        if (typeof sinavAktifMi === 'function' && sinavAktifMi(ex)) veri.scheduledDuration = n;
-        if (ex.endTime && typeof bitisSaati === 'function') veri.endTime = bitisSaati(ex.time, n);
-        return { veri };
-    }
-    if (alan === 'capacity') {
-        if (!/^\d+$/.test(v)) return { hata: 'Sınıf mevcudu bir sayı olmalı.' };
-        return { veri: { capacity: parseInt(v, 10) } };
-    }
-    if (alan === 'time') {
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return { hata: 'Saat SS:DD biçiminde olmalı (ör. 09:30).' };
-        const veri = { time: v };
-        if (ex.endTime && typeof bitisSaati === 'function') veri.endTime = bitisSaati(v, ex.duration);
-        return { veri };
-    }
-    if (alan === 'date') {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(new Date(v + 'T12:00:00').getTime())) return { hata: 'Geçerli bir tarih seçin.' };
-        return { veri: { date: v } };
-    }
-    if (alan === 'location' || alan === 'lecturer') {
-        if (!v) return { hata: `${PROGRAM_DUZENLENEBILIR[alan].ad} boş bırakılamaz.` };
-        return { veri: { [alan]: v } };
-    }
-    return { hata: 'Bu alan düzenlenemez.' };
-}
-
-function programHucresiniDuzenle(td) {
-    if (!td || td.querySelector('.hucre-girdi')) return;
-    const alan = td.dataset.alan;
-    const tanim = PROGRAM_DUZENLENEBILIR[alan];
-    const grup = programGrubuSinavlari(td.dataset.grup);
-    if (!tanim || grup.length === 0) return;
-    const ex = grup[0];
-    const eskiHtml = td.innerHTML;
-    const mevcut = ex[alan] === undefined || ex[alan] === null || ex[alan] === '-' ? '' : String(ex[alan]);
-
-    const girdi = document.createElement('input');
-    girdi.type = tanim.tip;
-    girdi.className = 'hucre-girdi';
-    girdi.value = mevcut;
-    if (tanim.tip === 'number') { girdi.min = '0'; girdi.step = '1'; }
-    girdi.style.cssText = 'width:100%; min-width:70px; box-sizing:border-box; padding:4px 6px; border-radius:6px; border:1px solid #38bdf8; background:rgba(0,0,0,0.35); color:inherit; font:inherit;';
-    td.innerHTML = '';
-    td.appendChild(girdi);
-    girdi.focus();
-    if (girdi.select && tanim.tip !== 'date' && tanim.tip !== 'time') girdi.select();
-
-    let bitti = false;
-    const geriAl = () => { td.innerHTML = eskiHtml; };
-    const kaydet = () => {
-        if (bitti) return;
-        bitti = true;
-        if (girdi.value.trim() === mevcut) { geriAl(); return; }
-        const { veri, hata } = programHucreVerisi(alan, girdi.value, ex);
-        if (hata) { alert('⚠️ ' + hata); geriAl(); return; }
-        const gozetmenli = grup.some(e => (e.proctorIds && e.proctorIds.length) || e.proctorId);
-        const bildirimGider = gozetmenli && !DB.isDraftMode && grup.some(e => !e.isDraft);
-        if (bildirimGider && !confirm(`${ex.name}\n\n${tanim.ad}: ${mevcut || '-'} → ${girdi.value.trim()}\n\nAtanmış gözetmenlere değişiklik bildirimi ve e-postası gider. Onaylıyor musunuz?`)) {
-            geriAl();
-            return;
-        }
-        grup.forEach(e => {
-            const kayitVerisi = alan === 'duration' || alan === 'time'
-                ? (programHucreVerisi(alan, girdi.value, e).veri || veri)
-                : veri;
-            updateExam(e.id, kayitVerisi, true);
-        });
-        window._hasLocalEdits = true;
-        DB.lastUpdated = new Date().toISOString();
-        saveToLocalStorage();
-        if (typeof logAction === 'function') logAction('admin', 'Sinav Programi Güncelleme', `${ex.name}: ${tanim.ad} "${mevcut || '-'}" → "${girdi.value.trim()}" (${grup.length} kayıt)`);
-        sinavlariYenidenCiz();
-        if (typeof updateNotificationBadge === 'function') updateNotificationBadge();
-        if (typeof showToast === 'function') showToast(`✓ ${ex.name}: ${tanim.ad.toLowerCase()} güncellendi`, 'success');
-    };
-    girdi.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') { ev.preventDefault(); kaydet(); }
-        else if (ev.key === 'Escape') { ev.preventDefault(); bitti = true; geriAl(); }
-    });
-    girdi.addEventListener('blur', kaydet);
-    girdi.addEventListener('click', (ev) => ev.stopPropagation());
-}
-
-/** Program tablosuna tek seferlik tıklama dinleyicisi: data-alan taşıyan hücre tıklanınca düzenlenir */
-function programDuzenlemeDinleyicisiKur() {
-    const tbody = document.querySelector('#table-schedule tbody');
-    if (!tbody || tbody.dataset.hucreDuzenleme === '1') return;
-    tbody.dataset.hucreDuzenleme = '1';
-    tbody.addEventListener('click', (ev) => {
-        if (sessionStorage.getItem('isAdmin') !== 'true') return;
-        if (ev.target.closest('button, a, input, .clickable-name')) return;
-        const td = ev.target.closest('td[data-alan]');
-        if (td && tbody.contains(td)) programHucresiniDuzenle(td);
-    });
-}
-
-function sinavlariYenidenCiz() {
-    if (typeof renderExams === 'function') renderExams();
-    if (typeof renderSchedule === 'function') renderSchedule();
-    if (typeof renderDashboard === 'function') renderDashboard();
-}
-
-window.oncekiSureyiUygulaOnayli = function (examId) {
-    const ex = DB.exams.find(e => String(e.id) === String(examId));
-    const o = ex && oncekiSinavSuresi(ex);
-    if (!o) return;
-    const gozetmenVar = (ex.proctorIds && ex.proctorIds.length) || ex.proctorId;
-    const mesaj = `${ex.name}\n\nSüre ${ex.duration} dk → ${o.sure} dk olacak (${oncekiSureYazisi(ex)}).\n` +
-        `Gözetmen puanları yeniden hesaplanır.` +
-        (gozetmenVar && !ex.isDraft && !DB.isDraftMode ? `\nAtanmış gözetmenlere değişiklik bildirimi ve e-postası gider.` : '') +
-        `\n\nOnaylıyor musunuz?`;
-    if (!confirm(mesaj)) return;
-    // Aynı sınavın (ad, tarih, saat) diğer salon kayıtları da birlikte güncellenir
-    const kardesler = DB.exams.filter(e => e.name === ex.name && e.date === ex.date && e.time === ex.time);
-    let n = 0;
-    kardesler.forEach(e => { if (oncekiSureyiUygula(e.id, true)) n++; });
-    if (n > 0) {
-        saveToLocalStorage();
-        if (typeof showToast === "function") showToast(`${ex.name}: süre ${o.sure} dk yapıldı`, 'success');
-        sinavlariYenidenCiz();
-    }
-};
-
-window.tumOncekiSureleriUygula = function () {
-    const farklar = aktifSureFarklari();
-    if (farklar.length === 0) return;
-    const liste = farklar.map(x => `• ${x.ex.name} (${formatTarih(x.ex.date)}): ${x.ex.duration} → ${x.onceki.sure} dk`).join('\n');
-    const mesaj = `${farklar.length} aktif sınavın süresi önceki sınavdaki süreye çekilecek:\n\n${liste}\n\n` +
-        `Gözetmen puanları yeniden hesaplanır` +
-        (DB.isDraftMode ? '.' : ', gözetmeni atanmış sınavlarda değişiklik bildirimi ve e-postası gider.') +
-        `\n\nOnaylıyor musunuz?`;
-    if (!confirm(mesaj)) return;
-    let n = 0;
-    farklar.forEach(x => { if (oncekiSureyiUygula(x.ex.id, true)) n++; });
-    if (n > 0) {
-        saveToLocalStorage();
-        if (typeof logAction === 'function') logAction('admin', 'Sınav Güncelleme', `${n} aktif sınavın süresi önceki sınav süresine göre güncellendi.`);
-        if (typeof showToast === "function") showToast(`${n} sınavın süresi güncellendi`, 'success');
-    }
-    sinavlariYenidenCiz();
-};
-
-/** Aktif Sınavlar sekmesinin üstünde: süresi önceki sınavdan farklı sınavlar için uyarı şeridi */
-function sureFarkUyarisiCiz() {
-    const tablo = document.getElementById('table-exams');
-    const kap = tablo && tablo.closest('.table-container');
-    if (!kap || !kap.parentElement) return;
-    let kutu = document.getElementById('sure-fark-uyarisi');
-    if (!kutu) {
-        kutu = document.createElement('div');
-        kutu.id = 'sure-fark-uyarisi';
-        kap.parentElement.insertBefore(kutu, kap);
-    }
-    const farklar = (currentExamTab === 'active' && typeof aktifSureFarklari === 'function') ? aktifSureFarklari() : [];
-    if (farklar.length === 0) { kutu.innerHTML = ''; kutu.style.display = 'none'; return; }
-    const admin = sessionStorage.getItem('isAdmin') === 'true';
-    const satirlar = farklar.map(x =>
-        `<li>${x.ex.name} <span style="color:var(--text-muted);">(${formatTarih(x.ex.date)})</span>: şu an <strong>${x.ex.duration} dk</strong>, ${x.onceki.type.toLowerCase()}de <strong>${x.onceki.sure} dk</strong> sürdü${x.onceki.teyitli ? ' ✓' : ''}</li>`).join('');
-    kutu.style.display = 'block';
-    kutu.innerHTML = `
-        <div style="background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.35); border-radius:10px; padding:0.75rem 1rem; margin-bottom:1rem; font-size:0.82rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong style="color:#fbbf24;">⚠️ ${farklar.length} aktif sınavın süresi önceki sınavdakinden farklı</strong>
-                ${admin ? `<button type="button" onclick="tumOncekiSureleriUygula()" style="padding:3px 10px; font-size:0.75rem; border-radius:6px; cursor:pointer; background:rgba(251,191,36,0.15); border:1px solid rgba(251,191,36,0.45); color:#fbbf24; font-weight:600;">⏱️ Tümüne önceki süreyi uygula</button>` : ''}
-            </div>
-            <details style="margin-top:4px;"><summary style="cursor:pointer; color:var(--text-muted);">Listeyi göster</summary>
-                <ul style="margin:6px 0 0 1.1rem; padding:0; line-height:1.5;">${satirlar}</ul>
-            </details>
-        </div>`;
-}
-
 window.showExamDetail = function(examName, date, time, location) {
     const modal = document.getElementById('modal-exam-detail');
     const title = document.getElementById('exam-detail-title');
@@ -3144,12 +2911,13 @@ window.showExamDetail = function(examName, date, time, location) {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td>${globalIdx++}</td>
-                    <td><span class="clickable-name" onclick="showStaffSchedule('${staff.name}')">${staff.name}</span></td>
+                    <td><span class="clickable-name" onclick="showStaffSchedule('${staff.name}')">${staff.name}</span>${sabitRozetHtml(ex, staff.id)}</td>
                     <td>${roomBadge}</td>
                     <td>${staff.totalScore.toFixed(1)}</td>
                     <td>${staff.taskCount}</td>
                     <td>${statusBadge}</td>
                     <td style="text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+                        ${!isPast ? sabitDugmeHtml(ex, staff.id, { examName, date, time, location }) : ''}
                         ${!isPast ? `<button class="btn-secondary" style="font-size:0.75rem; padding: 4px 8px; border-color:#0ea5e9; color:#38bdf8; background:none; line-height: 1;" onclick="sendSingleProctorMailViaOutlook(${ex.id}, ${staff.id})" title="Hocaya Özel Görev Maili Gönder">📧 Mail</button>` : ''}
                         ${!isPast ? `<button class="btn-swap" style="font-size:0.75rem; padding: 4px 10px; line-height: 1;" onclick="takeOverDuty('${ex.id}', '${staff.id}')">Yerine Geç</button>` : ''}
                     </td>
@@ -3383,7 +3151,8 @@ function renderExams() {
             const icon = isNotified 
                 ? `<span title="E-posta Gönderildi" style="color:#10b981; margin-left:4px; cursor:help; font-size:0.85rem;">📧</span>` 
                 : `<span title="E-posta Gönderilmedi" style="color:#94a3b8; margin-left:4px; cursor:help; font-size:0.85rem;">✉️</span>`;
-            return `<span style="display:inline-flex; align-items:center; margin-right:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:2px 6px; border-radius:4px;">${name}${s ? icon : ' <small style="color:var(--text-muted); margin-left:4px;">(Ayrildi)</small>'}</span>`;
+            const pin = (typeof sabitGozetmenMi === 'function' && sabitGozetmenMi(ex, pid)) ? '<span title="Sabit gözetmen (adalet simülasyonu değiştirmez)" style="margin-left:3px;">📌</span>' : '';
+            return `<span style="display:inline-flex; align-items:center; margin-right:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:2px 6px; border-radius:4px;">${name}${pin}${s ? icon : ' <small style="color:var(--text-muted); margin-left:4px;">(Ayrildi)</small>'}</span>`;
         }).filter(Boolean).join(' ') || (ex.proctorName ? `<span style="display:inline-flex; align-items:center; margin-right:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:2px 6px; border-radius:4px;">${ex.proctorName}</span>` : '-');
 
         tr.innerHTML = `
@@ -13684,6 +13453,7 @@ window.renderSmartSwaps = function() {
                 <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 5px; line-height: 1.4;">
                     🔄 <strong>${m.otherStaff.name}</strong> hocanin <strong>${m.otherExam.name}</strong> (${m.otherExam.date.split('-').reverse().join('.')} ${m.otherExam.time}) sinavi ile takas edebilirsiniz. Her iki tarafin da programi bu takas için uygundur.
                 </div>
+                ${m.denge ? `<div style="font-size: 0.72rem; margin-top: 4px; font-weight: 600; color: ${m.denge.durum === 'iyilesir' ? '#34d399' : m.denge.durum === 'bozar' ? '#fbbf24' : '#94a3b8'};">${takasDengeYazisi(m.denge)}</div>` : ''}
             </div>
             <button class="btn-primary" onclick="initiateSmartSwapProposal(${m.myExam.id}, ${m.otherStaff.id}, ${m.otherExam.id})" 
                 style="padding: 8px 16px; font-size: 0.75rem; background: ${m.priority === 2 ? '#ef4444' : '#6366f1'}; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">Teklif Et</button>

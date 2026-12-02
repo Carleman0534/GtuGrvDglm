@@ -6,11 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createApp, ROOT } = require('./harness');
 
-const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const src = fs.readFileSync(path.join(ROOT, 'sinav_duzenleme.js'), 'utf8');
 function parca(baslangic, bitis) {
     const i = src.indexOf(baslangic);
     const j = src.indexOf(bitis, i);
-    assert.ok(i >= 0 && j > i, `${baslangic} app.js içinde bulunamadı`);
+    assert.ok(i >= 0 && j > i, `${baslangic} sinav_duzenleme.js içinde bulunamadı`);
     return src.slice(i, j);
 }
 

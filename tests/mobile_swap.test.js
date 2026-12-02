@@ -53,7 +53,8 @@ test('swap_market.js & sw.js: Sürüm önbellek tazeleme ve banner butonları ta
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
     assert.match(swCode, /CACHE_NAME = 'gozetmenlik-ai-v(6[1-9]|[7-9]\d|[1-9]\d{2,})'/, 'sw.js önbellek sürümü v61+ olmalı');
-    assert.match(html, /swap_market\.js\?v=20261110c/, 'index.html swap_market güncel sürüm parametresi içermeli');
+    const swapSurum = (html.match(/swap_market\.js\?v=(\d{8}[a-z]?)/) || [])[1] || '';
+    assert.ok(swapSurum >= '20261110c', `index.html swap_market sürüm parametresi 20261110c veya daha yeni olmalı (bulunan: ${swapSurum || 'yok'})`);
     assert.match(swapMarketCode, /Talebime Git/, 'Banner üzerinde Talebime Git butonu bulunmalı');
     assert.match(swapMarketCode, /acceptDirectSwap/, 'Banner üzerinde doğrudan kabul butonu bulunmalı');
 });
