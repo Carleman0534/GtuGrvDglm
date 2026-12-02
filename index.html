@@ -3401,7 +3401,7 @@
     <script src="raporlar.js?v=20261201g"></script>
     <script src="duyuru_hatirlatma.js?v=20261129m"></script>
     <script src="adalet_simulator.js?v=20261202e"></script>
-    <script src="paylasim.js?v=20261129d"></script>
+    <script src="paylasim.js?v=20261202f"></script>
     <script src="auth_google.js?v=20261113g"></script>
     <script src="swap_email.js?v=20261112b"></script>
     <script src="swap_market.js?v=20261202e"></script>
@@ -4142,7 +4142,21 @@
                                 <div style="font-size: 0.75rem; color: #94a3b8;">Manuel liste girin</div>
                             </div>
                         </label>
+                        <label style="display: flex; align-items: flex-start; gap: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 10px 12px; border-radius: 10px; cursor: pointer;">
+                            <input type="radio" name="share-recipient-type" value="faculty" onchange="handleRecipientTypeChange()" style="margin-top: 3px;">
+                            <div>
+                                <strong style="font-size: 0.85rem; color: #fff;">Öğretim Üyeleri (Bilgilendirme)</strong>
+                                <div style="font-size: 0.75rem; color: #94a3b8;">Toplu liste adresine, güncel görevli bağlantısıyla</div>
+                            </div>
+                        </label>
                     </div>
+                </div>
+
+                <!-- Öğretim Üyeleri Liste Adresi (Gizli/Açık) -->
+                <div id="share-faculty-container" class="form-group hidden" style="margin-bottom: 0;">
+                    <label style="font-size: 0.8rem; font-weight: 600; color: #e2e8f0;">Öğretim üyeleri liste adresi:</label>
+                    <input type="text" id="share-faculty-address" placeholder='"matematik öğretim üyeleri" &lt;liste@gtu.edu.tr&gt;' style="width: 100%; font-size: 0.85rem; font-family: monospace;" oninput="updateRecipientPreview()" onchange="kaydetOgretimUyeleriAdresi()">
+                    <small style="color: #94a3b8;">Adres kaydedilir; e-posta "Kime" alanına bu adresle hazırlanır.</small>
                 </div>
 
                 <!-- Özel Alıcı Kutusu (Gizli/Açık) -->

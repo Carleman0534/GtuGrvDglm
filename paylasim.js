@@ -260,20 +260,13 @@ function openShareScheduleEmailModal() {
 
     // Varsayılan konu ve mesaj gövdesi ("sınav görevleriniz verilmiştir." zorunlu metni dahil)
     const subjectEl = document.getElementById('share-schedule-subject');
-    if (subjectEl) subjectEl.value = 'GTÜ Sınav Programı - Sınav Görevleriniz Verilmiştir';
+    if (subjectEl) subjectEl.value = GOZETMEN_MAIL_KONU;
+    const facultyEl = document.getElementById('share-faculty-address');
+    if (facultyEl) facultyEl.value = ogretimUyeleriAdresi();
 
     const bodyEl = document.getElementById('share-schedule-body');
     if (bodyEl) {
-        bodyEl.value = `Sayın Öğretim Elemanı / Araştırma Görevlisi,
-
-Güncel sınav programındaki sınav görevleriniz verilmiştir.
-
-Bu e-postanın gönderildiği andan itibaren yapılacak sınavlar ve bu sınavlardaki gözetmen görevlendirmeleri ekteki PDF dosyasında bilgilerinize sunulmuştur.
-
-Ayrıca sisteme giriş yaparak kendi sınav görevlerinizi görüntüleyebilir, mazeret ve takas işlemlerinizi gerçekleştirebilirsiniz.
-
-Sınav görevlerinizde başarılar dileriz.
-GTÜ Bölüm Başkanlığı`;
+        bodyEl.value = gozetmenMailMetni();
     }
 
     // Radio seçeneğini sıfırla
@@ -293,6 +286,114 @@ GTÜ Bölüm Başkanlığı`;
     modal.classList.remove('hidden');
 }
 window.openShareScheduleEmailModal = openShareScheduleEmailModal;
+
+// ---- E-posta şablonları: görevli gözetmenler ve öğretim üyeleri (bilgilendirme) ----
+const GOZETMEN_MAIL_KONU = 'GTÜ Sınav Programı - Sınav Görevleriniz Verilmiştir';
+const OGRETIM_UYESI_MAIL_KONU = 'GTÜ Sınav Programı - Sınav Gözetmen Görevlendirmeleri';
+const OGRETIM_UYELERI_VARSAYILAN_ADRES = '"matematik öğretim üyeleri" <retimyeleri@gtu.edu.tr>';
+
+function paylasimSiteAdresi() {
+    return (typeof getSystemUrl === 'function') ? getSystemUrl() : (window.location.origin + window.location.pathname);
+}
+
+function gozetmenMailMetni() {
+    return `Sayın Öğretim Elemanı / Araştırma Görevlisi,
+
+Güncel sınav programındaki sınav görevleriniz verilmiştir.
+
+Bu e-postanın gönderildiği andan itibaren yapılacak sınavlar ve bu sınavlardaki gözetmen görevlendirmeleri ekteki PDF dosyasında bilgilerinize sunulmuştur.
+
+Ayrıca sisteme giriş yaparak kendi sınav görevlerinizi görüntüleyebilir, mazeret ve takas işlemlerinizi gerçekleştirebilirsiniz.
+
+Sınav görevlerinizde takas veya görev devri yapmanız durumunda, ilgili dersi veren öğretim üyesini de bilgilendirmenizi rica ederiz.
+
+Sınav görevlerinizde başarılar dileriz.
+GTÜ Bölüm Başkanlığı`;
+}
+
+function ogretimUyesiMailMetni(siteUrl) {
+    return `Sayın Hocalarım,
+
+Sınavlarınız için gözetmen görevlendirmeleri yapılmıştır. Bu e-postanın gönderildiği andan itibaren yapılacak sınavlar ve bu sınavlarda görevli gözetmenler ekteki PDF dosyasında bilgilerinize sunulmuştur.
+
+Sınav görevlerinde görevliler arasında takas veya görev devri olabilmektedir. Görevli arkadaşlarımızdan böyle bir değişiklik olduğunda dersin öğretim üyesini bilgilendirmelerini rica ettik. Ancak olası bir bildirim eksikliğine karşı, sınavlarınızdaki güncel görevli bilgilerine her zaman aşağıdaki bağlantıdan ulaşabilirsiniz:
+
+🌐 ${siteUrl || paylasimSiteAdresi()}
+
+Bilgilerinize sunar, iyi çalışmalar dileriz.
+GTÜ Bölüm Başkanlığı`;
+}
+
+/** '"Ad" <a@b>' ya da 'a@b' → { ad, email, tam } (geçersizse null) */
+function mailAdresiAyristir(metin) {
+    const t = String(metin || '').trim();
+    let ad = '', email = t;
+    const m = t.match(/^\s*"?([^"<]*?)"?\s*<\s*([^<>\s]+)\s*>\s*$/);
+    if (m) { ad = m[1].trim(); email = m[2].trim(); }
+    if (!/^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(email)) return null;
+    return { ad, email, tam: ad ? `"${ad}" <${email}>` : email };
+}
+
+function ogretimUyeleriAdresi() {
+    const kayitli = (typeof DB !== 'undefined' && DB.paylasimAyarlari && DB.paylasimAyarlari.ogretimUyeleriAdresi) || '';
+    return mailAdresiAyristir(kayitli) ? kayitli : OGRETIM_UYELERI_VARSAYILAN_ADRES;
+}
+
+/** Adres kutusundaki değeri doğrulayıp kaydeder */
+function kaydetOgretimUyeleriAdresi() {
+    const el = document.getElementById('share-faculty-address');
+    if (!el) return false;
+    const a = mailAdresiAyristir(el.value);
+    if (!a) {
+        alert('⚠️ Geçerli bir e-posta adresi girin. Örnek: "matematik öğretim üyeleri" <liste@gtu.edu.tr>');
+        el.value = ogretimUyeleriAdresi();
+        updateRecipientPreview();
+        return false;
+    }
+    el.value = a.tam;
+    if (typeof DB !== 'undefined') {
+        DB.paylasimAyarlari = Object.assign({}, DB.paylasimAyarlari || {}, { ogretimUyeleriAdresi: a.tam });
+        if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
+    }
+    updateRecipientPreview();
+    return true;
+}
+window.kaydetOgretimUyeleriAdresi = kaydetOgretimUyeleriAdresi;
+
+function secilenAliciTuru() {
+    let tur = 'assigned_proctors';
+    document.getElementsByName('share-recipient-type').forEach(r => { if (r.checked) tur = r.value; });
+    return tur;
+}
+
+/**
+ * Alıcı türü değişince konu ve metni o türün şablonuna çevirir.
+ * Kullanıcı metni elle değiştirdiyse (hiçbir şablonla aynı değilse) dokunulmaz.
+ */
+function paylasimSablonunuUygula(tur) {
+    const bodyEl = document.getElementById('share-schedule-body');
+    const subjectEl = document.getElementById('share-schedule-subject');
+    const norm = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+    const ogretim = tur === 'faculty';
+    if (bodyEl) {
+        const sablonlar = [gozetmenMailMetni(), ogretimUyesiMailMetni()].map(norm);
+        if (!norm(bodyEl.value) || sablonlar.includes(norm(bodyEl.value))) {
+            bodyEl.value = ogretim ? ogretimUyesiMailMetni() : gozetmenMailMetni();
+        }
+    }
+    if (subjectEl && (!subjectEl.value.trim() || [GOZETMEN_MAIL_KONU, OGRETIM_UYESI_MAIL_KONU].includes(subjectEl.value.trim()))) {
+        subjectEl.value = ogretim ? OGRETIM_UYESI_MAIL_KONU : GOZETMEN_MAIL_KONU;
+    }
+}
+
+/** Gönderilecek metin: gözetmen e-postasında "sınav görevleriniz verilmiştir." zorunlu cümlesi güvenceye alınır */
+function paylasimGovdesi(body, tur) {
+    if (tur === 'faculty') return body;
+    if (!String(body || '').toLowerCase().includes('sınav görevleriniz verilmiştir')) {
+        return "Güncel sınav programındaki sınav görevleriniz verilmiştir.\n\n" + body;
+    }
+    return body;
+}
 
 /**
  * Modalı kapatır.
@@ -319,6 +420,14 @@ function handleRecipientTypeChange() {
             customContainer.classList.add('hidden');
         }
     }
+    const facultyContainer = document.getElementById('share-faculty-container');
+    if (facultyContainer) facultyContainer.classList.toggle('hidden', selectedType !== 'faculty');
+    const facultyEl = document.getElementById('share-faculty-address');
+    if (facultyEl && !facultyEl.value.trim()) facultyEl.value = ogretimUyeleriAdresi();
+    // Kişiye özel görev tablosu öğretim üyesi bilgilendirmesinde anlamsız
+    const personalEl = document.getElementById('share-schedule-include-personal');
+    if (personalEl && selectedType === 'faculty') personalEl.checked = false;
+    paylasimSablonunuUygula(selectedType);
     updateRecipientPreview();
 }
 window.handleRecipientTypeChange = handleRecipientTypeChange;
@@ -360,6 +469,9 @@ function getResolvedShareRecipients() {
             });
             return { id: s.id, name: s.name, email: s.email.trim(), exams: myExams };
         });
+    } else if (selectedType === 'faculty') {
+        const a = mailAdresiAyristir(document.getElementById('share-faculty-address')?.value || ogretimUyeleriAdresi());
+        return a ? [{ id: null, name: a.ad || a.email, email: a.email, tam: a.tam, liste: true, exams: [] }] : [];
     } else if (selectedType === 'custom') {
         const txt = document.getElementById('share-custom-emails')?.value || '';
         const emails = txt.split(/[\s,;]+/).map(e => e.trim()).filter(e => e && e.includes('@'));
@@ -506,13 +618,10 @@ async function openShareScheduleDesktopMail() {
             return;
         }
 
-        const subject = document.getElementById('share-schedule-subject')?.value || 'GTÜ Sınav Programı - Sınav Görevleriniz Verilmiştir';
-        let body = document.getElementById('share-schedule-body')?.value || '';
-        
-        // "sınav görevleriniz verilmiştir." güvencesi
-        if (!body.toLowerCase().includes('sınav görevleriniz verilmiştir')) {
-            body = "Güncel sınav programındaki sınav görevleriniz verilmiştir.\n\n" + body;
-        }
+        const tur = secilenAliciTuru();
+        const subject = document.getElementById('share-schedule-subject')?.value || (tur === 'faculty' ? OGRETIM_UYESI_MAIL_KONU : GOZETMEN_MAIL_KONU);
+        // "sınav görevleriniz verilmiştir." güvencesi (öğretim üyesi bilgilendirmesinde aranmaz)
+        let body = paylasimGovdesi(document.getElementById('share-schedule-body')?.value || '', tur);
 
         if (!ensureActiveExamsToShare()) return;
         const siteUrl = (typeof getSystemUrl === 'function') ? getSystemUrl() : (window.location.origin + window.location.pathname);
@@ -521,11 +630,14 @@ async function openShareScheduleDesktopMail() {
         if (typeof showToast === 'function') showToast('PDF indiriliyor ve e-posta istemcisi açılıyor...', 'info');
         const res = await generateSchedulePDFBlob();
         res.doc.save(res.filename);
-        body += `\n\n[Ek Dosya: ${res.filename} (${shareScheduleFromText()} itibarıyla ${res.examCount} sınav) indirilenler klasörünüzdedir, lütfen maile ekleyiniz]\n🌐 Sisteme erişmek için: ${siteUrl}`;
+        body += `\n\n[Ek Dosya: ${res.filename} (${shareScheduleFromText()} itibarıyla ${res.examCount} sınav) indirilenler klasörünüzdedir, lütfen maile ekleyiniz]` +
+            (body.includes(siteUrl) ? '' : `\n🌐 Sisteme erişmek için: ${siteUrl}`);
 
         const emails = recipients.map(r => r.email).filter(Boolean);
-        // Çok sayıda alıcı varsa BCC'ye koymak en doğrusudur
-        const mailto = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        // Öğretim üyeleri liste adresi "Kime"ye (adıyla); çok sayıda kişiye gidenler BCC'ye
+        const mailto = tur === 'faculty'
+            ? `mailto:${encodeURIComponent(recipients.map(r => r.tam || r.email).join(','))}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+            : `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
         window.location.href = mailto;
 
@@ -551,11 +663,9 @@ async function openShareScheduleWebmail(provider = 'gmail') {
             return;
         }
 
-        const subject = document.getElementById('share-schedule-subject')?.value || 'GTÜ Sınav Programı - Sınav Görevleriniz Verilmiştir';
-        let body = document.getElementById('share-schedule-body')?.value || '';
-        if (!body.toLowerCase().includes('sınav görevleriniz verilmiştir')) {
-            body = "Güncel sınav programındaki sınav görevleriniz verilmiştir.\n\n" + body;
-        }
+        const tur = secilenAliciTuru();
+        const subject = document.getElementById('share-schedule-subject')?.value || (tur === 'faculty' ? OGRETIM_UYESI_MAIL_KONU : GOZETMEN_MAIL_KONU);
+        let body = paylasimGovdesi(document.getElementById('share-schedule-body')?.value || '', tur);
 
         if (!ensureActiveExamsToShare()) return;
         const siteUrl = (typeof getSystemUrl === 'function') ? getSystemUrl() : (window.location.origin + window.location.pathname);
@@ -563,15 +673,18 @@ async function openShareScheduleWebmail(provider = 'gmail') {
         if (typeof showToast === 'function') showToast('PDF indiriliyor...', 'info');
         const res = await generateSchedulePDFBlob();
         res.doc.save(res.filename);
-        body += `\n\n[Ek Dosya: ${res.filename} (${shareScheduleFromText()} itibarıyla ${res.examCount} sınav) indirilenler klasörünüzdedir, lütfen maile ekleyiniz]\n🌐 Sisteme erişmek için: ${siteUrl}`;
+        body += `\n\n[Ek Dosya: ${res.filename} (${shareScheduleFromText()} itibarıyla ${res.examCount} sınav) indirilenler klasörünüzdedir, lütfen maile ekleyiniz]` +
+            (body.includes(siteUrl) ? '' : `\n🌐 Sisteme erişmek için: ${siteUrl}`);
 
         const emails = recipients.map(r => r.email).filter(Boolean).join(',');
+        // Öğretim üyeleri liste adresi "Kime"ye, diğerleri BCC'ye
+        const alan = tur === 'faculty' ? 'to' : 'bcc';
 
         let webmailUrl = '';
         if (provider === 'gmail') {
-            webmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&bcc=${encodeURIComponent(emails)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+            webmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&${alan}=${encodeURIComponent(emails)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
         } else if (provider === 'outlook') {
-            webmailUrl = `https://outlook.office.com/mail/deeplink/compose?bcc=${encodeURIComponent(emails)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+            webmailUrl = `https://outlook.office.com/mail/deeplink/compose?${alan}=${encodeURIComponent(emails)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
         }
 
         if (webmailUrl) window.open(webmailUrl, '_blank');
@@ -613,13 +726,11 @@ async function sendScheduleShareDirectly() {
         return;
     }
 
-    const subject = document.getElementById('share-schedule-subject')?.value || 'GTÜ Sınav Programı - Sınav Görevleriniz Verilmiştir';
-    let baseBody = document.getElementById('share-schedule-body')?.value || '';
-    if (!baseBody.toLowerCase().includes('sınav görevleriniz verilmiştir')) {
-        baseBody = "Güncel sınav programındaki sınav görevleriniz verilmiştir.\n\n" + baseBody;
-    }
+    const tur = secilenAliciTuru();
+    const subject = document.getElementById('share-schedule-subject')?.value || (tur === 'faculty' ? OGRETIM_UYESI_MAIL_KONU : GOZETMEN_MAIL_KONU);
+    const baseBody = paylasimGovdesi(document.getElementById('share-schedule-body')?.value || '', tur);
 
-    const includePersonal = document.getElementById('share-schedule-include-personal')?.checked;
+    const includePersonal = tur !== 'faculty' && document.getElementById('share-schedule-include-personal')?.checked;
 
     if (!confirm(`${recipients.length} kişiye şu andan sonraki ${getShareScheduleExams().length} sınavı içeren sınav programı PDF eki ile birlikte e-posta olarak gönderilecektir. Onaylıyor musunuz?`)) {
         return;
@@ -702,7 +813,7 @@ async function sendScheduleShareDirectly() {
                 </div>
                 <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;">
                 <p style="font-size: 12.5px; color: #64748b; text-align: center;">
-                    🌐 Sınav portalına erişmek ve takas/mazeret işlemleriniz için: <br>
+                    🌐 ${tur === 'faculty' ? 'Sınavlarınızdaki güncel görevli bilgileri için' : 'Sınav portalına erişmek ve takas/mazeret işlemleriniz için'}: <br>
                     <a href="${siteUrl}" style="color: #4f46e5; font-weight: bold; text-decoration: underline;">${siteUrl}</a>
                 </p>
             </div>`;
