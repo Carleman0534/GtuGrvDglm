@@ -2820,6 +2820,85 @@ function oncekiSureHtml(ex, kisa = false) {
 }
 window.oncekiSureHtml = oncekiSureHtml;
 
+/** Aktif sınavda süre önceki sınavdan farklıysa (yalnızca yönetici) "⏱️ 90 dk uygula" düğmesi */
+function sureUygulaButonu(ex) {
+    if (sessionStorage.getItem('isAdmin') !== 'true') return '';
+    if (typeof sinavAktifMi !== 'function' || !sinavAktifMi(ex)) return '';
+    const o = oncekiSinavSuresi(ex);
+    if (!o || parseInt(ex.duration, 10) === o.sure) return '';
+    return `<button type="button" class="admin-only" onclick="oncekiSureyiUygulaOnayli('${ex.id}')" title="Süreyi önceki sınavdaki gibi ${o.sure} dk yap" style="margin-top:3px; padding:1px 6px; font-size:0.65rem; border-radius:4px; cursor:pointer; background:rgba(251,191,36,0.15); border:1px solid rgba(251,191,36,0.4); color:#fbbf24; font-weight:600;">⏱️ ${o.sure} dk uygula</button>`;
+}
+
+function sinavlariYenidenCiz() {
+    if (typeof renderExams === 'function') renderExams();
+    if (typeof renderSchedule === 'function') renderSchedule();
+    if (typeof renderDashboard === 'function') renderDashboard();
+}
+
+window.oncekiSureyiUygulaOnayli = function (examId) {
+    const ex = DB.exams.find(e => String(e.id) === String(examId));
+    const o = ex && oncekiSinavSuresi(ex);
+    if (!o) return;
+    const gozetmenVar = (ex.proctorIds && ex.proctorIds.length) || ex.proctorId;
+    const mesaj = `${ex.name}\n\nSüre ${ex.duration} dk → ${o.sure} dk olacak (${oncekiSureYazisi(ex)}).\n` +
+        `Gözetmen puanları yeniden hesaplanır.` +
+        (gozetmenVar && !ex.isDraft && !DB.isDraftMode ? `\nAtanmış gözetmenlere değişiklik bildirimi ve e-postası gider.` : '') +
+        `\n\nOnaylıyor musunuz?`;
+    if (!confirm(mesaj)) return;
+    if (oncekiSureyiUygula(ex.id)) {
+        if (typeof showToast === "function") showToast(`${ex.name}: süre ${o.sure} dk yapıldı`, 'success');
+        sinavlariYenidenCiz();
+    }
+};
+
+window.tumOncekiSureleriUygula = function () {
+    const farklar = aktifSureFarklari();
+    if (farklar.length === 0) return;
+    const liste = farklar.map(x => `• ${x.ex.name} (${formatTarih(x.ex.date)}): ${x.ex.duration} → ${x.onceki.sure} dk`).join('\n');
+    const mesaj = `${farklar.length} aktif sınavın süresi önceki sınavdaki süreye çekilecek:\n\n${liste}\n\n` +
+        `Gözetmen puanları yeniden hesaplanır` +
+        (DB.isDraftMode ? '.' : ', gözetmeni atanmış sınavlarda değişiklik bildirimi ve e-postası gider.') +
+        `\n\nOnaylıyor musunuz?`;
+    if (!confirm(mesaj)) return;
+    let n = 0;
+    farklar.forEach(x => { if (oncekiSureyiUygula(x.ex.id, true)) n++; });
+    if (n > 0) {
+        saveToLocalStorage();
+        if (typeof logAction === 'function') logAction('admin', 'Sınav Güncelleme', `${n} aktif sınavın süresi önceki sınav süresine göre güncellendi.`);
+        if (typeof showToast === "function") showToast(`${n} sınavın süresi güncellendi`, 'success');
+    }
+    sinavlariYenidenCiz();
+};
+
+/** Aktif Sınavlar sekmesinin üstünde: süresi önceki sınavdan farklı sınavlar için uyarı şeridi */
+function sureFarkUyarisiCiz() {
+    const tablo = document.getElementById('table-exams');
+    const kap = tablo && tablo.closest('.table-container');
+    if (!kap || !kap.parentElement) return;
+    let kutu = document.getElementById('sure-fark-uyarisi');
+    if (!kutu) {
+        kutu = document.createElement('div');
+        kutu.id = 'sure-fark-uyarisi';
+        kap.parentElement.insertBefore(kutu, kap);
+    }
+    const farklar = (currentExamTab === 'active' && typeof aktifSureFarklari === 'function') ? aktifSureFarklari() : [];
+    if (farklar.length === 0) { kutu.innerHTML = ''; kutu.style.display = 'none'; return; }
+    const admin = sessionStorage.getItem('isAdmin') === 'true';
+    const satirlar = farklar.map(x =>
+        `<li>${x.ex.name} <span style="color:var(--text-muted);">(${formatTarih(x.ex.date)})</span>: şu an <strong>${x.ex.duration} dk</strong>, ${x.onceki.type.toLowerCase()}de <strong>${x.onceki.sure} dk</strong> sürdü${x.onceki.teyitli ? ' ✓' : ''}</li>`).join('');
+    kutu.style.display = 'block';
+    kutu.innerHTML = `
+        <div style="background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.35); border-radius:10px; padding:0.75rem 1rem; margin-bottom:1rem; font-size:0.82rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <strong style="color:#fbbf24;">⚠️ ${farklar.length} aktif sınavın süresi önceki sınavdakinden farklı</strong>
+                ${admin ? `<button type="button" onclick="tumOncekiSureleriUygula()" style="padding:3px 10px; font-size:0.75rem; border-radius:6px; cursor:pointer; background:rgba(251,191,36,0.15); border:1px solid rgba(251,191,36,0.45); color:#fbbf24; font-weight:600;">⏱️ Tümüne önceki süreyi uygula</button>` : ''}
+            </div>
+            <details style="margin-top:4px;"><summary style="cursor:pointer; color:var(--text-muted);">Listeyi göster</summary>
+                <ul style="margin:6px 0 0 1.1rem; padding:0; line-height:1.5;">${satirlar}</ul>
+            </details>
+        </div>`;
+}
+
 window.showExamDetail = function(examName, date, time, location) {
     const modal = document.getElementById('modal-exam-detail');
     const title = document.getElementById('exam-detail-title');
@@ -3142,6 +3221,8 @@ function renderExams() {
                pNames.includes(searchTerm);
     });
 
+    try { sureFarkUyarisiCiz(); } catch (err) { console.warn('Süre farkı uyarısı çizilemedi:', err); }
+
     filteredExams.forEach(ex => {
         const tr = document.createElement('tr');
         if (ex.isDraft) tr.classList.add('exam-row-draft');
@@ -3180,7 +3261,7 @@ function renderExams() {
             </td>
             <td>${displayDate}</td>
             <td>${ex.time}</td>
-            <td>${ex.duration}${oncekiSureHtml(ex, true)}</td>
+            <td>${ex.duration}${oncekiSureHtml(ex, true)}${sureUygulaButonu(ex)}</td>
             <td>x${ex.katsayi.toFixed(1)}</td>
             <td>${ex.score.toFixed(1)}</td>
             <td>${pNamesHTML}</td>

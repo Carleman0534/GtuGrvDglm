@@ -3287,7 +3287,54 @@ function oncekiSureYazisi(ex, exams) {
     return `Önceki sınav (${o.type}, ${tarih}): ${o.sure} dk sürdü${o.teyitli ? ' (teyitli)' : ''}`;
 }
 
+/** Sınav henüz bitmedi mi? (aktif sınavlar sekmesiyle aynı kural) */
+function sinavAktifMi(ex, now) {
+    if (!ex || !ex.date) return false;
+    const bas = getSafeDate(ex.date, ex.time || '00:00');
+    const bitis = new Date(bas.getTime() + (parseFloat(ex.duration) || 60) * 60000);
+    return bitis >= (now || new Date());
+}
+
+/**
+ * Aktif sınavlardan süresi aynı dersin önceki sınavındaki süreden farklı olanlar.
+ * @returns {Array<{ex, onceki}>} tarihe göre sıralı
+ */
+function aktifSureFarklari(exams, now) {
+    const liste = exams || (typeof DB !== 'undefined' && Array.isArray(DB.exams) ? DB.exams : []);
+    return liste
+        .filter(ex => ex && !ex.isNonExam && sinavAktifMi(ex, now))
+        .map(ex => ({ ex, onceki: oncekiSinavSuresi(ex, liste) }))
+        .filter(x => x.onceki && parseInt(x.ex.duration, 10) !== x.onceki.sure)
+        .sort((a, b) => `${a.ex.date}T${a.ex.time || ''}`.localeCompare(`${b.ex.date}T${b.ex.time || ''}`));
+}
+
+/** Süre değişince bitiş saati: "09:30" + 90 → "11:00" */
+function bitisSaati(time, dk) {
+    const m = String(time || '').match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    const top = (parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(dk, 10) || 0)) % 1440;
+    return `${String(Math.floor(top / 60)).padStart(2, '0')}:${String(top % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Aktif sınavın süresini önceki sınavdaki süreye çeker (puan updateExam ile yeniden hesaplanır).
+ * @returns {boolean} değişiklik yapıldı mı
+ */
+function oncekiSureyiUygula(examId, skipSave = false) {
+    const ex = (DB.exams || []).find(e => String(e.id) === String(examId));
+    if (!ex || !sinavAktifMi(ex)) return false;
+    const o = oncekiSinavSuresi(ex);
+    if (!o || parseInt(ex.duration, 10) === o.sure) return false;
+    const veri = { duration: o.sure, scheduledDuration: o.sure };
+    if (ex.endTime) veri.endTime = bitisSaati(ex.time, o.sure);
+    updateExam(ex.id, veri, skipSave);
+    return true;
+}
+
 if (typeof window !== 'undefined') {
+    window.sinavAktifMi = sinavAktifMi;
+    window.aktifSureFarklari = aktifSureFarklari;
+    window.oncekiSureyiUygula = oncekiSureyiUygula;
     window.dersKoduAnahtari = dersKoduAnahtari;
     window.oncekiSinavSuresi = oncekiSinavSuresi;
     window.oncekiSureYazisi = oncekiSureYazisi;

@@ -58,3 +58,43 @@ test('oncekiSinavSuresi: kendisi ve sonraki sınavlar sayılmaz, kayıt yoksa bo
     assert.strictEqual(app.run(`oncekiSureYazisi({ name: 'PHYS 113 - Physics', date: '2027-01-07', time: '18:15' })`), '');
     assert.strictEqual(app.run(`oncekiSureYazisi({ name: 'Ortak Sınav', date: '2027-01-07' })`), '');
 });
+
+// ---- Aktif sınavlarda süre farkı uyarısı ve önceki süreyi uygulama ----
+function yukleAktif() {
+    const app = createApp({ now: new Date(2026, 11, 2, 12, 0) });
+    app.setDB({
+        staff: [{ id: 1, name: 'Arş. Gör. Test Bir', baseScore: 0 }, { id: 2, name: 'Arş. Gör. Test İki', baseScore: 0 }],
+        exams: [
+            { id: 1, name: 'MATH111 Analysis I', type: 'Vize', date: '2026-11-12', time: '09:30', duration: 90, proctorIds: [1] },
+            { id: 2, name: 'MATH 111 - Analysis I', code: 'MATH 111', type: 'Final', date: '2027-01-04', time: '09:30',
+              endTime: '11:20', duration: 110, scheduledDuration: 110, proctorIds: [2] },
+            { id: 3, name: 'MATH209 Algebra I', type: 'Vize', date: '2026-11-18', time: '13:30', duration: 120, proctorIds: [1] },
+            { id: 4, name: 'MATH 209 - Algebra I', type: 'Final', date: '2027-01-04', time: '13:30', duration: 120, proctorIds: [1] },
+            // Geçmiş (bitmiş) sınav: süresi önceki sınavdan farklı olsa da aktif değil
+            { id: 5, name: 'MATH211 Analysis III', type: 'Vize', date: '2026-04-10', time: '09:30', duration: 120, proctorIds: [1] },
+            { id: 6, name: 'MATH211 Analysis III', type: 'Vize', date: '2026-11-16', time: '09:30', duration: 90, proctorIds: [1] }
+        ],
+        requests: [], constraints: [], logs: [], notifications: [], isDraftMode: true
+    });
+    return app;
+}
+
+test('aktifSureFarklari: yalnızca bitmemiş ve süresi farklı sınavlar listelenir', () => {
+    const app = yukleAktif();
+    const r = app.run(`aktifSureFarklari().map(x => [x.ex.id, x.ex.duration, x.onceki.sure])`);
+    assert.deepStrictEqual(r, [[2, 110, 90]], 'MATH 209 aynı süre, MATH 211 vizesi geçmişte');
+});
+
+test('oncekiSureyiUygula: süre, planlanan süre, bitiş saati ve puan güncellenir', () => {
+    const app = yukleAktif();
+    const once = app.run(`DB.exams.find(e => e.id === 2).score`);
+    assert.strictEqual(app.run(`oncekiSureyiUygula(2)`), true);
+    const ex = app.run(`DB.exams.find(e => e.id === 2)`);
+    assert.deepStrictEqual([ex.duration, ex.scheduledDuration, ex.endTime], [90, 90, '11:00']);
+    assert.ok(ex.score < once, `puan düşmeli (${once} → ${ex.score})`);
+    assert.deepStrictEqual(app.run(`aktifSureFarklari()`), [], 'uygulandıktan sonra uyarı kalmamalı');
+    // Tekrar uygulamak ve geçmiş/aynı süreli sınava uygulamak değişiklik yapmaz
+    assert.strictEqual(app.run(`oncekiSureyiUygula(2)`), false);
+    assert.strictEqual(app.run(`oncekiSureyiUygula(4)`), false);
+    assert.strictEqual(app.run(`oncekiSureyiUygula(6)`), false);
+});
