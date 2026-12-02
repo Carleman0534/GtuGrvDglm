@@ -13971,6 +13971,111 @@ function parseTurkishDateTime(rawStr) {
     return { date: res.date, time: res.time };
 }
 
+/**
+ * Excel'in ham satırlarını (sheet_to_json header:1) başlık adlarıyla eşlenmiş nesnelere çevirir.
+ * - Başlık satırı: önce güçlü başlıklar ("Dersin Kodu", "Dersin Adı"...) aranır; 1. satırdaki
+ *   başlık metni ya da üstteki "Derslik" gibi tek kelimeler ana başlık sanılmaz.
+ * - Başlık satırında boş kalan hücreler, aynı sütunda üst satırlarda yazan kısa başlıkla doldurulur
+ *   (ör. 1. satırda "Öğrenci Sayısı | Derslik | Gözetmen", 3. satırda "Dersin Kodu ... Bitiş").
+ * - Başlıktan önceki "1. Sınıf" satırı korunur; tekrar eden başlık satırları ve tek hücrelik
+ *   uzun not satırları ("Çakışma kontrolü: ...") atlanır.
+ */
+function excelSatirlariniEsle(rawRows) {
+    const bos = (v) => v === undefined || v === null || String(v).trim() === '';
+    const metin = (v) => bos(v) ? '' : String(v).trim();
+    const limit = Math.min(10, rawRows.length);
+    const gucluBaslik = ['dersin kodu', 'ders kodu', 'dersin adi', 'ders adi', 'sinav adi', 'course code', 'course name'];
+
+    let headerRowIndex = -1;
+    for (let i = 0; i < limit && headerRowIndex === -1; i++) {
+        const r = rawRows[i] || [];
+        if (r.some(h => gucluBaslik.includes(trNormalize(metin(h))))) headerRowIndex = i;
+    }
+    if (headerRowIndex === -1) {
+        for (let i = 0; i < limit; i++) {
+            const r = rawRows[i];
+            if (!r) continue;
+            const rowStr = trNormalize(r.join(' '));
+            if (rowStr.includes('dersin adi') || rowStr.includes('sinav adi') || rowStr.includes('ders') || rowStr.includes('kodu') || rowStr.includes('hoca')) {
+                headerRowIndex = i;
+                break;
+            }
+        }
+    }
+    if (headerRowIndex === -1) return { headerRowIndex: -1, rows: [] };
+
+    const headerRow = rawRows[headerRowIndex] || [];
+    const headers = headerRow.map(metin);
+    let maxCols = headers.length;
+    for (let i = 0; i < headerRowIndex; i++) maxCols = Math.max(maxCols, (rawRows[i] || []).length);
+    for (let idx = 0; idx < maxCols; idx++) {
+        if (headers[idx]) continue;
+        for (let i = headerRowIndex - 1; i >= 0; i--) {
+            const ust = metin((rawRows[i] || [])[idx]);
+            if (ust && ust.length <= 40) { headers[idx] = ust; break; }
+        }
+    }
+
+    const yilBasligi = (v) => {
+        const n = trNormalize(metin(v));
+        return /^(\d+)\.\s*(yil|sinif)/.test(n) || /^(\d+)\s*(sinif|donem)/.test(n);
+    };
+    const headerNorm = headers.map(h => trNormalize(h));
+    let baslangic = headerRowIndex + 1;
+    for (let i = headerRowIndex - 1; i >= 0; i--) {
+        const r = rawRows[i] || [];
+        if (r.filter(v => !bos(v)).length === 1 && yilBasligi(r.find(v => !bos(v)))) { baslangic = i; break; }
+    }
+
+    const rows = [];
+    for (let i = baslangic; i < rawRows.length; i++) {
+        if (i === headerRowIndex) continue;
+        const r = rawRows[i];
+        if (!r || r.length === 0) continue;
+        const dolu = r.map((v, idx) => ({ v, idx })).filter(x => !bos(x.v));
+        if (dolu.length === 0) continue;
+
+        // Tekrar eden başlık satırı: dolu hücrelerin en az ikisi başlıkla aynı
+        const baslikEsi = dolu.filter(x => headerNorm[x.idx] && trNormalize(metin(x.v)) === headerNorm[x.idx]).length;
+        if (baslikEsi >= 2) continue;
+        // Tek hücrelik uzun not satırı (sınıf başlığı değilse)
+        if (dolu.length === 1 && metin(dolu[0].v).length > 40 && !yilBasligi(dolu[0].v)) continue;
+
+        const obj = {};
+        const maxLen = Math.max(headers.length, r.length);
+        for (let idx = 0; idx < maxLen; idx++) {
+            const h = headers[idx] ? headers[idx] : `__col_${idx}`;
+            if (r[idx] !== undefined && r[idx] !== null) {
+                obj[h] = r[idx];
+                obj[`__raw_col_${idx}`] = r[idx];
+            }
+        }
+        rows.push(obj);
+    }
+    return { headerRowIndex, rows };
+}
+
+/** Gözetmen sayısı yazılmamış sınav için aynı dersin sistemdeki en son sınavındaki gözetmen sayısı (yoksa 0) */
+function gecmisGozetmenSayisi(code) {
+    const temiz = (c) => String(c || '').toUpperCase().replace(/[\s\-_]/g, '');
+    const hedef = temiz(code);
+    if (!hedef || typeof DB === 'undefined' || !Array.isArray(DB.exams)) return 0;
+    const sayi = (e) => {
+        const ids = Array.isArray(e.proctorIds) && e.proctorIds.length ? e.proctorIds : (e.proctorId ? [e.proctorId] : []);
+        return Math.max(Number(e.requiredProctors) || 0, ids.length);
+    };
+    // Kod ayrı alanda olmayabilir: ad "PHYS113 Physics..." ya da "ENG 111 - English..." biçiminde olabilir
+    const ayniDers = (e) => {
+        if (e.code) return temiz(e.code) === hedef;
+        const ad = temiz(e.name);
+        return ad.startsWith(hedef) && !/\d/.test(ad.charAt(hedef.length));
+    };
+    const eslesen = DB.exams
+        .filter(e => ayniDers(e) && sayi(e) > 0)
+        .sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
+    return eslesen.length ? sayi(eslesen[0]) : 0;
+}
+
 async function handleExcelExamsFile(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -13993,42 +14098,13 @@ async function handleExcelExamsFile(e) {
                 const sheet = workbook.Sheets[sheetName];
                 
                 const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
-                
-                let headerRowIndex = -1;
-                let headers = [];
-                for(let i = 0; i < Math.min(10, rawRows.length); i++) {
-                    const r = rawRows[i];
-                    if (!r) continue;
-                    const rowStr = trNormalize(r.join(' '));
-                    if (rowStr.includes('dersin adi') || rowStr.includes('sinav adi') || rowStr.includes('ders') || rowStr.includes('kodu') || rowStr.includes('hoca')) {
-                        headerRowIndex = i;
-                        headers = r.map(h => h ? String(h).trim() : '');
-                        break;
-                    }
-                }
+                const { headerRowIndex, rows: mappedRows } = excelSatirlariniEsle(rawRows);
 
                 if (headerRowIndex === -1) {
                     showToast('Excel dosyasında geçerli bir başlık satırı ("Dersin Kodu", "Dersin Adı", "Hocalar" vb.) bulunamadı!', 'error');
                     if (textObj) textObj.innerHTML = "Excel Dosyasını Sürükleyin";
                     if (iconObj) iconObj.innerHTML = "📥";
                     return;
-                }
-
-                const mappedRows = [];
-                for (let i = headerRowIndex + 1; i < rawRows.length; i++) {
-                    const r = rawRows[i];
-                    if (!r || r.length === 0 || !r.some(v => v !== "" && v !== undefined && v !== null)) continue;
-                    
-                    const obj = {};
-                    const maxLen = Math.max(headers.length, r.length);
-                    for (let idx = 0; idx < maxLen; idx++) {
-                        const h = headers[idx] ? String(headers[idx]).trim() : `__col_${idx}`;
-                        if (r[idx] !== undefined && r[idx] !== null) {
-                            obj[h] = r[idx];
-                            obj[`__raw_col_${idx}`] = r[idx];
-                        }
-                    }
-                    mappedRows.push(obj);
                 }
 
                 if (mappedRows.length === 0) {
@@ -14174,6 +14250,7 @@ function processExcelRows(rows, fileName = '') {
                 let roomCapSum = 0;
                 cleanLocation = strLoc.replace(/\(\s*(\d+)\s*(?:ki[sş]i)?\s*\)/gi, (_, n) => { roomCapSum += parseInt(n, 10); return ''; })
                     .replace(/\s*\/\s*/g, ' + ')
+                    .replace(/\s*-\s*(?=\p{L})/gu, ' + ')   // "Derslik 1-Derslik 3" → iki derslik ("D-110" bölünmez)
                     .replace(/\s{2,}/g, ' ').trim();
                 if (!capacity && roomCapSum) capacity = roomCapSum;
             } else {
@@ -14191,16 +14268,33 @@ function processExcelRows(rows, fileName = '') {
         } else {
             cleanLocation = "Ortak / Havuz Sınavı";
         }
+        // Derslik yerine not yazılmışsa ("dışardan gözet. ve derslik isteyelim") sınav eklenir ama uyarılır
+        const konumUyarisi = locationRaw && /istey|istenecek|istenmeli|gozet|disardan|belirlenecek|belli degil|bildirilecek|\?/.test(trNormalize(String(locationRaw)))
+            ? `Derslik alanında not var ("${String(locationRaw).trim()}"): dersliği sonra düzenleyin`
+            : "";
 
         if (!capacity) capacity = nameKisi.n || lecturerKisi.n || 0;
 
         // Tarih ve Saat: tek sütunda ("12 Ocak 2027 Salı, 09:30-11:20") ya da ayrı Tarih | Saat sütunlarında
         const dateKey = findColumnKey(row, ["sinav tarihi ve saati", "sinav tarihi", "tarih ve saat", "tarih", "date"]);
-        const timeKey = findColumnKey(row, ["sinav saati", "saat", "baslangic", "time"], ["tarih"]);
+        const timeKey = findColumnKey(row, ["sinav saati", "saat", "baslangic", "time"], ["tarih", "bitis"]);
+        const endKey = findColumnKey(row, ["bitis saati", "bitis", "end time"], ["tarih"]);
         let dateTimeRaw = dateKey ? row[dateKey] : null;
+        let saatUyarisi = "";
         if (dateKey && timeKey && timeKey !== dateKey) {
             const dateText = excelHucreMetni(row[dateKey]);
-            const timeText = excelHucreMetni(row[timeKey]);
+            let timeText = excelHucreMetni(row[timeKey]).trim();
+            // Ayrı Bitiş sütunu: "09:30" + "11:20" → "09:30-11:20" (süre bitiş saatinden hesaplanır)
+            if (endKey && endKey !== timeKey) {
+                const endText = excelHucreMetni(row[endKey]).trim();
+                const saatler = timeText.match(/\d{1,2}[:.]\d{2}/g) || [];
+                if (saatler.length > 1) {
+                    // "12.30-13:30" gibi iki saat yazılmışsa sonuncusu başlangıç alınır, kullanıcı uyarılır
+                    saatUyarisi = `Başlangıç hücresinde iki saat var ("${timeText}"): ${saatler[saatler.length - 1]} alındı, kontrol edin`;
+                    timeText = saatler[saatler.length - 1];
+                }
+                if (endText && /\d{1,2}[:.]\d{2}/.test(endText)) timeText = `${timeText}-${endText}`;
+            }
             dateTimeRaw = `${dateText} ${timeText}`.trim();
         }
 
@@ -14230,13 +14324,13 @@ function processExcelRows(rows, fileName = '') {
         const time = parsedDT.time;
         const duration = parsedDT.duration;
         const endTime = parsedDT.endTime;
-        let dateWarning = "";
+        let dateWarning = [saatUyarisi, konumUyarisi].filter(Boolean).join(' · ');
         const dayKey = findColumnKey(row, ["gun", "day"], ["tarih", "saat"]);
         if (dayKey && date) {
             const yazilan = trNormalize(row[dayKey]).replace(/[^a-z]/g, '');
             const gercek = GUNLER[new Date(date + 'T12:00:00').getDay()];
             if (yazilan && GUNLER.includes(yazilan) && yazilan !== gercek) {
-                dateWarning = `Gün uyuşmuyor: ${formatTarih(date)} ${gercek.charAt(0).toUpperCase() + gercek.slice(1)} günü, tabloda "${String(row[dayKey]).trim()}" yazıyor`;
+                dateWarning = (dateWarning ? dateWarning + " · " : "") + `Gün uyuşmuyor: ${formatTarih(date)} ${gercek.charAt(0).toUpperCase() + gercek.slice(1)} günü, tabloda "${String(row[dayKey]).trim()}" yazıyor`;
             }
         }
         // Saat okunamadıysa sessizce 09:00 yazılmaz: satır kırmızı işaretlenir
@@ -14262,9 +14356,15 @@ function processExcelRows(rows, fileName = '') {
             roomCount = cleanLocation.split('+').map(p => p.trim()).filter(Boolean).length;
         }
 
+        // Gözetmen sayısı da öğrenci sayısı da yoksa (ortak dersler) aynı dersin son sınavındaki sayı kullanılır
+        const gecmisGozetmen = (!explicitProctorCount && !capacity) ? gecmisGozetmenSayisi(courseCode) : 0;
+
         let requiredProctors = 1;
         if (explicitProctorCount > 0) {
             requiredProctors = explicitProctorCount;
+        } else if (gecmisGozetmen > 0) {
+            requiredProctors = gecmisGozetmen;
+            dateWarning = [dateWarning, `Gözetmen sayısı yazılmamış: geçmiş sınavdaki gibi ${gecmisGozetmen} alındı`].filter(Boolean).join(' · ');
         } else if (capacity > 100) {
             requiredProctors = Math.max(3, roomCount);
         } else if (capacity > 50) {
