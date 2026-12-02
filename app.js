@@ -2804,6 +2804,22 @@ window.deleteConstraint = function(staffName, index) {
     }
 }
 
+/**
+ * Sınav bilgisinin altına "Önceki sınav (Vize, 12.11.2026): 90 dk sürdü" satırı.
+ * Süre bu sınavın süresinden farklıysa sarı gösterilir. kisa: tablolar için kısa biçim ("🕘 Vize: 90 dk ✓").
+ */
+function oncekiSureHtml(ex, kisa = false) {
+    if (!ex || typeof oncekiSinavSuresi !== 'function') return '';
+    const o = oncekiSinavSuresi(ex);
+    if (!o) return '';
+    const yazi = oncekiSureYazisi(ex);
+    const farkli = ex.duration && parseInt(ex.duration, 10) !== o.sure;
+    const renk = farkli ? '#fbbf24' : 'var(--text-muted)';
+    const metin = kisa ? `${o.type}: ${o.sure} dk${o.teyitli ? ' ✓' : ''}` : yazi;
+    return `<div class="onceki-sure" style="font-size:${kisa ? '0.68rem' : '0.75rem'}; color:${renk}; font-weight:600; margin-top:3px;" title="${yazi.replace(/"/g, '&quot;')}">🕘 ${metin}</div>`;
+}
+window.oncekiSureHtml = oncekiSureHtml;
+
 window.showExamDetail = function(examName, date, time, location) {
     const modal = document.getElementById('modal-exam-detail');
     const title = document.getElementById('exam-detail-title');
@@ -2849,6 +2865,7 @@ window.showExamDetail = function(examName, date, time, location) {
         <div style="background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.3); border-radius: 12px; padding: 1rem; text-align:center;">
             <div style="color:var(--text-muted); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">Saat / Süre</div>
             <div style="font-weight:700; font-size:1.1rem;">${time} &bull; ${duration} dk</div>
+            ${oncekiSureHtml(exForLecturer)}
         </div>
         <div style="background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3); border-radius: 12px; padding: 1rem; text-align:center;">
             <div style="color:var(--text-muted); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">Dersi Veren</div>
@@ -3163,7 +3180,7 @@ function renderExams() {
             </td>
             <td>${displayDate}</td>
             <td>${ex.time}</td>
-            <td>${ex.duration}</td>
+            <td>${ex.duration}${oncekiSureHtml(ex, true)}</td>
             <td>x${ex.katsayi.toFixed(1)}</td>
             <td>${ex.score.toFixed(1)}</td>
             <td>${pNamesHTML}</td>
@@ -3486,7 +3503,7 @@ function renderSchedule() {
             </td>
             <td>${formatString}</td>
             <td>${ex.time}</td>
-            <td>${ex.duration} dk</td>
+            <td>${ex.duration} dk${oncekiSureHtml(ex, true)}</td>
             <td class="proctor-list">${ex.proctors.join(', ')}</td>
             <td class="admin-only">
                  <button class="btn-secondary" onclick="showEditScheduleModal('${ex.name.replace(/'/g, "\\'")}', '${ex.date}', '${ex.time}', '${ex.location.replace(/'/g, "\\'")}') " style="padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8rem; border-color: var(--primary); color: var(--primary);">Düzenle</button>
@@ -6822,7 +6839,7 @@ window.showStaffSchedule = (staffName) => {
             <td>${ex.location}</td>
             <td>${dateStr}</td>
             <td>${ex.time}</td>
-            <td>${ex.duration} dk</td>
+            <td>${ex.duration} dk${oncekiSureHtml(ex, true)}</td>
         `;
 
         // Eğer sinav bittiyse Arşiv'e, bitmediyse veya bugünse Aktif'e
@@ -7948,7 +7965,7 @@ window.renderProfile = function() {
                         <td>${formatTarih(ex.date)}</td>
                         <td>${ex.time}</td>
                         <td>
-                            <strong>${ex.duration} dk</strong>
+                            <strong>${ex.duration} dk</strong>${oncekiSureHtml(ex, true)}
                             ${ex.actualDuration && ex.actualDuration !== ex.scheduledDuration ? `<div style="font-size: 0.68rem; color: #38bdf8; font-weight: 600;" title="Planlanan: ${ex.scheduledDuration} dk${ex.durationNote ? ' - ' + ex.durationNote.replace(/"/g, '&quot;') : ''}">⚡ Planlanan: ${ex.scheduledDuration} dk</div>` : ''}
                             ${ex.durationConfirmed ? `<div style="font-size: 0.65rem; color: #34d399; font-weight: 600;" title="${ex.durationConfirmedBy ? ex.durationConfirmedBy + ' tarafından teyit edildi' : 'Teyit edildi'}">✓ ${ex.durationConfirmedBy ? ex.durationConfirmedBy.split(' ')[0] + ' teyit etti' : 'Teyitli'}</div>` : ''}
                             ${ex.durationNote ? `<div style="font-size: 0.65rem; color: var(--text-muted); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${ex.durationNote.replace(/"/g, '&quot;')}">📝 ${ex.durationNote}</div>` : ''}
@@ -9732,6 +9749,7 @@ window.openUpdateDurationModal = function(examId) {
                 <div>👨‍🏫 <strong>Ders Hocası:</strong> ${ex.lecturer || '-'}</div>
                 <div>🛡️ <strong>Gözetmen:</strong> ${proctors}</div>
                 <div>⏱️ <strong>Planlanan Süre:</strong> ${scheduled} dk</div>
+                ${oncekiSureHtml(ex)}
             </div>
             ${partnerBadge}
         `;
@@ -14662,7 +14680,7 @@ function renderExcelPreview() {
         if (ex.hasError) {
             durationBadge = `<span style="color:#ef4444; font-weight:700;">❌ ${ex.errorMessage}</span>`;
         } else {
-            durationBadge = `<span style="color:#38bdf8; font-weight:600;">${ex.time}${ex.endTime ? ' - ' + ex.endTime : ''}</span> <span style="font-size:0.8rem; color:var(--text-muted);">(${ex.duration} dk / ${ex.score.toFixed(1)} Puan)</span>`;
+            durationBadge = `<span style="color:#38bdf8; font-weight:600;">${ex.time}${ex.endTime ? ' - ' + ex.endTime : ''}</span> <span style="font-size:0.8rem; color:var(--text-muted);">(${ex.duration} dk / ${ex.score.toFixed(1)} Puan)</span>${oncekiSureHtml(ex)}`;
         }
 
         const locBadge = ex.capacity > 0 

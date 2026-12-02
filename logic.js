@@ -3238,6 +3238,61 @@ function addExam(examData, skipSave = false, skipSnapshot = false) {
 
 if (typeof window !== 'undefined') window.addExam = addExam;
 
+/**
+ * Ders kodu anahtarı: code alanı ya da adın başındaki kod.
+ * "MATH 111 - Analysis I", "MATH111 Analysis I", code: "MATH 111" → "MATH111"
+ */
+function dersKoduAnahtari(ex) {
+    if (!ex) return '';
+    const kaynak = String(ex.code || ex.courseCode || ex.name || '').toLocaleUpperCase('tr-TR');
+    const m = kaynak.match(/^\s*([A-ZÇĞİÖŞÜ]{2,5})\s*-?\s*(\d{3,4}[A-Z]?)(?![\dA-Z])/);
+    return m ? m[1] + m[2] : '';
+}
+
+/**
+ * Aynı dersin bu sınavdan önceki son sınavı ne kadar sürdü?
+ * Hocanın teyit ettiği gerçek süre (actualDuration) varsa o, yoksa planlanan süre kullanılır.
+ * @returns {{date, time, type, sure, planlanan, teyitli}|null}
+ */
+function oncekiSinavSuresi(ex, exams) {
+    const liste = exams || (typeof DB !== 'undefined' && Array.isArray(DB.exams) ? DB.exams : []);
+    const anahtar = dersKoduAnahtari(ex);
+    if (!anahtar) return null;
+    const simdi = `${ex.date || '9999-12-31'}T${ex.time || '23:59'}`;
+    const adaylar = liste.filter(e => e && e.date && !e.isNonExam && String(e.id) !== String(ex.id) &&
+        `${e.date}T${e.time || '00:00'}` < simdi && dersKoduAnahtari(e) === anahtar);
+    if (adaylar.length === 0) return null;
+    adaylar.sort((a, b) => `${b.date}T${b.time || ''}`.localeCompare(`${a.date}T${a.time || ''}`));
+    const son = adaylar[0];
+    const oturum = adaylar.filter(e => e.date === son.date && e.time === son.time);
+    const teyitli = oturum.find(e => e.durationConfirmed || e.lecturerVerified || e.durationApproved);
+    const kayit = teyitli || oturum.find(e => e.actualDuration) || son;
+    const sure = parseInt(kayit.actualDuration || kayit.duration, 10) || 0;
+    if (!sure) return null;
+    return {
+        date: son.date,
+        time: son.time || '',
+        type: son.type || 'Sınav',
+        sure,
+        planlanan: parseInt(kayit.scheduledDuration || kayit.duration, 10) || sure,
+        teyitli: !!teyitli
+    };
+}
+
+/** "Önceki sınav (Vize, 12.11.2026): 90 dk sürdü (teyitli)" — kayıt yoksa '' */
+function oncekiSureYazisi(ex, exams) {
+    const o = oncekiSinavSuresi(ex, exams);
+    if (!o) return '';
+    const tarih = o.date.split('-').reverse().join('.');
+    return `Önceki sınav (${o.type}, ${tarih}): ${o.sure} dk sürdü${o.teyitli ? ' (teyitli)' : ''}`;
+}
+
+if (typeof window !== 'undefined') {
+    window.dersKoduAnahtari = dersKoduAnahtari;
+    window.oncekiSinavSuresi = oncekiSinavSuresi;
+    window.oncekiSureYazisi = oncekiSureYazisi;
+}
+
 function updateExam(id, newData, skipSave = false) {
     takeSnapshot("Sınav Güncelleme");
     const exIndex = DB.exams.findIndex(e => String(e.id) === String(id));
