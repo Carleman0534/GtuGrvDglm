@@ -65,3 +65,27 @@ test('Hatırlat: hedefli telefon bildirimi; aynı iş için günde bir kez', () 
     assert.equal(T.hatirlat(d, is, NOW + SAAT), null, 'aynı gün ikinci kez gönderilmez');
     assert.ok(T.hatirlat(d, is, NOW + 24 * SAAT), 'ertesi gün yeniden gönderilebilir');
 });
+
+// ---- Arayüz: kutu açılır/kapanır, varsayılan kapalı, durum tarayıcıda hatırlanır ----
+test('Takılan işler kutusu: varsayılan kapalı, başlıkta sayı ve özet, açık durumu hatırlanır', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { createApp, ROOT } = require('./harness');
+    const app = createApp({ now: new Date(NOW), files: ['bildirim_kurallari.js', 'takilan_isler.js'] });
+    app.storage.session.setItem('isAdmin', 'true');
+    app.raw(`globalThis.DB = ${JSON.stringify(db())};`);
+    const kart = app.addElement('card-takilan-isler');
+
+    app.raw('TakilanIsler.render()');
+    assert.match(kart.innerHTML, /<details class="ti-kutu">/, 'varsayılan kapalı gelmeli');
+    assert.match(kart.innerHTML, /<summary class="ti-baslik"[^>]*>🧭 Takılan işler <span class="ti-sayi">4<\/span>/);
+    assert.match(kart.innerHTML, /<span class="ti-ozet">1 takas · 1 uyarı · 1 bildirim · 1 süre onayı<\/span>/);
+    assert.match(kart.innerHTML, /<div class="ti-icerik">[\s\S]*📱 Hatırlat/, 'satırlar açılan içerikte');
+    assert.equal(kart.classList.contains('hidden'), false);
+
+    // Kullanıcı daha önce açtıysa (localStorage) sayfa yenilenince açık gelir
+    app.storage.local.setItem('takilanIslerAcik', '1');
+    app.raw(fs.readFileSync(path.join(ROOT, 'takilan_isler.js'), 'utf8'));
+    app.raw('TakilanIsler.render()');
+    assert.match(kart.innerHTML, /<details class="ti-kutu" open>/);
+});

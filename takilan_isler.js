@@ -127,7 +127,16 @@
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const isAdmin = () => { try { return sessionStorage.getItem('isAdmin') === 'true'; } catch (e) { return false; } };
     const BOLUM = { takas: '🔄 Yanıtlanmayan takas / devir teklifleri', uyari: '🔔 Görülmemiş görev uyarıları', bildirim: '📝 Onay bekleyen sınav bildirimleri', sure: '⏱️ Süresi onaylanmamış sınavlar' };
+    const KISA = { takas: 'takas', uyari: 'uyarı', bildirim: 'bildirim', sure: 'süre onayı' };
     let sonListe = [];
+
+    // Kutu varsayılan kapalı; açık/kapalı durumu bu tarayıcıda hatırlanır (dakikalık yenilemede korunur)
+    const ACIK_ANAHTAR = 'takilanIslerAcik';
+    let acik = (() => { try { return localStorage.getItem(ACIK_ANAHTAR) === '1'; } catch (e) { return false; } })();
+    function acikAyarla(v) {
+        acik = !!v;
+        try { localStorage.setItem(ACIK_ANAHTAR, acik ? '1' : '0'); } catch (e) { /* tarayıcı izin vermiyorsa yalnızca bu oturum */ }
+    }
 
     function kart() {
         let c = document.getElementById('card-takilan-isler');
@@ -149,8 +158,11 @@
         c.classList.toggle('hidden', !sonListe.length);
         if (!sonListe.length) { c.innerHTML = ''; return; }
         const now = Date.now();
-        let html = `<h3 class="ti-baslik">🧭 Takılan işler <span class="ti-sayi">${sonListe.length}</span></h3>
-            <p class="ti-not">Uzun süredir bekleyen işler. "📱 Hatırlat" ilgili kişilerin telefonuna ve site bildirimine gider (iş başına günde bir kez).</p>`;
+        const ozet = Object.keys(BOLUM).map(tur => {
+            const n = sonListe.filter(x => x.tur === tur).length;
+            return n ? `${n} ${KISA[tur]}` : '';
+        }).filter(Boolean).join(' · ');
+        let html = `<p class="ti-not">Uzun süredir bekleyen işler. "📱 Hatırlat" ilgili kişilerin telefonuna ve site bildirimine gider (iş başına günde bir kez).</p>`;
         Object.keys(BOLUM).forEach(tur => {
             const list = sonListe.filter(x => x.tur === tur);
             if (!list.length) return;
@@ -163,7 +175,13 @@
                 return `<div class="ti-satir"><div><div class="ti-metin">${esc(x.metin)}</div>${x.ayrinti ? `<div class="ti-ayrinti">${esc(x.ayrinti)}</div>` : ''}</div><div class="ti-sag">${hatir}</div></div>`;
             }).join('');
         });
-        c.innerHTML = html;
+        c.innerHTML = `<details class="ti-kutu"${acik ? ' open' : ''}>
+            <summary class="ti-baslik" title="Açmak / kapatmak için tıklayın">🧭 Takılan işler <span class="ti-sayi">${sonListe.length}</span>
+                <span class="ti-ozet">${esc(ozet)}</span><span class="ti-ok" aria-hidden="true">▸</span></summary>
+            <div class="ti-icerik">${html}</div>
+        </details>`;
+        const d = c.querySelector('details.ti-kutu');
+        if (d) d.addEventListener('toggle', () => acikAyarla(d.open));
     }
 
     function hatirlatUI(idx) {
