@@ -1,6 +1,6 @@
 /**
- * ⏰ Mesai içi haftalık kısıt sınırı ve yeni personel başlangıç puanı.
- *   Pzt–Cum 08:30–17:30: ≤15 sa serbest, >15 sa gerekçe, >20 sa gerekçe + yönetici onayı.
+ * ⏰ Mesai içi haftalık kısıt ve yeni personel başlangıç puanı.
+ *   Pzt–Cum 09:00–17:00, öğle arası 12:30–13:30 hariç (haftada 35 saat); sınır yok, kısıt 35 saatin yüzdesi.
  * Saat: 8 Kasım 2026 12:00 (yerel) — fixture.js
  */
 'use strict';
@@ -18,30 +18,36 @@ const ORNEK_15 = [   // 4 sa ders verme + 9 sa kendi dersleri + 2 sa danışman 
     { day: 3, start: '13:30', end: '17:30' }, { day: 4, start: '08:30', end: '12:30' }, { day: 5, start: '10:00', end: '12:00' }
 ];
 
-test('Mesai içi saat: yalnızca Pzt–Cum 08:30–17:30; çakışma, akşam, hafta sonu ve tarih kısıtı sayılmaz', () => {
+test('Mesai içi saat: yalnızca Pzt–Cum 09:00–17:00, öğle arası hariç; çakışma, akşam, hafta sonu ve tarih kısıtı sayılmaz', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
-    assert.equal(saat(app, ORNEK_15), 15);
-    assert.equal(saat(app, [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '11:00', end: '13:00' }]), 4, 'çakışma bir kez');
-    assert.equal(saat(app, [{ day: 2, start: '17:00', end: '21:00' }]), 0.5, 'yalnızca 17:00–17:30');
-    assert.equal(saat(app, [{ day: 2, start: '07:00', end: '09:00' }]), 0.5, 'yalnızca 08:30–09:00');
+    // 2 + 3 + (13:30–17:00) 3.5 + (09:00–12:30) 3.5 + 2
+    assert.equal(saat(app, ORNEK_15), 14);
+    assert.equal(saat(app, [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '11:00', end: '13:00' }]), 3.5, 'çakışma bir kez; 12:30–13:00 öğle arası');
+    assert.equal(saat(app, [{ day: 1, start: '12:00', end: '14:00' }]), 1, 'öğle arası (12:30–13:30) sayılmaz');
+    assert.equal(saat(app, [{ day: 2, start: '17:00', end: '21:00' }]), 0, '17:00 sonrası mesai dışı');
+    assert.equal(saat(app, [{ day: 2, start: '07:00', end: '09:00' }]), 0, '09:00 öncesi mesai dışı');
     assert.equal(saat(app, [{ day: 6, allDay: true }, { day: 0, start: '09:00', end: '17:00' }]), 0, 'hafta sonu');
     assert.equal(saat(app, [{ date: '2026-11-20', allDay: true }, { startDate: '2026-11-21', endDate: '2026-11-25', allDay: true }]), 0, 'tek seferlik tarihler');
-    assert.equal(saat(app, [{ day: 1, allDay: true }]), 9, 'tüm gün = 9 sa mesai');
-    assert.equal(saat(app, [1, 2, 3, 4, 5].map(day => ({ day, start: '00:00', end: '23:59' }))), 45);
+    assert.equal(saat(app, [{ day: 1, allDay: true }]), 7, 'tüm gün = 7 sa mesai');
+    assert.equal(saat(app, [1, 2, 3, 4, 5].map(day => ({ day, start: '00:00', end: '23:59' }))), 35);
+    assert.equal(app.run('mesaiYuzdesi(14 * 60)'), 40, '14 saat = 35 saatin %40\'ı');
+    assert.equal(app.run('mesaiYuzdesi(35 * 60)'), 100);
 });
 
-test('Tek sınır 20 saat: 20 saate kadar serbest, üstü gerekçe + yönetici onayı', () => {
+test('Sınır yok: her kısıt serbest, onay gerekmez', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
     const d = (sa) => app.run(`mesaiKisitDurumu(${sa * 60})`);
-    assert.equal(d(0), 'serbest'); assert.equal(d(15), 'serbest'); assert.equal(d(19.5), 'serbest');
-    assert.equal(d(20), 'serbest', 'tam 20 saat sınırın içinde');
-    assert.equal(d(20.5), 'onay');
-    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '08:30', BIT: '17:30', SINIR_SAAT: 20, SINAV_DK: 90, SLOT_MIN_ADET: 5 });
+    [0, 15, 20, 20.5, 35].forEach(sa => assert.equal(d(sa), 'serbest', `${sa} saat`));
+    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '09:00', BIT: '17:00', OGLE_BAS: '12:30', OGLE_BIT: '13:30', HAFTALIK_SAAT: 35, SINIR_SAAT: null, SINAV_DK: 120, SLOT_MIN_ADET: 5 });
+    assert.deepEqual(app.run('mesaiAraliklari()'), [[540, 750], [810, 1020]]);
+    // Sınır yeniden açılırsa eski davranış: üstü onay ister
+    app.raw('MESAI_KISIT.SINIR_SAAT = 20;');
+    assert.equal(d(20), 'serbest'); assert.equal(d(20.5), 'onay');
 });
 
-test('Rapor: 20 saat sınırını aşan ve onaylı olmayan kişiler işaretlenir', () => {
+test('Rapor: sınır yokken kimse işaretlenmez; mesai ve genel kısıt yüzdeleri hesaplanır', () => {
     const app = createApp({ now: NOW });
     const fx = buildFixture();
     const ad = (i) => fx.staff[i].name;
@@ -57,13 +63,20 @@ test('Rapor: 20 saat sınırını aşan ve onaylı olmayan kişiler işaretlenir
     app.setDB(fx);
     const r = app.run('kisitYogunlukRaporu()');
     const k = (i) => r.kisiler.find(x => x.ad === ad(i));
-    assert.equal(k(0).mesaiGirilenDk, 900); assert.ok(k(0).mesaiDk >= 900, 'etkin ≥ girilen'); assert.equal(k(0).mesaiEksik, false);
-    assert.equal(k(1).mesaiDurum, 'serbest'); assert.equal(k(1).mesaiEksik, false, '18 saat sınırın içinde');
-    assert.equal(k(2).mesaiDurum, 'onay'); assert.equal(k(2).mesaiEksik, true);
-    assert.equal(k(3).mesaiEksik, true, 'gerekçe tek başına yetmez; onay gerekir');
-    assert.equal(k(4).mesaiEksik, false); assert.equal(k(4).gerekceOnayli, true);
-    assert.equal(r.ozet.mesaiAsan, 3);
-    assert.equal(r.ozet.mesaiEksik, 2);
+    assert.equal(k(0).mesaiGirilenDk, 840); assert.ok(k(0).mesaiDk >= 840, 'etkin ≥ girilen');
+    assert.equal(k(0).mesaiGirilenYuzde, 40);
+    assert.equal(k(1).mesaiDk, 840); assert.equal(k(1).mesaiYuzde, 40, 'iki tam gün = 14 sa = %40');
+    assert.equal(k(2).mesaiYuzde, 60, 'üç tam gün = 21 sa = %60');
+    [0, 1, 2, 3, 4].forEach(i => { assert.equal(k(i).mesaiDurum, 'serbest'); assert.equal(k(i).mesaiEksik, false); });
+    assert.equal(r.ozet.mesaiAsan, 0);
+    assert.equal(r.ozet.mesaiEksik, 0);
+    // Genel kısıt: gelecek oturumların yüzde kaçına giremiyor (0–100)
+    assert.ok(r.kisiler.every(x => x.genelKisitYuzde >= 0 && x.genelKisitYuzde <= 100));
+    assert.ok(k(2).genelKisitYuzde >= k(0).genelKisitYuzde, 'daha çok kısıtlı → genel yüzde düşmez');
+    // Bölüm ortalamaları
+    const ort = Math.round(r.kisiler.reduce((t, x) => t + x.mesaiYuzde, 0) / r.kisiler.length * 10) / 10;
+    assert.equal(r.ozet.ortMesaiYuzde, ort);
+    assert.equal(typeof r.ozet.ortGenelKisitYuzde, 'number');
 });
 
 // ------------------------------------------------------------------ Etkin saat (kurnazlığa karşı)
@@ -73,16 +86,17 @@ const etkin = (app, k) => app.run(`(() => { const r = mesaiEtkinDegerlendirme(${
 test('Etkin saat: kısıtı bölmek avantaj sağlamaz (kısa boşluk ve denk gelen sınav saati sayılır)', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
+    // 13:00–14:00 (öğle arası sonrası 13:30–14:00) + 15:00–16:30; 15:00 kısıtı 13:30 sınavına (13:30–15:30) denk gelir
     const bolunmus = etkin(app, [{ day: 2, start: '13:00', end: '14:00' }, { day: 2, start: '15:00', end: '16:30' }]);
-    assert.equal(bolunmus.g, 2.5); assert.equal(bolunmus.e, 3.5, '13:00–16:30');
+    assert.equal(bolunmus.g, 2); assert.equal(bolunmus.e, 3, '13:30–16:30');
     const tek = etkin(app, [{ day: 2, start: '13:30', end: '16:30' }]);
     assert.equal(tek.g, 3); assert.equal(tek.e, 3, 'dürüst tek parça kısıt değişmez');
-    assert.ok(bolunmus.e > tek.e, 'bölünmüş hali daha az sayılmaz');
-    // Saf boşluk kuralı (sınav saati listesi boş: yalnızca A kuralı)
-    const bosluk = app.run(`(() => { const r = mesaiEtkinDegerlendirme([{ day: 1, start: '11:30', end: '12:00' }, { day: 1, start: '13:00', end: '13:30' }], []); return { e: r.etkinDk / 60, ek: r.ekler }; })()`);
-    assert.equal(bosluk.e, 2, '11:30–13:30 (boşluk 60 dk < 90)');
+    assert.ok(bolunmus.e >= tek.e, 'bölünmüş hali daha az sayılmaz');
+    // Saf boşluk kuralı (sınav saati listesi boş: yalnızca A kuralı); öğle arası sayılmaz
+    const bosluk = app.run(`(() => { const r = mesaiEtkinDegerlendirme([{ day: 1, start: '11:00', end: '11:30' }, { day: 1, start: '12:00', end: '12:30' }], []); return { e: r.etkinDk / 60, ek: r.ekler }; })()`);
+    assert.equal(bosluk.e, 1.5, '11:00–12:30 (boşluk 30 dk < 120)');
     assert.ok(bosluk.ek.some(x => /kısa boşluk/.test(x.neden)));
-    assert.equal(app.run(`mesaiEtkinDegerlendirme([{ day: 1, start: '09:00', end: '10:00' }, { day: 1, start: '12:00', end: '13:00' }], []).etkinDk`) / 60, 2, '120 dk boşluk sayılmaz');
+    assert.equal(app.run(`mesaiEtkinDegerlendirme([{ day: 1, start: '09:00', end: '10:00' }, { day: 1, start: '12:00', end: '13:00' }], []).etkinDk`) / 60, 1.5, '120 dk boşluk sayılmaz; 12:30–13:00 öğle arası');
 });
 
 test('Etkin saat: sınav saatinin hemen arkasından başlayan kısıt o sınav saatinden sayılır', () => {
@@ -92,17 +106,22 @@ test('Etkin saat: sınav saatinin hemen arkasından başlayan kısıt o sınav s
     assert.equal(sabah.g, 2); assert.equal(sabah.e, 3, '09:30 sınavına denk geldiği için 09:30–12:30');
     assert.deepEqual(sabah.ek.map(x => [x.bas, x.bit]), [['09:30', '10:30']]);
     assert.match(sabah.ek[0].neden, /09:30 sınavına denk/);
-    // Sınav saatinde başlayan kısıt kaymaz
-    assert.equal(etkin(app, [{ day: 3, start: '09:30', end: '12:30' }]).e, 4, '08:30 sınavına (08:30–10:00) denk gelir → 08:30–12:30');
-    assert.equal(etkin(app, [{ day: 3, start: '08:30', end: '10:00' }]).e, 1.5, 'mesai başında: öncesinde sınav saati yok');
+    // 08:30 sınavına (08:30–10:30) denk gelir → mesai başı 09:00'dan
+    assert.equal(etkin(app, [{ day: 3, start: '09:30', end: '12:30' }]).e, 3.5, '09:00–12:30');
+    assert.equal(etkin(app, [{ day: 3, start: '08:30', end: '10:00' }]).e, 1, 'mesai 09:00\'da başlar');
     assert.equal(etkin(app, [{ day: 3, start: '13:30', end: '16:30' }]).e, 3, '13:30: öncesinde denk gelen sınav saati yok');
+    // 16:00'da başlayan kısıt 14:30, 15:00 ve 15:30 sınavlarını engeller → 14:30'dan sayılır
+    const ikindi = app.run(`(() => { const r = mesaiEtkinDegerlendirme([{ day: 5, start: '16:00', end: '17:00' }], ['13:30', '14:00', '14:30', '15:00', '15:30'].map(timeToMins)); return { g: r.girilenDk / 60, e: r.etkinDk / 60, ek: r.ekler }; })()`);
+    assert.equal(ikindi.g, 1); assert.equal(ikindi.e, 2.5, '14:30–17:00');
+    assert.deepEqual(ikindi.ek.map(x => [x.bas, x.bit]), [['14:30', '16:00']]);
+    assert.match(ikindi.ek[0].neden, /14:30 sınavına denk/);
 });
 
 test('Etkin saat: akşamı boş kişinin mesai sonundaki kısa boşluğu sayılmaz; akşamı doluysa sayılır', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
-    assert.equal(etkin(app, [{ day: 4, start: '14:00', end: '16:30' }]).e, 3, '13:30–16:30; 16:30–17:30 boş (17:00 sınavına girebilir)');
-    assert.equal(etkin(app, [{ day: 4, start: '14:00', end: '16:30' }, { day: 4, start: '17:30', end: '20:00' }]).e, 4, '17:00 sınavı da engelli → 13:30–17:30');
+    assert.equal(etkin(app, [{ day: 4, start: '14:00', end: '16:30' }]).e, 3, '13:30–16:30; 16:30–17:00 boş (17:00 sınavına girebilir)');
+    assert.equal(etkin(app, [{ day: 4, start: '14:00', end: '16:30' }, { day: 4, start: '17:30', end: '20:00' }]).e, 3.5, '17:00 sınavı da engelli → 13:30–17:00');
     assert.equal(etkin(app, [{ day: 6, allDay: true }]).e, 0, 'hafta sonu yine sayılmaz');
 });
 
@@ -111,11 +130,11 @@ test('Sınav saatleri gerçek sınavlardan alınır; yeterli veri yoksa varsayı
     const fx = buildFixture();
     app.setDB(fx);
     const slotlar = app.run('sinavBaslangicSlotlari()');
-    assert.ok(slotlar.length >= 3 && slotlar.every(m => m >= 510 && m < 1050), 'mesai içindeki başlangıçlar');
+    assert.ok(slotlar.length >= 3 && slotlar.every(m => m >= 480 && m < 1020), '08:00–17:00 arasındaki başlangıçlar');
     const bos = createApp({ now: NOW });
     const fx2 = buildFixture(); fx2.exams = [];
     bos.setDB(fx2);
-    assert.deepEqual(bos.run('sinavBaslangicSlotlari().length'), 10, 'varsayılan 10 sınav saati');
+    assert.deepEqual(bos.run('sinavBaslangicSlotlari().length'), 11, 'varsayılan 11 sınav saati (14:30 dahil)');
 });
 
 test('Sınır, kayıt ve rapor etkin saati kullanır; parçalı kısıt raporda işaretlenir', () => {
@@ -175,7 +194,7 @@ test('Yönetici reddi: kısıtlar değişmez, neden kişiye iletilir', () => {
     assert.deepEqual(bc.target, ['3']); assert.match(bc.message, /Ders programınızla uyuşmuyor/);
 });
 
-test('"Bu kişilere haber ver": yalnızca sınırı aşıp onaylı olmayanlara, günde bir kez', () => {
+test('"Bu kişilere haber ver": sınır yokken kimseye gitmez; sınır açılırsa yalnızca aşıp onaylı olmayanlara, günde bir kez', () => {
     const UC_GUN = [1, 2, 3].map(day => ({ day, allDay: true }));   // 27 sa
     const { app, fx } = yoneticiApp(fx => {
         fx.constraints = {
@@ -186,6 +205,8 @@ test('"Bu kişilere haber ver": yalnızca sınırı aşıp onaylı olmayanlara, 
         fx.kisitGerekceleri = { [fx.staff[2].name]: { gerekce: 'Lab', onaylayan: 'Yönetici', dakika: 1620 } };
     });
     app.raw('kisitSiniriHaberVer()');
+    assert.equal(app.run(`(DB.adminBroadcasts || []).filter(b => b.kaynak === 'kisit_siniri').length`), 0, 'sınır yok: haber verilecek kimse yok');
+    app.raw('MESAI_KISIT.SINIR_SAAT = 20; kisitSiniriHaberVer()');
     const bcs = app.run(`DB.adminBroadcasts.filter(b => b.kaynak === 'kisit_siniri')`);
     assert.equal(bcs.length, 1);
     assert.deepEqual(bcs[0].target, [String(fx.staff[0].id)]);
@@ -194,7 +215,7 @@ test('"Bu kişilere haber ver": yalnızca sınırı aşıp onaylı olmayanlara, 
     assert.equal(app.run(`DB.adminBroadcasts.filter(b => b.kaynak === 'kisit_siniri').length`), 1, 'aynı gün ikinci kez gönderilmez');
 });
 
-test('Kişinin kaydı: 20 saat üstü gerekçeyle onaya gider ve eski kısıtları değiştirmez', () => {
+test('Kişinin kaydı (sınır açılırsa): sınır üstü gerekçeyle onaya gider ve eski kısıtları değiştirmez', () => {
     const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const m = src.match(/window\.vcgSaveAll = async function\(\) \{[\s\S]*?\n\};/);
     assert.ok(m, 'vcgSaveAll bulunamadı');
@@ -248,4 +269,56 @@ test('Yeni personel: en düşük puandan başlar; yöneticinin girdiği taban pu
     app.raw(`DB.staff = DB.staff.filter(s => s.id < 700); DB.staff.push({ id: 900, name: 'Arş. Gör. Yeni Kişi', baseScore: ${enDusuk}, totalScore: ${enDusuk}, taskCount: 0, tabanElle: true, role: 'assistant' }); recalculateAllScores();`);
     assert.ok(app.run('getActiveProctorStaff(DB.staff).some(s => s.id === 900)'), 'aktif havuzda');
     assert.equal(app.run('DB.staff.find(s => s.id === 900).totalScore'), enDusuk);
+});
+
+test('Herkesin kısıt yüzdeleri tablosu: herkes görür, bölüm ortalaması ve kişinin kendi satırı', () => {
+    const app = createApp({ now: NOW, files: ['bildirim_kurallari.js', 'atama_destek.js', 'logic.js', 'final_forecast_engine.js', 'sinav_duzenleme.js'] });
+    const fx = buildFixture();
+    fx.constraints = { [fx.staff[0].name]: [1, 2, 3].map(day => ({ day, allDay: true })) };   // 21 sa = %60
+    app.setDB(fx);
+    const kutu = app.addElement('kisit-yuzde-tablosu');
+    kutu.classList.add('hidden');
+    app.raw(`kisitYuzdeTablosuCiz(${fx.staff[0].id})`);
+    assert.equal(kutu.classList.contains('hidden'), false);
+    assert.match(kutu.innerHTML, /Herkesin kısıt yüzdeleri/);
+    assert.match(kutu.innerHTML, /Bölüm ortalaması/);
+    assert.match(kutu.innerHTML, /%60<\/strong> <span class="kyt-alt">\(21 sa\)/);
+    assert.match(kutu.innerHTML, /class="kyt-ben"[\s\S]*?siz<\/span>/);
+    assert.match(kutu.innerHTML, /öğle arası 12:30–13:30 hariç/);
+    assert.match(kutu.innerHTML, /Özel tarihler \(dönem\)/, 'özel tarih sütunu');
+    assert.match(kutu.innerHTML, /özel tarih %/, 'özetde özel tarih ortalaması');
+});
+
+test('Esneklik puanı = 100 − mesai içi kısıt yüzdesi (35 saat üzerinden)', () => {
+    const app = createApp({ now: NOW });
+    const fx = buildFixture();
+    fx.constraints = { [fx.staff[0].name]: [1, 2].map(day => ({ day, allDay: true })) };   // 14 sa = %40
+    app.setDB(fx);
+    assert.equal(app.run(`calculateAvailabilityScore(${fx.staff[0].id})`), 60);
+    assert.equal(app.run(`calculateAvailabilityScore(${fx.staff[1].id})`), 100, 'kısıtı yok');
+});
+
+test('İstatistikler: Esneklik yerine genel ve mesai saatlerinde görev gelme olasılığı', () => {
+    const app = createApp({ now: NOW });
+    const fx = buildFixture();
+    fx.constraints = { [fx.staff[0].name]: [1, 2].map(day => ({ day, allDay: true })) };   // mesai %40 kısıtlı
+    app.setDB(fx);
+    const o = app.run(`gorevGelmeOlasiliklari(${fx.staff[0].id})`);
+    assert.equal(o.mesai, 60, 'mesai: 100 − %40');
+    const f = app.run(`getFutureBalanceMap()[String(${fx.staff[0].id})]`);
+    assert.equal(o.genel, Math.round(f.oran * 100), 'genel: gelecek oturumların uygun olunan yüzdesi');
+    assert.ok(o.genel < 100, 'Pazartesi/Salı kısıtı bazı oturumları engeller');
+    assert.deepEqual(app.run(`gorevGelmeOlasiliklari(${fx.staff[1].id})`), { genel: 100, mesai: 100 }, 'kısıtsız');
+
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const tablo = html.slice(html.indexOf('<table id="table-staff-stats">'), html.indexOf('</thead>', html.indexOf('<table id="table-staff-stats">')));
+    assert.match(tablo, />Genel Görev Gelme Olasılığı</);
+    assert.match(tablo, />Mesai Saatlerinde Görev Gelme Olasılığı</);
+    assert.doesNotMatch(tablo, /Esneklik/);
+    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    assert.match(src, /const o = gorevGelmeOlasiliklari\(s\.id\);/);
+    // Özel tarih sütunu: "%15,2 (16 gün, 112 sa)" biçimi
+    assert.match(tablo, />Özel Tarih Kısıtı \(Dönem\)</);
+    assert.match(src, /<td>\$\{ozelTarihHucresi\(s\.name\)\}<\/td>/);
+    assert.match(src, /%\$\{v\(o\.yuzde\)\}<\/span> <span[^>]*>\(\$\{o\.gunSayisi\} gün, \$\{v\(o\.etkinDk \/ 60\)\} sa\)/);
 });

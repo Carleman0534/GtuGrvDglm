@@ -1,5 +1,6 @@
 /**
- * 📅 Yıllık hafta içi özel gün kotası (takvim yılı, en fazla 30 gün).
+ * 📅 Özel tarih kısıtları: kota yok (OZEL_GUN.KOTA = null), dönemin hafta içi mesaisine göre yüzde.
+ *    Kota yeniden açılırsa (KOTA = 30) eski davranış: takvim yılı, en fazla 30 gün.
  *  - Yalnızca tüm gün (ya da mesainin tamamını kapatan) özel tarih / tarih aralığı sayılır
  *  - Hafta sonu, birkaç saatlik kısıtlar ve haftalık kısıtlar sayılmaz; aynı gün bir kez sayılır
  *  - Zamanı geçen özel tarihler silinmez, arşive taşınır ve kotada sayılır
@@ -68,7 +69,7 @@ test('Arşivde yalnızca bu yıl ve geçen yıl tutulur', () => {
     assert.deepEqual(app.run(`DB.kisitArsivi[${JSON.stringify(ad)}].map(c => c.date)`), ['2025-05-06', '2026-11-30']);
 });
 
-test('Kota kontrolü: 30 günü aşan yeni özel tarih onay ister; sınırda kalan istemez', () => {
+test('Kota kontrolü: kota yokken hiçbir özel tarih onay istemez; kota açılırsa 30 günü aşan ister', () => {
     const { app, ad } = app0(fx => {
         fx.kisitArsivi = { [fx.staff[0].name]: [
             { startDate: '2026-02-02', endDate: '2026-02-27', allDay: true },   // 20 gün
@@ -76,6 +77,9 @@ test('Kota kontrolü: 30 günü aşan yeni özel tarih onay ister; sınırda kal
         ] };
     });
     const k = (c) => app.run(`ozelGunKotaKontrol(${JSON.stringify(ad)}, ${JSON.stringify(c)})`);
+    assert.equal(app.run('OZEL_GUN.KOTA'), null, 'kota yok');
+    assert.equal(k({ startDate: '2026-12-07', endDate: '2026-12-31', allDay: true }).asiyor, false, 'kota yokken 40+ gün de serbest');
+    app.raw('OZEL_GUN.KOTA = 30;');
     const tam = k({ startDate: '2026-12-07', endDate: '2026-12-11', allDay: true });     // +5 = 30
     assert.equal(tam.asiyor, false); assert.equal(tam.yillar[0].sonra, 30);
     const fazla = k({ startDate: '2026-12-07', endDate: '2026-12-14', allDay: true });   // +6 = 31
@@ -106,7 +110,7 @@ test('Yönetici onayı / reddi: onaylanınca eklenir, reddedilince eklenmez; ki�
     assert.deepEqual(bcs[0].target, [String(app.run('DB.staff[0].id'))]);
 });
 
-test('Kişinin ekleme akışı ve rapor: kota aşımı onaya gider, raporda kullanım görünür', () => {
+test('Kişinin ekleme akışı ve rapor: (kota açılırsa) aşım onaya gider; raporda kullanım görünür', () => {
     const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const f = src.match(/async function handleProfileConstraintAdd\(\) \{[\s\S]*?\n}\n/)[0];
     assert.match(f, /ozelGunKotaKontrol\(staff\.name, newConstraint\)/);
@@ -116,5 +120,37 @@ test('Kişinin ekleme akışı ve rapor: kota aşımı onaya gider, raporda kull
 
     const { app, ad } = app0(fx => { fx.kisitArsivi = { [fx.staff[0].name]: [{ startDate: '2026-02-02', endDate: '2026-03-20', allDay: true }] }; });
     const k = app.run(`kisitYogunlukRaporu().kisiler.find(x => x.ad === ${JSON.stringify(ad)})`);
-    assert.equal(k.ozelGun, 35); assert.equal(k.ozelGunAsan, true);
+    assert.equal(k.ozelGun, 35); assert.equal(k.ozelGunAsan, false, 'kota yok: aşım işaretlenmez');
+    app.raw('OZEL_GUN.KOTA = 30;');
+    assert.equal(app.run(`kisitYogunlukRaporu().kisiler.find(x => x.ad === ${JSON.stringify(ad)}).ozelGunAsan`), true, 'kota açılırsa işaretlenir');
+});
+
+test('Özel tarih yüzdesi: dönemin hafta içi mesaisine göre; birkaç saatlik kısıt ve denk gelen sınav saati sayılır', () => {
+    const { app, ad } = app0(fx => {
+        fx.constraints = { [fx.staff[0].name]: [
+            { date: '2026-12-10', allDay: true },                                 // Perşembe: 7 sa
+            { startDate: '2026-12-14', endDate: '2026-12-18', allDay: true },     // 5 gün: 35 sa
+            { date: '2026-12-22', start: '12:00', end: '14:00' },                 // 12:00–12:30 + 13:30–14:00 = 1 sa (öğle arası hariç)
+            { date: '2026-12-26', allDay: true },                                 // Cumartesi: sayılmaz
+            { date: '2026-05-04', allDay: true }                                  // başka dönem (Bahar): sayılmaz
+        ] };
+        fx.kisitArsivi = { [fx.staff[0].name]: [{ date: '2026-12-10', allDay: true }] };   // etkin ile aynı: bir kez
+    });
+    assert.deepEqual(app.run('donemTarihAraligi()'), { bas: '2026-09-14', bit: '2027-02-07', ad: '2026-2027 Güz' });
+    const isGunu = app.run(`haftaIciIsGunleri('2026-09-14', '2027-02-07').length`);
+    const o = app.run(`ozelTarihDegerlendirme(${JSON.stringify(ad)})`);
+    assert.equal(o.girilenDk, (7 + 35 + 1) * 60);
+    assert.ok(o.etkinDk >= o.girilenDk, 'etkin ≥ girilen (denk gelen sınav saati dahil)');
+    assert.equal(o.gunSayisi, 7); assert.equal(o.tumGun, 6);
+    assert.equal(o.toplamDk, isGunu * 7 * 60, 'dönemin iş günü × 7 saat');
+    assert.equal(o.yuzde, Math.round(o.etkinDk / o.toplamDk * 1000) / 10);
+    // Dönem tarih aralıkları
+    assert.deepEqual(app.run(`donemTarihAraligi(new Date(2027, 2, 15))`), { bas: '2027-02-08', bit: '2027-07-10', ad: '2026-2027 Bahar' });
+    assert.deepEqual(app.run(`donemTarihAraligi(new Date(2027, 7, 1))`), { bas: '2027-07-11', bit: '2027-09-13', ad: '2026-2027 Yaz' });
+    // Raporda ve bölüm ortalamasında
+    const r = app.run('kisitYogunlukRaporu()');
+    const k = r.kisiler.find(x => x.ad === ad);
+    assert.equal(k.ozelTarih.yuzde, o.yuzde);
+    assert.equal(r.ozet.ortOzelTarihYuzde, Math.round(r.kisiler.reduce((t, x) => t + x.ozelTarih.yuzde, 0) / r.kisiler.length * 10) / 10);
+    assert.equal(r.ozet.donem, '2026-2027 Güz');
 });

@@ -279,3 +279,53 @@ window.sabitGozetmenDegistir = function (examId, staffId, ctxArg) {
     } catch (e) { /* detay penceresi yenilenemedi */ }
     if (typeof renderExams === 'function') renderExams();
 };
+
+// ---- Herkesin kısıt yüzdeleri ("Kısıt Ayarlarım", tüm kullanıcılar görür) ----
+/**
+ * Her aktif gözetmen için:
+ *   - Mesai içi kısıt: Pzt–Cum 09:00–17:00 (öğle arası hariç) 35 saatin yüzdesi (sınava girilemeyen süre dahil)
+ *   - Genel kısıt: gelecek sınav oturumlarının yüzde kaçına giremiyor
+ * Bölüm ortalaması ilk satırda; kişinin kendi satırı vurgulanır.
+ */
+function kisitYuzdeTablosuCiz(benimId) {
+    const kutu = document.getElementById('kisit-yuzde-tablosu');
+    if (!kutu || typeof kisitYogunlukRaporu !== 'function') return;
+    let r;
+    try { r = kisitYogunlukRaporu(); } catch (e) { kutu.classList.add('hidden'); return; }
+    if (!r || !r.kisiler || !r.kisiler.length) { kutu.classList.add('hidden'); return; }
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const n = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+    const M = MESAI_KISIT;
+    const acik = kutu.open;
+    const satirlar = r.kisiler.slice().sort((a, b) => b.mesaiYuzde - a.mesaiYuzde || a.ad.localeCompare(b.ad, 'tr'));
+    const cubuk = (y, renk) => `<div class="kyt-cubuk"><span style="width:${Math.min(100, y)}%; background:${renk};"></span></div>`;
+    const ekBilgi = (k) => {
+        const ek = Math.max(0, k.mesaiDk - k.mesaiGirilenDk);
+        if (!ek) return '';
+        const liste = (k.mesaiEkler || []).map(x => `${['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum'][x.day]} ${x.bas}–${x.bit}: ${x.neden}`).join('\n');
+        return `<div class="kyt-alt" title="${esc(liste)}">girilen ${n(k.mesaiGirilenDk / 60)} sa + sınava denk gelen ${n(ek / 60)} sa</div>`;
+    };
+    kutu.innerHTML = `
+        <summary>📊 Herkesin kısıt yüzdeleri <span class="kyt-ozet">bölüm ortalaması: haftalık %${n(r.ozet.ortMesaiYuzde)} · özel tarih %${n(r.ozet.ortOzelTarihYuzde)} · genel %${n(r.ozet.ortGenelKisitYuzde)}</span></summary>
+        <div class="kyt-not">Mesai içi: Pzt–Cum ${M.BAS}–${M.BIT} (öğle arası ${M.OGLE_BAS}–${M.OGLE_BIT} hariç) haftalık ${M.HAFTALIK_SAAT} saatin yüzde kaçında sınava girilemiyor. Kısıtın denk geldiği sınav saatleri (ör. 16:00 kısıtı 14:30 ve 15:00 sınavlarını engeller) ve ${M.SINAV_DK} dakikalık sınavın sığmadığı boşluklar da sayılır.
+            Özel tarih: ${esc(r.ozet.donem)} döneminin hafta içi mesai saatlerinin (resmî tatiller hariç) yüzde kaçı özel tarih kısıtıyla kapalı (birkaç saatlik kısıtlar dahil; kota yok).
+            Genel: dönemin kalan sınav oturumlarının yüzde kaçına girilemiyor (akşam, hafta sonu ve izin/rapor tarihleri dahil).</div>
+        <div class="table-container"><table class="kyt-tablo">
+            <thead><tr><th>Gözetmen</th><th>Haftalık kısıt (${M.HAFTALIK_SAAT} sa)</th><th>Özel tarihler (dönem)</th><th>Genel kısıt (sınav oturumları)</th></tr></thead>
+            <tbody>
+                <tr class="kyt-ort"><td><strong>Bölüm ortalaması</strong></td>
+                    <td>%${n(r.ozet.ortMesaiYuzde)} ${cubuk(r.ozet.ortMesaiYuzde, '#64748b')}</td>
+                    <td>%${n(r.ozet.ortOzelTarihYuzde)} ${cubuk(r.ozet.ortOzelTarihYuzde, '#64748b')}</td>
+                    <td>%${n(r.ozet.ortGenelKisitYuzde)} ${cubuk(r.ozet.ortGenelKisitYuzde, '#64748b')}</td></tr>
+                ${satirlar.map(k => `<tr class="${String(k.id) === String(benimId) ? 'kyt-ben' : ''}">
+                    <td>${esc(k.ad)}${String(k.id) === String(benimId) ? ' <span class="kyt-sen">siz</span>' : ''}</td>
+                    <td><strong>%${n(k.mesaiYuzde)}</strong> <span class="kyt-alt">(${n(k.mesaiDk / 60)} sa)</span>${cubuk(k.mesaiYuzde, '#f59e0b')}${ekBilgi(k)}</td>
+                    <td><strong>%${n(k.ozelTarih.yuzde)}</strong> <span class="kyt-alt">(${k.ozelTarih.gun} gün${k.ozelTarih.tumGun ? `, ${k.ozelTarih.tumGun} tüm gün` : ''} · ${n(k.ozelTarih.dk / 60)} sa)</span>${cubuk(k.ozelTarih.yuzde, '#ef4444')}</td>
+                    <td><strong>%${n(k.genelKisitYuzde)}</strong> <span class="kyt-alt">(${k.oturum - k.uygun}/${k.oturum} oturum)</span>${cubuk(k.genelKisitYuzde, '#6366f1')}</td>
+                </tr>`).join('')}
+            </tbody>
+        </table></div>`;
+    kutu.open = acik;
+    kutu.classList.remove('hidden');
+}
+window.kisitYuzdeTablosuCiz = kisitYuzdeTablosuCiz;

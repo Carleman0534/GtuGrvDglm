@@ -32,7 +32,7 @@ window.openKisitYogunlukRaporu = function () {
         const yuzde = Math.round(k.oran * 100);
         const kisitMetni = [k.haftalikSaat ? `Haftalık ${String(k.haftalikSaat).replace('.', ',')} sa` : '', k.tarihKisiti ? `${k.tarihKisiti} tarih` : '']
             .filter(Boolean).join(' · ') || '—';
-        // Mesai içi (Pzt–Cum 08:30–17:30) haftalık kısıt ve sınır durumu
+        // Mesai içi (Pzt–Cum 09:00–17:00, öğle arası hariç) haftalık kısıt ve yüzdesi
         const M = MESAI_KISIT;
         const mesaiSaat = String(Math.round(k.mesaiDk / 6) / 10).replace('.', ',');
         let mesaiEk = '';
@@ -42,7 +42,7 @@ window.openKisitYogunlukRaporu = function () {
         const girilenSaat = String(Math.round(k.mesaiGirilenDk / 6) / 10).replace('.', ',');
         const ekListe = (k.mesaiEkler || []).map(x => `${['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum'][x.day]} ${x.bas}–${x.bit}: ${x.neden}`).join('\n');
         const parcaliEtiket = k.parcali ? `<span class="ky-durum" style="--ky-renk:#f59e0b;" title="${esc(ekListe)}">⚠️ Parçalı/kenar</span>` : '';
-        const mesaiHucre = `<div style="white-space:nowrap;"><strong>${mesaiSaat}</strong> <span class="ky-alt">/ ${M.SINIR_SAAT} sa</span></div>`
+        const mesaiHucre = `<div style="white-space:nowrap;"><strong>${mesaiSaat}</strong> <span class="ky-alt">/ ${M.SINIR_SAAT || M.HAFTALIK_SAAT} sa · %${String(k.mesaiYuzde).replace('.', ',')}</span></div>`
             + (k.mesaiDk > k.mesaiGirilenDk ? `<div class="ky-alt" title="${esc(ekListe)}">girilen ${girilenSaat} sa</div>` : '')
             + (mesaiEk || parcaliEtiket ? `<div style="margin-top:3px; display:flex; gap:4px; flex-wrap:wrap;">${mesaiEk}${parcaliEtiket}</div>` : '')
             + (k.gerekce && !k.bekleyen ? `<div class="ky-alt ky-gerekce">“${esc(k.gerekce)}”</div>` : '');
@@ -61,7 +61,9 @@ window.openKisitYogunlukRaporu = function () {
                     </div>
                     <div class="ky-alt">%${yuzde} · ${k.uygun}/${k.oturum} oturum</div>
                 </td>
-                <td style="white-space:nowrap;">${kisitMetni}<div class="ky-alt" title="Bu takvim yılında hafta içi tüm gün özel tarih / ${OZEL_GUN.KOTA} gün kota">📅 Özel gün ${k.ozelGun}/${OZEL_GUN.KOTA}${k.ozelGunAsan ? ' ⚠️' : ''}</div></td>
+                <td style="white-space:nowrap;">${kisitMetni}${OZEL_GUN.KOTA
+                    ? `<div class="ky-alt" title="Bu takvim yılında hafta içi tüm gün özel tarih / ${OZEL_GUN.KOTA} gün kota">📅 Özel gün ${k.ozelGun}/${OZEL_GUN.KOTA}${k.ozelGunAsan ? ' ⚠️' : ''}</div>`
+                    : `<div class="ky-alt" title="${esc(k.ozelTarih.donem)}: dönemin hafta içi mesai saatlerine göre özel tarih kısıtı (${k.ozelTarih.gun} gün, ${k.ozelTarih.tumGun} tüm gün)">📅 Özel tarih %${String(k.ozelTarih.yuzde).replace('.', ',')} · ${k.ozelTarih.gun} gün</div>`}</td>
                 <td style="min-width:120px;">${mesaiHucre}</td>
                 <td style="text-align:right;">${n(k.bugun)}</td>
                 <td style="text-align:right; white-space:nowrap;">${n(k.beklenen)} <span class="ky-alt">/ ${n(k.adil)}</span>${k.payAcigi ? `<div class="ky-alt">−${n(k.payAcigi)} eksik</div>` : ''}</td>
@@ -94,7 +96,9 @@ window.openKisitYogunlukRaporu = function () {
                 <div><span class="ky-ozet-sayi">${o.kisitli}</span><span>⚠️ Az müsait (toplam)</span></div>
                 <div><span class="ky-ozet-sayi">${n(o.toplamPayAcigi)}</span><span>Kısıt yüzünden adil paydan eksik puan</span></div>
                 <div><span class="ky-ozet-sayi">${n(o.ortalamaDonemSonu)}</span><span>Ortalama dönem sonu puanı</span></div>
-                <div><span class="ky-ozet-sayi">${o.mesaiAsan}</span><span>⏰ Mesai içi ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşan${o.mesaiEksik ? ` (${o.mesaiEksik} onaysız)` : ''}</span></div>
+                ${MESAI_KISIT.SINIR_SAAT
+                    ? `<div><span class="ky-ozet-sayi">${o.mesaiAsan}</span><span>⏰ Mesai içi ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşan${o.mesaiEksik ? ` (${o.mesaiEksik} onaysız)` : ''}</span></div>`
+                    : `<div><span class="ky-ozet-sayi">%${String(o.ortMesaiYuzde).replace('.', ',')}</span><span>⏰ Ortalama mesai içi kısıt (${MESAI_KISIT.HAFTALIK_SAAT} saatin)</span></div>`}
                 <div><span class="ky-ozet-sayi">${o.son30Ekleyen}</span><span>＋ Son 30 günde kısıt ekleyen</span></div>
                 <div><span class="ky-ozet-sayi">${o.eskiDonemli}</span><span>📆 Geçen dönemden kısıtı olan</span></div>
             </div>
@@ -117,7 +121,7 @@ window.openKisitYogunlukRaporu = function () {
                 <table class="ky-tablo" style="width:100%; font-size:0.8rem;">
                     <thead><tr>
                         <th>Kişi</th><th>Durum</th><th>Müsaitlik</th><th>Kısıtlar</th>
-                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} arasında sınava girilemeyen haftalık süre (${MESAI_KISIT.SINAV_DK} dk'lık sınavın sığmadığı boşluklar ve kısıtın denk geldiği sınav saatleri dahil) / sınır">Mesai içi kısıt (etkin)</th>
+                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} (öğle arası ${MESAI_KISIT.OGLE_BAS}–${MESAI_KISIT.OGLE_BIT} hariç) arasında sınava girilemeyen haftalık süre (${MESAI_KISIT.SINAV_DK} dk'lık sınavın sığmadığı boşluklar ve kısıtın denk geldiği sınav saatleri dahil) / ${MESAI_KISIT.HAFTALIK_SAAT} saat">Mesai içi kısıt (etkin)</th>
                         <th style="text-align:right;">Bugünkü puan</th>
                         <th style="text-align:right;" title="Kalan dönemde müsaitliğine göre beklenen pay / herkes eşit müsait olsaydı adil pay">Kalan pay / adil</th>
                         <th style="text-align:right;" title="Bugünkü puan + beklenen pay; altında ortalamadan fark">Dönem sonu</th>
@@ -138,7 +142,7 @@ window.openKisitYogunlukRaporu = function () {
 };
 
 // ===== ⏰ MESAİ İÇİ KISIT TALEPLERİ (yönetici onayı) =====
-// Kişi Pzt–Cum 08:30–17:30 arasında haftalık SINIR_SAAT saatten fazla kısıt kaydetmek isterse talep
+// (Sınır şu an kapalı: MESAI_KISIT.SINIR_SAAT = null.) Sınır açılırsa: kişi haftalık SINIR_SAAT saatten fazla kısıt kaydetmek isterse talep
 // DB.kisitOnayBekleyen[ad] olarak bekler; onaylanana kadar eski kısıtları geçerlidir.
 
 /** Onay bekleyen talepler bölümü (rapor penceresinin üstünde) */
@@ -150,7 +154,7 @@ function kisitTalepleriHtml(r, esc) {
     const ozelSatir = ozel.map(t => {
         const k = t.kisit || {};
         const tarih = k.startDate ? `${formatTarih(k.startDate)} – ${formatTarih(k.endDate)}` : formatTarih(k.date);
-        const yillar = (t.yillar || []).filter(y => y.yeni > 0).map(y => `${y.yil}: ${y.once} + ${y.yeni} = ${y.sonra}/${OZEL_GUN.KOTA}`).join(', ');
+        const yillar = (t.yillar || []).filter(y => y.yeni > 0).map(y => `${y.yil}: ${y.once} + ${y.yeni} = ${y.sonra}${OZEL_GUN.KOTA ? '/' + OZEL_GUN.KOTA : ''}`).join(', ');
         return `<div class="ky-talep">
             <div><strong>${esc(t.ad)}</strong> — 📅 özel gün: <strong>${esc(tarih)}</strong> ${String(t.sebep || 'kota').includes('dondurma') ? '<span class="ky-durum" style="--ky-renk:#38bdf8;">❄️ Dondurma</span>' : ''} <span class="ky-alt">(${esc(yillar)} · ${esc(formatTarih(String(t.t).slice(0, 10)))})</span></div>
             <div class="ky-gerekce">“${esc(t.gerekce)}”</div>
@@ -255,7 +259,7 @@ window.ozelGunTalebiniReddet = function (id) {
     if (neden === null) return;
     DB.ozelGunTalepleri = liste.filter(x => x.id !== id);
     kisitDuyurusu([t.staffId], '📅 Özel tarih talebiniz onaylanmadı',
-        `${ozelGunTarihMetni(t.kisit)} özel tarih talebiniz onaylanmadı (yıllık ${OZEL_GUN.KOTA} hafta içi gün kotası).${neden.trim() ? ' Neden: ' + neden.trim() + '.' : ''}`);
+        `${ozelGunTarihMetni(t.kisit)} özel tarih talebiniz onaylanmadı${OZEL_GUN.KOTA ? ` (yıllık ${OZEL_GUN.KOTA} hafta içi gün kotası)` : ''}.${neden.trim() ? ' Neden: ' + neden.trim() + '.' : ''}`);
     if (typeof logAction === 'function') logAction('admin', 'Özel Gün Talebi Reddi', `${t.ad}: ${ozelGunTarihMetni(t.kisit)} reddedildi.${neden.trim() ? ' Neden: ' + neden.trim() : ''}`);
     saveToLocalStorage();
     if (typeof showToast === 'function') showToast(`${t.ad} için özel tarih talebi reddedildi; kişiye bildirildi.`, 'info');

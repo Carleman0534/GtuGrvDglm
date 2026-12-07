@@ -6870,3 +6870,17 @@ body.dark-theme .ky-tablo thead th { background: #111827; }
 .kmo-ekler ul { margin: 4px 0 0 1.1rem; line-height: 1.5; }
 .ky-gecmis-btn { background: transparent; border: 1px solid var(--glass-border); color: var(--text-secondary); font-size: 0.7rem; padding: 1px 7px; border-radius: 6px; cursor: pointer; }
 .ky-gecmis-btn:hover { border-color: var(--primary); color: var(--text-primary); }
+
+/* ===== Herkesin kısıt yüzdeleri (sinav_duzenleme.js → kisitYuzdeTablosuCiz) ===== */
+.kisit-yuzde-tablosu { margin-top: 0.75rem; border: 1px solid var(--glass-border); border-radius: 10px; padding: 0.6rem 0.8rem; }
+.kisit-yuzde-tablosu > summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kyt-ozet { font-weight: 500; font-size: 0.78rem; color: var(--text-muted); }
+.kyt-not { font-size: 0.76rem; color: var(--text-muted); margin: 0.5rem 0; line-height: 1.5; }
+.kyt-tablo { width: 100%; font-size: 0.82rem; }
+.kyt-tablo td, .kyt-tablo th { vertical-align: top; }
+.kyt-cubuk { height: 6px; background: rgba(148, 163, 184, 0.2); border-radius: 999px; margin-top: 4px; overflow: hidden; max-width: 180px; }
+.kyt-cubuk > span { display: block; height: 100%; border-radius: 999px; }
+.kyt-alt { font-size: 0.72rem; color: var(--text-muted); }
+.kyt-ort td { background: rgba(100, 116, 139, 0.08); }
+.kyt-ben td { background: rgba(56, 189, 248, 0.08); }
+.kyt-sen { font-size: 0.68rem; background: rgba(56, 189, 248, 0.2); color: #38bdf8; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }

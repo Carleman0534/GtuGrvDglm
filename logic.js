@@ -1365,19 +1365,35 @@ function kisitHizliSecim(kod, now) {
 if (typeof window !== 'undefined') window.kisitHizliSecim = kisitHizliSecim;
 
 // =====================================================================
-// ⏰ MESAİ İÇİ HAFTALIK KISIT SINIRI
-// Pzt–Cum 08:30–17:30 arasında haftalık kısıt sınırı SINIR_SAAT (ders saatleri, kendi dersleri ve
-// danışman görüşmeleri hesaba katılarak 20 saat):
-//   ≤ SINIR_SAAT → serbest
-//   > SINIR_SAAT → gerekçe + yönetici onayı; onaylanana kadar eski kısıtlar geçerli
-// Akşam, hafta sonu ve tek seferlik tarih kısıtları (izin, rapor) bu sınıra sayılmaz.
+// ⏰ MESAİ İÇİ HAFTALIK KISIT (7 Aralık 2026'dan itibaren)
+// Mesai: Pzt–Cum 09:00–17:00, öğle arası 12:30–13:30 hariç → günde 7, haftada 35 saat.
+// Sınır yok (SINIR_SAAT: null): herkes kısıtını istediği gibi girer; her kişinin kısıtı bu 35 saatin
+// yüzdesi olarak gösterilir ve herkes birbirininkini görür.
+// Sınava girilemeyen süre sayılır: SINAV_DK'lık bir sınavın sığmadığı boşluklar ve kısıtın denk geldiği
+// sınav saatleri (ör. 16:00'da başlayan kısıt 14:30, 15:00, 15:30 sınavlarını engeller → 14:30'dan sayılır).
+// Akşam, hafta sonu ve tek seferlik tarih kısıtları (izin, rapor) mesai yüzdesine sayılmaz.
 // =====================================================================
-const MESAI_KISIT = { BAS: '08:30', BIT: '17:30', SINIR_SAAT: 20, SINAV_DK: 90, SLOT_MIN_ADET: 5 };
+const MESAI_KISIT = { BAS: '09:00', BIT: '17:00', OGLE_BAS: '12:30', OGLE_BIT: '13:30', HAFTALIK_SAAT: 35, SINIR_SAAT: null, SINAV_DK: 120, SLOT_MIN_ADET: 5 };
 if (typeof window !== 'undefined') window.MESAI_KISIT = MESAI_KISIT;
+
+/** Mesai aralıkları (gece yarısından dakika): [[09:00, 12:30], [13:30, 17:00]] */
+function mesaiAraliklari() {
+    const mb = timeToMins(MESAI_KISIT.BAS), me = timeToMins(MESAI_KISIT.BIT);
+    if (!MESAI_KISIT.OGLE_BAS || !MESAI_KISIT.OGLE_BIT) return [[mb, me]];
+    const ob = timeToMins(MESAI_KISIT.OGLE_BAS), oe = timeToMins(MESAI_KISIT.OGLE_BIT);
+    return [[mb, Math.min(ob, me)], [Math.max(oe, mb), me]].filter(([b, e]) => e > b);
+}
+
+/** Haftalık mesai içi kısıt dakikasının 35 saate oranı (yüzde, 1 ondalık) */
+function mesaiYuzdesi(dakika) {
+    const toplam = (MESAI_KISIT.HAFTALIK_SAAT || 35) * 60;
+    return Math.round((dakika || 0) / toplam * 1000) / 10;
+}
+if (typeof window !== 'undefined') { window.mesaiAraliklari = mesaiAraliklari; window.mesaiYuzdesi = mesaiYuzdesi; }
 
 /** Haftalık kısıtların Pzt–Cum mesai içine düşen toplamı (dakika); aynı gündeki çakışmalar bir kez sayılır */
 function mesaiIciKisitDakika(kisitlar) {
-    const mb = timeToMins(MESAI_KISIT.BAS), me = timeToMins(MESAI_KISIT.BIT);
+    const araliklarMesai = mesaiAraliklari();
     const gunler = {};
     (kisitlar || []).forEach(c => {
         if (!c || c.day === undefined || c.day === null || c.day === '') return;
@@ -1386,8 +1402,10 @@ function mesaiIciKisitDakika(kisitlar) {
         const tumGun = c.allDay || (!c.start && !c.end);
         let b = tumGun ? 0 : timeToMins(c.start || '00:00');
         let e = tumGun ? 1440 : (c.end === '24:00' || c.end === '23:59' ? 1440 : timeToMins(c.end || '23:59'));
-        b = Math.max(b, mb); e = Math.min(e, me);
-        if (e > b) (gunler[g] = gunler[g] || []).push([b, e]);
+        araliklarMesai.forEach(([p, q]) => {
+            const bb = Math.max(b, p), ee = Math.min(e, q);
+            if (ee > bb) (gunler[g] = gunler[g] || []).push([bb, ee]);
+        });
     });
     let toplam = 0;
     Object.values(gunler).forEach(araliklar => {
@@ -1436,7 +1454,7 @@ if (typeof window !== 'undefined') window.izgaraDisiParcalar = izgaraDisiParcala
 //      kırpılır: akşamı boş olan kişinin mesai sonundaki kısa boşluğu (17:00 sınavı) sayılmaz.
 // Sınav başlangıç saatleri sistemdeki hafta içi sınavlardan (en az SLOT_MIN_ADET kez kullanılan) alınır.
 // ---------------------------------------------------------------------
-const VARSAYILAN_SINAV_SAATLERI = ['08:30', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00', '15:00', '15:30', '17:00'];
+const VARSAYILAN_SINAV_SAATLERI = ['08:30', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00', '14:30', '15:00', '15:30', '17:00'];
 const _slotOnbellek = { key: null, value: null };
 
 /** Mesai içinde sık kullanılan sınav başlangıç saatleri (dakika, artan) */
@@ -1445,7 +1463,8 @@ function sinavBaslangicSlotlari() {
     const exams = (db && Array.isArray(db.exams)) ? db.exams : [];
     const key = exams.length;
     if (_slotOnbellek.key === key && _slotOnbellek.value) return _slotOnbellek.value;
-    const mb = timeToMins(MESAI_KISIT.BAS), me = timeToMins(MESAI_KISIT.BIT);
+    // Mesai başından biraz önce (08:00) başlayan sınavlar da mesaiye taşabildiği için sayılır
+    const mb = 8 * 60, me = timeToMins(MESAI_KISIT.BIT);
     const sayim = {};
     exams.forEach(e => {
         if (!e || !e.date || !e.time || e.isNonExam) return;
@@ -1467,7 +1486,7 @@ function sinavBaslangicSlotlari() {
  *             ekler: Array<{ day, bas, bit, neden }> }}  ekler: girilene ek sayılan mesai içi aralıklar
  */
 function mesaiEtkinDegerlendirme(kisitlar, slotlar) {
-    const mb = timeToMins(MESAI_KISIT.BAS), me = timeToMins(MESAI_KISIT.BIT), D = MESAI_KISIT.SINAV_DK;
+    const D = MESAI_KISIT.SINAV_DK, mesaiParcalari = mesaiAraliklari();
     const S = slotlar || sinavBaslangicSlotlari();
     const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     const birlestir = (a) => {
@@ -1475,7 +1494,8 @@ function mesaiEtkinDegerlendirme(kisitlar, slotlar) {
         for (const [b, e] of s) { if (o.length && b <= o[o.length - 1][1]) o[o.length - 1][1] = Math.max(o[o.length - 1][1], e); else o.push([b, e]); }
         return o;
     };
-    const kirp = (a) => a.map(([b, e]) => [Math.max(b, mb), Math.min(e, me)]).filter(x => x[1] > x[0]);
+    // Mesai aralıklarına (öğle arası hariç) kırp
+    const kirp = (a) => a.flatMap(([b, e]) => mesaiParcalari.map(([p, q]) => [Math.max(b, p), Math.min(e, q)])).filter(x => x[1] > x[0]);
     const topla = (a) => a.reduce((t, [b, e]) => t + e - b, 0);
     const fark = (a, b) => {   // a − b (aralık kümeleri)
         const out = [];
@@ -1538,8 +1558,9 @@ if (typeof window !== 'undefined') {
     window.mesaiEtkinKisitDakika = mesaiEtkinKisitDakika;
 }
 
-/** Mesai içi kısıt saatine göre durum: 'serbest' (≤ sınır) | 'onay' (sınırın üstü: gerekçe + yönetici onayı) */
+/** Mesai içi kısıt saatine göre durum: 'serbest' | 'onay' (sınır varsa ve aşılırsa). Sınır yoksa hep serbest. */
 function mesaiKisitDurumu(dakika) {
+    if (MESAI_KISIT.SINIR_SAAT === null || MESAI_KISIT.SINIR_SAAT === undefined) return 'serbest';
     return dakika / 60 > MESAI_KISIT.SINIR_SAAT + 1e-9 ? 'onay' : 'serbest';
 }
 if (typeof window !== 'undefined') {
@@ -1548,13 +1569,15 @@ if (typeof window !== 'undefined') {
 }
 
 // =====================================================================
-// 📅 YILLIK HAFTA İÇİ ÖZEL GÜN KOTASI
-// Takvim yılı (Ocak–Aralık) içinde tüm gün özel tarih / tarih aralığı kısıtlarına düşen hafta içi
-// günler sayılır (en fazla KOTA). Mesai saatlerinin (08:30–17:30) tamamını kapatan kısıt da tüm gün
-// sayılır; birkaç saatlik kısıtlar sayılmaz. Hafta sonu ve haftalık kısıtlar sayılmaz.
-// Kotayı aşan yeni özel tarih gerekçe + yönetici onayı ister. Geçmiş tarihler arşivden sayılır.
+// 📅 ÖZEL TARİH KISITLARI (7 Aralık 2026'dan itibaren)
+// Kota yok (KOTA: null): herkes özel tarihini istediği gibi girer. Her kişinin özel tarih kısıtı,
+// içinde bulunulan akademik dönemin hafta içi mesai saatlerinin (Pzt–Cum 09:00–17:00, öğle arası hariç,
+// resmî tatiller hariç) yüzdesi olarak gösterilir ve herkes birbirininkini görür. Birkaç saatlik kısıtlar
+// da sayılır; haftalık kısıttaki gibi sınava girilemeyen süre (denk gelen sınav saati, sınav sığmayan
+// boşluk) dahildir. Tüm gün sayısı ayrıca gösterilir. Geçmiş tarihler arşivden sayılır.
+// KOTA bir sayıya çevrilirse eski davranış döner: o yıl KOTA hafta içi tüm günü aşan yeni tarih onay ister.
 // =====================================================================
-const OZEL_GUN = { KOTA: 30 };
+const OZEL_GUN = { KOTA: null };
 if (typeof window !== 'undefined') window.OZEL_GUN = OZEL_GUN;
 
 /** Kısıt tüm gün mü? (saatsiz, allDay ya da mesainin tamamını kapatan) */
@@ -1614,13 +1637,84 @@ function ozelGunKotaKontrol(staffName, yeniKisit) {
         const sonra = ozelGunKullanimi(staffName, yil, [yeniKisit]);
         return { yil, once, sonra, yeni: sonra - once };
     });
-    return { asiyor: sonuc.some(y => y.yeni > 0 && y.sonra > OZEL_GUN.KOTA), yillar: sonuc };
+    const kota = OZEL_GUN.KOTA;
+    return { asiyor: !!kota && sonuc.some(y => y.yeni > 0 && y.sonra > kota), yillar: sonuc };
+}
+
+/** İçinde bulunulan akademik dönemin tarih aralığı { bas, bit, ad } (YYYY-AA-GG) */
+function donemTarihAraligi(now) {
+    const d = now ? new Date(now) : new Date();
+    const y = d.getFullYear(), md = (d.getMonth() + 1) * 100 + d.getDate();
+    const BAHAR_BAS = 208, YAZ_BAS = 711, GUZ_BAS = 914;   // final_forecast_engine.getAcademicTerm ile aynı
+    if (md >= BAHAR_BAS && md < YAZ_BAS) return { bas: `${y}-02-08`, bit: `${y}-07-10`, ad: `${y - 1}-${y} Bahar` };
+    if (md >= YAZ_BAS && md < GUZ_BAS) return { bas: `${y}-07-11`, bit: `${y}-09-13`, ad: `${y - 1}-${y} Yaz` };
+    const gy = md >= GUZ_BAS ? y : y - 1;
+    return { bas: `${gy}-09-14`, bit: `${gy + 1}-02-07`, ad: `${gy}-${gy + 1} Güz` };
+}
+
+/** Tarih aralığındaki hafta içi (resmî tatil hariç) günler: ['YYYY-AA-GG', ...] */
+function haftaIciIsGunleri(bas, bit) {
+    const out = [];
+    const parse = (x) => { const p = String(x).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    for (let d = parse(bas), son = parse(bit), i = 0; d <= son && i < 400; d.setDate(d.getDate() + 1), i++) {
+        const g = d.getDay();
+        if (g === 0 || g === 6 || resmiTatilMi(d)) continue;
+        out.push(ymd(d));
+    }
+    return out;
+}
+
+/**
+ * Kişinin dönem içindeki özel tarih kısıtları: mesai içi (etkin) dakika, dönemin mesaisine yüzdesi, tüm gün sayısı.
+ * Etkin dakika haftalık kısıttaki kuralla (mesaiEtkinDegerlendirme) her gün için ayrı hesaplanır.
+ * @returns {{ donem, girilenDk, etkinDk, yuzde, tumGun, gunSayisi, toplamDk }}
+ */
+function ozelTarihDegerlendirme(staffName, now) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const donem = donemTarihAraligi(now);
+    const isGunleri = haftaIciIsGunleri(donem.bas, donem.bit);
+    const gunSet = new Set(isGunleri);
+    const toplamDk = isGunleri.length * (MESAI_KISIT.HAFTALIK_SAAT || 35) / 5 * 60;
+    const liste = [].concat(((db.constraints || {})[staffName]) || [], ((db.kisitArsivi || {})[staffName]) || []);
+    const parse = (x) => { const p = String(x || '').split('-').map(Number); return p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]) : null; };
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const gunlukKisit = {};   // 'YYYY-AA-GG' → [{ day: 1, start, end } | { day: 1, allDay }]
+    const gorulen = new Set();
+    liste.forEach(c => {
+        if (!c || (c.day !== undefined && c.day !== null && c.day !== '')) return;
+        const anahtar = JSON.stringify([c.date, c.startDate, c.endDate, c.start, c.end, c.allDay]);
+        if (gorulen.has(anahtar)) return;   // etkin + arşivde aynı kayıt bir kez
+        gorulen.add(anahtar);
+        const bas = parse(c.startDate || c.date), bit = parse(c.endDate || c.date);
+        if (!bas || !bit || bit < bas) return;
+        const tum = c.allDay || (!c.start && !c.end);
+        for (let d = new Date(bas), i = 0; d <= bit && i < 800; d.setDate(d.getDate() + 1), i++) {
+            const g = ymd(d);
+            if (!gunSet.has(g)) continue;
+            (gunlukKisit[g] = gunlukKisit[g] || []).push(tum ? { day: 1, allDay: true } : { day: 1, start: c.start || '00:00', end: c.end || '23:59' });
+        }
+    });
+    let girilenDk = 0, etkinDk = 0, tumGun = 0;
+    Object.values(gunlukKisit).forEach(k => {
+        const r = mesaiEtkinDegerlendirme(k);
+        girilenDk += r.girilenDk;
+        etkinDk += r.etkinDk;
+        if (r.girilenDk >= (MESAI_KISIT.HAFTALIK_SAAT || 35) / 5 * 60) tumGun++;
+    });
+    return {
+        donem: donem.ad, girilenDk, etkinDk, tumGun, gunSayisi: Object.keys(gunlukKisit).length, toplamDk,
+        yuzde: toplamDk ? Math.round(etkinDk / toplamDk * 1000) / 10 : 0
+    };
 }
 if (typeof window !== 'undefined') {
     window.tumGunKisitMi = tumGunKisitMi;
     window.ozelGunTarihleri = ozelGunTarihleri;
     window.ozelGunKullanimi = ozelGunKullanimi;
     window.ozelGunKotaKontrol = ozelGunKotaKontrol;
+    window.donemTarihAraligi = donemTarihAraligi;
+    window.haftaIciIsGunleri = haftaIciIsGunleri;
+    window.ozelTarihDegerlendirme = ozelTarihDegerlendirme;
 }
 
 // =====================================================================
@@ -2336,37 +2430,33 @@ function isAvailable(staffName, dateStr, timeStr, duration) {
 window.isAvailable = isAvailable;
 
 /**
- * Gözetmen Müsaitlik Puanını Hesapla (0-100)
- * Hafta içi mesai saatleri (08:30-17:30) üzerinden kısıtlı süreyi çıkarır.
+ * Gözetmen Müsaitlik (Esneklik) Puanı (0-100) = 100 − mesai içi kısıt yüzdesi.
+ * Mesai: Pzt–Cum 09:00–17:00, öğle arası hariç 35 saat (MESAI_KISIT); sınava girilemeyen süre
+ * (kısıtın denk geldiği sınav saatleri, sınav sığmayan boşluklar) dahil — Kısıt Ayarlarım'daki yüzdeyle aynı hesap.
  */
 function calculateAvailabilityScore(staffId) {
     const staff = DB.staff.find(s => s.id === staffId);
     if (!staff) return 0;
-    
     const constraints = getConstraintsForStaff(staff.name);
-    if (constraints.length === 0) return 100;
-
-    const totalWeeklyMins = 5 * 9 * 60; // 5 gün * 9 saat * 60 dk = 2700 dk
-    let restrictedMins = 0;
-
-    constraints.forEach(c => {
-        // Sadece haftalık tekrarlayan kısıtları (day bazlı) sayalım (Basitleştirme için)
-        if (c.day !== undefined) {
-            const start = timeToMins(c.start);
-            const end = timeToMins(c.end);
-            // Mesai saatleri dışını kırp (08:30 - 17:30)
-            const actualStart = Math.max(start, 510); // 08:30
-            const actualEnd = Math.min(end, 1050);     // 17:30
-            
-            if (actualEnd > actualStart) {
-                restrictedMins += (actualEnd - actualStart);
-            }
-        }
-    });
-
-    const score = ((totalWeeklyMins - restrictedMins) / totalWeeklyMins) * 100;
-    return Math.max(0, Math.round(score));
+    if (!constraints || constraints.length === 0) return 100;
+    const kisitYuzde = mesaiYuzdesi(mesaiEtkinKisitDakika(constraints));
+    return Math.max(0, Math.min(100, Math.round(100 - kisitYuzde)));
 }
+
+/**
+ * İstatistikler: görev gelme olasılıkları (0-100)
+ *   genel: dönemin kalan sınav oturumlarının yüzde kaçına girebiliyor (tüm kısıtlar: akşam, hafta sonu, izin dahil)
+ *   mesai: Pzt–Cum 09:00–17:00 (öğle arası hariç) 35 saatin yüzde kaçında müsait (= 100 − mesai içi kısıt yüzdesi)
+ */
+function gorevGelmeOlasiliklari(staffId) {
+    let genel = 100;
+    try {
+        const f = (typeof getFutureBalanceMap === 'function') ? getFutureBalanceMap()[String(staffId)] : null;
+        if (f && f.oturum) genel = Math.round((f.oran === undefined ? 1 : f.oran) * 100);
+    } catch (e) { /* hesaplanamazsa %100 */ }
+    return { genel: Math.max(0, Math.min(100, genel)), mesai: calculateAvailabilityScore(staffId) };
+}
+if (typeof window !== 'undefined') window.gorevGelmeOlasiliklari = gorevGelmeOlasiliklari;
 
 /**
  * İsme göre cinsiyet tahmini yapar
@@ -2691,8 +2781,14 @@ function kisitYogunlukRaporu() {
         const eskiDonem = eskiDonemHaftalik(s.name, now).length;
         return {
             son30Ekleme, sonDegisiklik: son30.length ? son30[0].t : null, eskiDonem,
-            ozelGun, ozelGunAsan: ozelGun > OZEL_GUN.KOTA,
+            ozelGun, ozelGunAsan: !!OZEL_GUN.KOTA && ozelGun > OZEL_GUN.KOTA,
+            // Özel tarih: dönemin hafta içi mesaisinin yüzdesi (kota yok; herkes görür)
+            ozelTarih: (() => { const o = ozelTarihDegerlendirme(s.name, now); return { dk: o.etkinDk, girilenDk: o.girilenDk, yuzde: o.yuzde, tumGun: o.tumGun, gun: o.gunSayisi, donem: o.donem }; })(),
             mesaiDk, mesaiDurum, mesaiEksik, mesaiGirilenDk,
+            // Yüzdeler: mesai içi kısıt / 35 saat; genel: gelecek sınav oturumlarının kaçına giremiyor
+            mesaiYuzde: mesaiYuzdesi(mesaiDk),
+            mesaiGirilenYuzde: mesaiYuzdesi(mesaiGirilenDk),
+            genelKisitYuzde: f.oturum ? Math.round((1 - (f.oran === undefined ? 1 : f.oran)) * 1000) / 10 : 0,
             // Parçalı / kenar kısıt: etkin saat girilenden en az 2 saat fazla
             parcali: mesaiDk - mesaiGirilenDk >= 120,
             mesaiEkler: etkin.ekler,
@@ -2726,6 +2822,11 @@ function kisitYogunlukRaporu() {
             kisitli: kisiler.filter(k => k.kisitli).length,
             yetisemiyor: kisiler.filter(k => k.durum === 'yetisemiyor').length,
             mesaiAsan: kisiler.filter(k => k.mesaiDurum !== 'serbest').length,
+            // Bölüm ortalamaları (herkes kendi yüzdesini bunlarla karşılaştırır)
+            ortMesaiYuzde: kisiler.length ? Math.round(kisiler.reduce((t, k) => t + k.mesaiYuzde, 0) / kisiler.length * 10) / 10 : 0,
+            ortGenelKisitYuzde: kisiler.length ? Math.round(kisiler.reduce((t, k) => t + k.genelKisitYuzde, 0) / kisiler.length * 10) / 10 : 0,
+            ortOzelTarihYuzde: kisiler.length ? Math.round(kisiler.reduce((t, k) => t + k.ozelTarih.yuzde, 0) / kisiler.length * 10) / 10 : 0,
+            donem: donemTarihAraligi(now).ad,
             son30Ekleyen: kisiler.filter(k => k.son30Ekleme > 0).length,
             eskiDonemli: kisiler.filter(k => k.eskiDonem > 0).length,
             mesaiEksik: kisiler.filter(k => k.mesaiEksik).length,
