@@ -482,6 +482,7 @@ window.puanDokumuGoster = function (examId) {
                     <li>Hafta sonu gündüz: <b>×${sayi(K.HAFTA_SONU_GUNDUZ)}</b>, akşam: <b>×${sayi(K.HAFTA_SONU_AKSAM)}</b>.</li>
                     <li>17:00'den sonra her saat katsayı <b>+0,15</b> artar (17–18: ×${sayi(K.HAFTA_ICI_AKSAM)}, 18–19: ×${sayi(Math.round((K.HAFTA_ICI_AKSAM + 0.15) * 100) / 100)} …).</li>
                     <li>10:00'dan önceki dakikalara erken saat eki: <b>+${sayi(B.ERKEN_KUS)}</b>.</li>
+                    <li>Cuma (7 Aralık 2026'dan itibaren): 13:30'a kadar normal; 13:30'dan itibaren 30 dakikalık dilimlerle <b>×1,25</b>'ten başlayıp eşit adımlarla artar, 19:30–20:00 diliminde <b>×2,00</b> olur; 20:00 sonrası en az ×2,00.</li>
                     <li>Farklı saatte başladıysa ya da farklı sürdüyse süre teyidinde düzeltin; puan buna göre yeniden hesaplanır.</li>
                 </ul>
             </details>

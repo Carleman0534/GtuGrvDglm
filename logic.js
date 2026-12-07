@@ -89,6 +89,38 @@ const BONUSLAR = {
 };
 
 /**
+ * CUMA KATSAYISI (7 Aralık 2026 ve sonrasındaki sınavlar; geçmiş puanlar değişmez)
+ * Resmî tatil olmayan Cuma günü:
+ *   - 13:30'a kadar: normal hafta içi
+ *   - 13:30–20:00: 30 dakikalık 13 dilim; 1.25'ten başlar, eşit adımlarla (0.0625) 19:30–20:00 diliminde 2.00 olur
+ *   - 20:00 sonrası: 2.00 (normal hafta içi akşam katsayısı daha yüksekse o)
+ * Erken saat ve acil görev ekleri aynen eklenir.
+ */
+const CUMA_KATSAYI = {
+    BASLANGIC_TARIHI: '2026-12-07',
+    BANT: { bas: 13 * 60 + 30, bit: 20 * 60, ilk: 1.25, son: 2.0 },
+    DILIM_DK: 30
+};
+
+/** Bu tarih Cuma katsayısı alır mı? (resmî tatil Cuma hafta sonu katsayısı alır) */
+function cumaKatsayisiGecerliMi(date) {
+    if (!(date instanceof Date) || isNaN(date.getTime()) || date.getDay() !== 5) return false;
+    const gun = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    if (gun < CUMA_KATSAYI.BASLANGIC_TARIHI) return false;
+    return !(typeof haftaSonuVeyaTatil === 'function' && haftaSonuVeyaTatil(date));
+}
+
+/** Cuma günü verilen dakikadaki (gece yarısından itibaren) taban katsayı; Cuma kuralı dışındaysa null */
+function cumaDilimKatsayisi(dakika) {
+    const b = CUMA_KATSAYI.BANT;
+    if (dakika < b.bas) return null;
+    if (dakika >= b.bit) return b.son;
+    const n = Math.round((b.bit - b.bas) / CUMA_KATSAYI.DILIM_DK);     // dilim sayısı (13)
+    const i = Math.floor((dakika - b.bas) / CUMA_KATSAYI.DILIM_DK);     // kaçıncı dilim (0..12)
+    return b.ilk + (b.son - b.ilk) * (n > 1 ? i / (n - 1) : 0);
+}
+
+/**
  * ISO ve Türkçe (DD.MM.YYYY HH:mm:ss) formatındaki tarihleri güvenle zaman damgasına (ms) çevirir.
  */
 function parseFlexibleTimestamp(val) {
@@ -1085,6 +1117,10 @@ function getKatsayi(date, duration = 0, examId = null) {
         const hour = date.getHours();
         const minutes = date.getMinutes();
         const currentTime = hour + minutes / 60;
+        if (cumaKatsayisiGecerliMi(date)) {
+            const cumaK = cumaDilimKatsayisi(hour * 60 + minutes);
+            if (cumaK !== null) return cumaK;
+        }
         return (currentTime >= 8.5 && currentTime < 17.0) ? ktsDay : ktsNight;
     }
 
@@ -1167,10 +1203,41 @@ function puanDokumu(date, duration, examId = null) {
     totalScore += getOverlap(startMins, endMins, m830, m1000) * k2;
     ekle(Math.max(startMins, m830), Math.min(endMins, m1000), k2, `${gunTuru} gündüz ${ktsDay} + erken saat ${BONUSLAR.ERKEN_KUS}${acilNot}`);
 
-    // Period 3: 10:00 - 17:00 (Gündüz + Dinamik)
+    // Cuma kuralı: 13:30'dan sonrası 30 dakikalık dilimlerle ayrı katsayı alır (bkz. CUMA_KATSAYI)
+    const cuma = cumaKatsayisiGecerliMi(date);
+    const mCuma = CUMA_KATSAYI.BANT.bas;
+
+    // Period 3: 10:00 - 17:00 (Gündüz + Dinamik); Cuma ise 13:30'a kadar
     const k3 = ktsDay + dynamicBonus;
-    totalScore += getOverlap(startMins, endMins, m1000, m1700) * k3;
-    ekle(Math.max(startMins, m1000), Math.min(endMins, m1700), k3, `${gunTuru} gündüz ${ktsDay}${acilNot}`);
+    const p3Bit = cuma ? mCuma : m1700;
+    totalScore += getOverlap(startMins, endMins, m1000, p3Bit) * k3;
+    ekle(Math.max(startMins, m1000), Math.min(endMins, p3Bit), k3, `${gunTuru} gündüz ${ktsDay}${acilNot}`);
+
+    if (cuma) {
+        const bas = Math.max(startMins, mCuma);
+        const bit = Math.min(endMins, 1440);
+        for (let d = mCuma; d < 1440 && d < bit; d += CUMA_KATSAYI.DILIM_DK) {
+            const s = Math.max(bas, d), e = Math.min(bit, d + CUMA_KATSAYI.DILIM_DK);
+            if (e <= s) continue;
+            let taban = cumaDilimKatsayisi(d);
+            let aciklama = `Cuma ${hhmm(d)} dilimi ${r2(taban)}`;
+            if (d >= CUMA_KATSAYI.BANT.bit) {
+                // 20:00 sonrası: normal hafta içi akşam katsayısı daha yüksekse o geçerli (Cuma hiçbir saatte daha az kazandırmaz)
+                const normal = ktsNight + (Math.floor(d / 60) - 17) * 0.15;
+                if (normal > taban) { taban = normal; aciklama = `Cuma akşam ${ktsNight} + geç saat ${r2(normal - ktsNight)}`; }
+            }
+            const k = taban + dynamicBonus;
+            totalScore += (e - s) * k;
+            ekle(s, e, k, `${aciklama}${acilNot}`);
+        }
+        return {
+            toplam: parseFloat(totalScore.toFixed(2)),
+            haftaSonu: isWeekend,
+            acilBonus: dynamicBonus,
+            cuma: true,
+            satirlar
+        };
+    }
 
     // Period 4: 17:00 - 24:00 (Kademeli Akşam)
     // Her saat başı katsayı 0.15 artar (17-18: 1.5, 18-19: 1.65, vb.)
