@@ -206,3 +206,19 @@ test('Derslik bekleyen sınavlar: "Ortak / Havuz Sınavı" ve not yazılmış ko
     E.ensureClassroomPlannerData(db);
     assert.deepEqual(E.getUnplacedOrConflictingExams(db).map(e => e.id), [2]);
 });
+
+test('Derslik 1–4 İşletme Fakültesi binasında; tarayıcıda kalmış eski varsayılan düzeltilir', () => {
+    const E = require('../derslik_planlama.js');
+    const db = { exams: [] };
+    E.ensureClassroomPlannerData(db);
+    ['Derslik 1', 'D3', 'İşletme Derslik 2', 'İşletme Fakültesi Derslik 4'].forEach(t => {
+        const r = E.matchClassroom(t, db.classrooms);
+        assert.ok(r && r.building === 'İşletme Fakültesi', t);
+    });
+    // Aynı bina: Amfi 2 ile Derslik 1 birlikte önerilebilir
+    assert.equal(E.matchClassroom('Amfi 2', db.classrooms).building, 'İşletme Fakültesi');
+    const eski = { exams: [], classrooms: [{ id: 'cls_d1', name: 'Derslik 1', building: 'Temel Bilimler / Matematik', capacity: 60, aliases: ['D1'] }] };
+    E.ensureClassroomPlannerData(eski);
+    assert.equal(eski.classrooms[0].building, 'İşletme Fakültesi');
+    assert.equal(eski.classrooms[0].capacity, 60, 'girilmiş kapasite korunur');
+});

@@ -44,10 +44,10 @@
         { id: 'cls_em_z42', name: 'Elektronik Müh. Z42', building: 'Elektronik Müh.', floor: 'Zemin', capacity: null, type: 'Derslik', aliases: ['Z42', 'Z-42'], active: true, notes: '' },
         { id: 'cls_em_z46', name: 'Elektronik Müh. Z46', building: 'Elektronik Müh.', floor: 'Zemin', capacity: null, type: 'Derslik', aliases: ['Z46', 'Z-46'], active: true, notes: '' },
         { id: 'cls_em_z50', name: 'Elektronik Müh. Z50', building: 'Elektronik Müh.', floor: 'Zemin', capacity: null, type: 'Derslik', aliases: ['Z50', 'Z-50'], active: true, notes: '' },
-        { id: 'cls_d1', name: 'Derslik 1', building: 'Temel Bilimler / Matematik', floor: '1. Kat', capacity: null, type: 'Derslik', aliases: ['D1', 'D-1'], active: true, notes: '' },
-        { id: 'cls_d2', name: 'Derslik 2', building: 'Temel Bilimler / Matematik', floor: '1. Kat', capacity: null, type: 'Derslik', aliases: ['D2', 'D-2'], active: true, notes: '' },
-        { id: 'cls_d3', name: 'Derslik 3', building: 'Temel Bilimler / Matematik', floor: '1. Kat', capacity: null, type: 'Derslik', aliases: ['D3', 'D-3'], active: true, notes: '' },
-        { id: 'cls_d4', name: 'Derslik 4', building: 'Temel Bilimler / Matematik', floor: '1. Kat', capacity: null, type: 'Derslik', aliases: ['D4', 'D-4'], active: true, notes: '' }
+        { id: 'cls_d1', name: 'Derslik 1', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D1', 'D-1', 'İşletme Derslik 1', 'İşletme Fakültesi Derslik 1'], active: true, notes: '' },
+        { id: 'cls_d2', name: 'Derslik 2', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D2', 'D-2', 'İşletme Derslik 2', 'İşletme Fakültesi Derslik 2'], active: true, notes: '' },
+        { id: 'cls_d3', name: 'Derslik 3', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D3', 'D-3', 'İşletme Derslik 3', 'İşletme Fakültesi Derslik 3'], active: true, notes: '' },
+        { id: 'cls_d4', name: 'Derslik 4', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D4', 'D-4', 'İşletme Derslik 4', 'İşletme Fakültesi Derslik 4'], active: true, notes: '' }
     ];
 
     const MONTH_MAP = {
@@ -189,6 +189,10 @@
                 aliases: Array.isArray(c.aliases) ? [...c.aliases] : []
             }));
         }
+        // Eski varsayılan: Derslik 1–4 "Temel Bilimler / Matematik" yazılmıştı; doğrusu İşletme Fakültesi
+        db.classrooms.forEach(r => {
+            if (r && /^cls_d[1-4]$/.test(r.id) && r.building === 'Temel Bilimler / Matematik') r.building = 'İşletme Fakültesi';
+        });
         if (!Array.isArray(db.externalRoomBlocks)) db.externalRoomBlocks = [];
         if (!Array.isArray(db.weeklyRoomBlocks)) db.weeklyRoomBlocks = [];
         if (!db.classroomPlannerSettings || typeof db.classroomPlannerSettings !== 'object') {
