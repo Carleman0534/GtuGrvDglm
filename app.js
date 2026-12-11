@@ -363,6 +363,7 @@ function initNavigation() {
     navButtons.announcements = document.getElementById('btn-announcements');
     navButtons.timeline = document.getElementById('btn-timeline');
     navButtons.stats = document.getElementById('btn-stats');
+    navButtons.classroomPlanner = document.getElementById('btn-classroom-planner');
     navButtons.lecturerPortal = document.getElementById('btn-lecturer-portal');
     navButtons.feedback = document.getElementById('btn-feedback');
 
@@ -377,6 +378,7 @@ function initNavigation() {
     sections.announcements = document.getElementById('section-announcements');
     sections.timeline = document.getElementById('section-timeline');
     sections.stats = document.getElementById('section-stats');
+    sections.classroomPlanner = document.getElementById('section-classroom-planner');
     sections.lecturerPortal = document.getElementById('sec-lecturer-portal');
     sections.feedback = document.getElementById('section-feedback');
 
@@ -421,6 +423,7 @@ function initNavigation() {
             if (key === 'announcements') { renderAnnouncements(); markAnnouncementsAsRead(); }
             if (key === 'timeline') renderMonthlyCalendar();
             if (key === 'stats') renderStats();
+            if (key === 'classroomPlanner' && typeof renderClassroomPlanner === 'function') renderClassroomPlanner();
             if (key === 'lecturerPortal') loadLecturerPortalStaff();
             if (key === 'feedback') renderFeedbackPage();
         });
@@ -761,7 +764,10 @@ function startPeriodicSync() {
                 JSON.stringify(DB.exams || []) !== JSON.stringify(remoteData.exams || []) ||
                 JSON.stringify(DB.staff || []) !== JSON.stringify(remoteData.staff || []) ||
                 JSON.stringify(DB.requests || []) !== JSON.stringify(remoteData.requests || []) ||
-                JSON.stringify(DB.constraints || {}) !== JSON.stringify(remoteData.constraints || {});
+                JSON.stringify(DB.constraints || {}) !== JSON.stringify(remoteData.constraints || {}) ||
+                JSON.stringify(DB.classrooms || null) !== JSON.stringify(remoteData.classrooms || null) ||
+                JSON.stringify(DB.externalRoomBlocks || []) !== JSON.stringify(remoteData.externalRoomBlocks || []) ||
+                JSON.stringify(DB.weeklyRoomBlocks || []) !== JSON.stringify(remoteData.weeklyRoomBlocks || []);
 
             if (!hasChanges) {
                 console.log('🔄 Periyodik senkronizasyon: Değişiklik yok.');
@@ -801,10 +807,24 @@ function startPeriodicSync() {
             if (!remoteData.courseLecturers || Object.keys(remoteData.courseLecturers).length === 0) {
                 remoteData.courseLecturers = DB.courseLecturers;
             }
+            if (!remoteData.classrooms && DB.classrooms) {
+                remoteData.classrooms = DB.classrooms;
+            }
+            if (!remoteData.externalRoomBlocks && DB.externalRoomBlocks) {
+                remoteData.externalRoomBlocks = DB.externalRoomBlocks;
+            }
+            if (!remoteData.weeklyRoomBlocks && DB.weeklyRoomBlocks) {
+                remoteData.weeklyRoomBlocks = DB.weeklyRoomBlocks;
+            }
+            if (!remoteData.classroomPlannerSettings && DB.classroomPlannerSettings) {
+                remoteData.classroomPlannerSettings = DB.classroomPlannerSettings;
+            }
 
             DB = remoteData;
             if (!DB.constraints) DB.constraints = {};
             if (!DB.requests) DB.requests = [];
+            if (!Array.isArray(DB.externalRoomBlocks)) DB.externalRoomBlocks = [];
+            if (!Array.isArray(DB.weeklyRoomBlocks)) DB.weeklyRoomBlocks = [];
 
             // Senkronizasyon zaman damgalarını güncelle
             window._lastLoadedServerTime = remoteData.lastUpdated || new Date().toISOString();
@@ -821,6 +841,7 @@ function startPeriodicSync() {
             if (typeof renderExams       === 'function') renderExams();
             if (typeof renderStaff       === 'function') renderStaff();
             if (typeof renderSchedule    === 'function') renderSchedule();
+            if (typeof renderClassroomPlanner === 'function') renderClassroomPlanner();
             if (typeof renderDashboard   === 'function') renderDashboard();
             if (typeof renderSwapRequests=== 'function') renderSwapRequests();
             if (typeof updateRequestBadge=== 'function') updateRequestBadge();

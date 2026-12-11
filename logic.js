@@ -410,6 +410,15 @@ let DB = {
     examTypes: ['Vize', 'Final', 'Bütünleme', 'Ek Sınav', 'Mazeret', 'Tercih Günü', 'Diğer'],
     announcements: [],
     isDraftMode: false,
+    classrooms: null,
+    externalRoomBlocks: [],
+    weeklyRoomBlocks: [],
+    classroomPlannerSettings: {
+        dayStart: '08:30',
+        dayEnd: '21:30',
+        bufferMinutes: 15,
+        minGapMinutes: 45
+    },
     courseCatalog: DEFAULT_COURSE_CATALOG,
     courseLecturers: {
         // Lisans 1. Sınıf
@@ -4299,6 +4308,11 @@ async function loadFromDataJSON() {
             DB = data;
             if (!DB.constraints) DB.constraints = {};
             if (!DB.requests) DB.requests = []; // Eksikse başlat
+            if (!Array.isArray(DB.externalRoomBlocks)) DB.externalRoomBlocks = [];
+            if (!Array.isArray(DB.weeklyRoomBlocks)) DB.weeklyRoomBlocks = [];
+            if (!DB.classroomPlannerSettings || typeof DB.classroomPlannerSettings !== 'object') {
+                DB.classroomPlannerSettings = { dayStart: '08:30', dayEnd: '21:30', bufferMinutes: 15, minGapMinutes: 45 };
+            }
             cleanExpiredConstraints(true);
 
             // CANLI SENKRONİZASYON BİLGİLERİ GÜNCELLE
