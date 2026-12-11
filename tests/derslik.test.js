@@ -123,3 +123,15 @@ test('Derslik teyidi ve değişikliği: süre kaydında derslik güncellenir ve 
     ex[K.derslikAlani(1)] = 'D-102';
     assert.equal(K.gozetmenDersligi(ex, 1), 'D-102', 'değiştirilen derslik geçerli');
 });
+
+test('derslikler: "+" ile ayrılmış derslikler (Excel içe aktarma biçimi) ayrı derslik sayılır', () => {
+    const K = require('../bildirim_kurallari.js');
+    assert.deepEqual(K.derslikler('Amfi II + D1'), ['Amfi II', 'D1']);
+    assert.deepEqual(K.derslikler('Amfi II + Derslik 1 + Derslik 3'), ['Amfi II', 'Derslik 1', 'Derslik 3']);
+    assert.deepEqual(K.derslikler('Derslik 1+Derslik 3'), ['Derslik 1', 'Derslik 3']);
+    assert.deepEqual(K.derslikler('Havacılık ve Uzay Fakültesi, Z03+Z04'), ['Havacılık ve Uzay Fakültesi', 'Z03', 'Z04'], '"ve" bölünmez');
+    // Çok derslikli sınavda gözetmenin dersliği: atanmışsa o, atanmamışsa bilinmiyor
+    const ex = { location: 'Amfi II + D1', proctorIds: [1, 2], gozetmenDersligi_1: 'D1' };
+    assert.equal(K.gozetmenDersligi(ex, 1), 'D1');
+    assert.equal(K.gozetmenDersligi(ex, 2), null);
+});

@@ -132,11 +132,11 @@
             .replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C')
             .replace(/[^A-Z0-9]/g, '');
     }
-    /** "Derslik 1 / Derslik 3" → ["Derslik 1", "Derslik 3"] (boş / "-" / "Belirtilmedi" yok sayılır) */
+    /** "Derslik 1 / Derslik 3", "Amfi II + D1" → ["Derslik 1", "Derslik 3"] (boş / "-" / "Belirtilmedi" yok sayılır) */
     function derslikler(exOrLocation) {
         const loc = (exOrLocation && typeof exOrLocation === 'object') ? exOrLocation.location : exOrLocation;
         const seen = new Set();
-        return String(loc == null ? '' : loc).split(/\s*[\/;,|]\s*/).map(s => s.trim())
+        return String(loc == null ? '' : loc).split(/\s*[\/;,|+]\s*/).map(s => s.trim())
             .filter(s => { const k = derslikAnahtari(s); if (!k || k === 'BELIRTILMEDI' || seen.has(k)) return false; seen.add(k); return true; });
     }
     /** Gözetmenin dersliği: atanmışsa o; sınavda tek derslik varsa o; aksi halde bilinmiyor (null) */
