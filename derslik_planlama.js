@@ -1598,12 +1598,14 @@
                 <td>${dayNames[Number(w.dayOfWeek)] || '-'}</td>
                 <td>${esc(w.startTime)}–${esc(w.endTime)}</td>
                 <td><strong>${esc(w.roomName)}</strong></td>
-                <td>${esc(w.title)}</td>
+                <td>${esc(w.title)}${w.department ? ` <span class="cp-sub-text">· ${esc(w.department)}</span>` : ''}</td>
+                <td class="cp-sub-text" style="white-space:nowrap;">${w.validFrom || w.validTo ? `${esc(w.validFrom || '…')} – ${esc(w.validTo || '…')}` : '<span title="Geçerlilik tarihi yok: final haftalarında da dolu sayılır">süresiz ⚠️</span>'}</td>
                 <td style="text-align:right;"><button type="button" class="btn-delete" style="padding:2px 8px; font-size:0.75rem;" onclick="deleteWeeklyRoomBlock('${esc(w.id)}')">Sil</button></td>
             </tr>
-        `).join('') || `<tr><td colspan="5" class="cp-empty-cell">Henüz haftalık rutin ders saati eklenmemiş.</td></tr>`;
+        `).join('') || `<tr><td colspan="6" class="cp-empty-cell">Henüz haftalık rutin ders saati eklenmemiş.</td></tr>`;
 
         container.innerHTML = `
+            <div class="cp-card" id="cp-pdf-okuyucu" style="margin-bottom:1rem;"></div>
             <div class="cp-solver-grid">
                 <div class="cp-card">
                     <h3>📥 Dış Bölüm Sınavlarını / Doluluklarını İçe Aktar</h3>
@@ -1655,11 +1657,12 @@
                 <div class="cp-card">
                     <h3>Haftalık Rutin Bloklar (${(db.weeklyRoomBlocks || []).length})</h3>
                     <div class="table-container" style="margin-top:0.5rem; max-height:280px; overflow:auto;">
-                        <table><thead><tr><th>Gün</th><th>Saat</th><th>Derslik</th><th>Ders</th><th></th></tr></thead><tbody>${wkRows}</tbody></table>
+                        <table><thead><tr><th>Gün</th><th>Saat</th><th>Derslik</th><th>Ders</th><th>Geçerlilik</th><th></th></tr></thead><tbody>${wkRows}</tbody></table>
                     </div>
                 </div>
             </div>
         `;
+        if (typeof window !== 'undefined' && window.DersProgramiOkuyucu && typeof window.DersProgramiOkuyucu.panelCiz === 'function') window.DersProgramiOkuyucu.panelCiz();
     }
 
     // ------------------------------------------------------------------ Etkileşim İşleyicileri

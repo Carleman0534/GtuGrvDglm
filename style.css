@@ -6980,3 +6980,11 @@ body.dark-theme .cp-badge-indigo { color: #a5b4fc; }
 .cp-rec-main { flex: 1; min-width: 220px; }
 .cp-quick-create { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 .cp-quick-create h4 { margin: 0 0 0.25rem 0; font-size: 0.92rem; }
+
+/* ===== Ders programı PDF okuyucu (ders_programi_okuyucu.js) ===== */
+.dpo-uyari { background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.78rem; margin-top: 0.5rem; }
+.dpo-uyari ul { margin: 0.3rem 0 0 1.1rem; padding: 0; }
+.dpo-tablo { width: 100%; font-size: 0.8rem; }
+.dpo-tablo td { vertical-align: top; }
+.dpo-tablo tr.dpo-pasif td { opacity: 0.5; }
+.dpo-derslik { min-width: 160px; padding: 2px 6px !important; font-size: 0.78rem !important; }
