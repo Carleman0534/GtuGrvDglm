@@ -242,6 +242,7 @@
                     <button id="btn-stats">📈 İstatistikler</button>
                     <button id="btn-exams">📝 Sınavlar</button>
                     <button id="btn-classroom-planner" class="admin-only">🏫 Derslik Planlama</button>
+                    <button id="btn-term-prep" class="admin-only">🎓 Dönem Hazırlık</button>
                     <button id="btn-staff" class="admin-only">👥 Personel</button>
                     <button id="btn-availability" class="user-only">⏳ Müsaitlik</button>
                     <button id="btn-announcements">📢 Duyurular <span id="announcement-badge" class="badge-count hidden">0</span></button>
@@ -1770,6 +1771,9 @@
                 </div>
             </section>
 
+            <!-- Dönem Hazırlık Paneli -->
+            <section id="section-term-prep" class="content-section hidden"></section>
+
             <!-- Classroom & Gap AI Planner Section -->
             <section id="section-classroom-planner" class="content-section hidden">
                 <div class="section-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
@@ -1787,12 +1791,16 @@
 
                 <div id="cp-subtabs" class="profile-tabs" style="margin-bottom: 1.25rem;">
                     <button type="button" class="tab-btn active" id="btn-cp-tab-timeline" onclick="switchClassroomPlannerTab('timeline', this)">📅 Günlük Derslik & Boşluk Haritası</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-weekly" onclick="switchClassroomPlannerTab('weekly', this)">🗓️ Haftalık Plan</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-heatmap" onclick="switchClassroomPlannerTab('heatmap', this)">🔥 Isı Haritası</button>
                     <button type="button" class="tab-btn" id="btn-cp-tab-ai" onclick="switchClassroomPlannerTab('ai-solver', this)">🤖 AI Otomatik Yerleştirme</button>
                     <button type="button" class="tab-btn" id="btn-cp-tab-rooms" onclick="switchClassroomPlannerTab('rooms', this)">🏫 Derslik Havuzu & Kapasiteler</button>
                     <button type="button" class="tab-btn" id="btn-cp-tab-blocks" onclick="switchClassroomPlannerTab('blocks', this)">📥 Dış Doluluk & Rutin Program</button>
                 </div>
 
                 <div id="cp-tab-timeline" class="cp-tab-pane"></div>
+                <div id="cp-tab-weekly" class="cp-tab-pane hidden"></div>
+                <div id="cp-tab-heatmap" class="cp-tab-pane hidden"></div>
                 <div id="cp-tab-ai-solver" class="cp-tab-pane hidden"></div>
                 <div id="cp-tab-rooms" class="cp-tab-pane hidden"></div>
                 <div id="cp-tab-blocks" class="cp-tab-pane hidden"></div>
@@ -3446,8 +3454,9 @@
     <script src="swap_market.js?v=20261202e"></script>
     <script src="smart_doc_parser.js?v=20261112b"></script>
     <script src="final_forecast_engine.js?v=20261201g"></script>
-    <script src="derslik_planlama.js?v=20261211d"></script>
-    <script src="ders_programi_okuyucu.js?v=20261211c"></script>
+    <script src="derslik_planlama.js?v=20261211g"></script>
+    <script src="donem_hazirlik.js?v=20261212d"></script>
+    <script src="ders_programi_okuyucu.js?v=20261212a"></script>
 
     <script src="notification_engine.js?v=20261129e"></script>
 

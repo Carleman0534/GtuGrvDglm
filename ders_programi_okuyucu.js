@@ -316,7 +316,7 @@
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const getDB = () => (typeof DB !== 'undefined' ? DB : window.DB);
     const motor = () => window.DerslikPlanlamaEngine;
-    const durum = { onizleme: null, dosyalar: [] };
+    const durum = { onizleme: null, dosyalar: [], kutuId: 'cp-pdf-okuyucu' };
 
     async function pdfSayfalari(file) {
         if (!window.pdfjsLib) throw new Error('PDF okuyucu (pdf.js) yüklenemedi.');
@@ -376,10 +376,12 @@
     }
 
     function panelCiz() {
-        const kutu = document.getElementById('cp-pdf-okuyucu');
+        const kutu = document.getElementById(durum.kutuId);
         if (!kutu) return;
         const o = durum.onizleme;
-        const gec = o ? O.varsayilanGecerlilik(o.donem, o.yil) : O.varsayilanGecerlilik('Güz', null);
+        const gec0 = o ? O.varsayilanGecerlilik(o.donem, o.yil) : O.varsayilanGecerlilik('Güz', null);
+        const ayar = (getDB() && getDB().classroomPlannerSettings) || {};
+        const gec = { bas: ayar.academicFrom || gec0.bas, bit: ayar.academicTo || gec0.bit };
         let html = `
             <h3>📄 Ders Programı PDF'ten Oku</h3>
             <p class="cp-sub-text">Bölümlerin haftalık ders programı PDF'lerini seçin (birden fazla olabilir). Tablo ve liste biçimli programlar okunur; taranmış (resim) PDF okunamaz. Kaydetmeden önce önizleme gösterilir.</p>
@@ -423,7 +425,7 @@
     O.dosyaSecildi = async function (e) {
         const files = Array.from((e.target && e.target.files) || []);
         if (!files.length) return;
-        const kutu = document.getElementById('cp-pdf-okuyucu');
+        const kutu = document.getElementById(durum.kutuId);
         if (kutu) kutu.insertAdjacentHTML('beforeend', '<p class="cp-sub-text">⏳ Okunuyor…</p>');
         durum.bas = ''; durum.bit = '';
         durum.onizleme = await dosyalariOku(files);
@@ -442,6 +444,7 @@
         const anahtar = (w) => [w.dayOfWeek, w.startTime, w.endTime, String(w.roomName).toLocaleLowerCase('tr-TR'), w.validFrom, w.validTo].join('|');
         const mevcut = new Set(db.weeklyRoomBlocks.map(anahtar));
         let eklenen = 0, tekrar = 0;
+        const eklenenBloklar = [];
         durum.onizleme.bloklar.filter(b => b.secili && b.derslikEslesen).forEach((b, i) => {
             const w = {
                 id: `wk_pdf_${Date.now()}_${i}`, dayOfWeek: b.gun, startTime: b.basSaat, endTime: b.bitSaat,
@@ -452,6 +455,7 @@
             if (mevcut.has(anahtar(w))) { tekrar++; return; }
             mevcut.add(anahtar(w));
             db.weeklyRoomBlocks.push(w);
+            eklenenBloklar.push(w);
             eklenen++;
         });
         window._hasLocalEdits = true;
@@ -460,7 +464,14 @@
         if (typeof logAction === 'function') logAction('admin', 'Ders Programı İçe Aktarma', `${durum.bolum || 'Bölüm'} ${durum.donem}: ${eklenen} haftalık ders bloğu eklendi (${durum.bas} – ${durum.bit})${tekrar ? `, ${tekrar} tekrar atlandı` : ''}.`);
         if (typeof window.showToast === 'function') window.showToast(`✅ ${eklenen} ders bloğu kaydedildi${tekrar ? ` (${tekrar} zaten vardı)` : ''}.`, 'success');
         durum.onizleme = null;
-        if (typeof window.renderClassroomPlanner === 'function') window.renderClassroomPlanner(); else panelCiz();
+        if (durum.kutuId !== 'cp-pdf-okuyucu') { if (window.DonemHazirlik && window.DonemHazirlik.render) window.DonemHazirlik.render(); return; }
+        // Kaydedilen programı hemen haftalık planda göster (rutin dersler + o haftadaki sınavlar)
+        if (eklenenBloklar.length && typeof window.focusWeeklyPlan === 'function') {
+            window.focusWeeklyPlan({
+                roomNames: eklenenBloklar.map(w => w.roomName),
+                validFrom: durum.bas, validTo: durum.bit
+            });
+        } else if (typeof window.renderClassroomPlanner === 'function') window.renderClassroomPlanner(); else panelCiz();
     };
-    O.panelCiz = panelCiz;
+    O.panelCiz = function (kutuId) { durum.kutuId = kutuId || 'cp-pdf-okuyucu'; panelCiz(); };
 })();
