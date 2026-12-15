@@ -1376,14 +1376,14 @@ if (typeof window !== 'undefined') window.kisitHizliSecim = kisitHizliSecim;
 // =====================================================================
 // ⏰ MESAİ İÇİ HAFTALIK KISIT (7 Aralık 2026'dan itibaren)
 // Mesai: Pzt–Cum 09:00–17:00 → günde 8, haftada 40 saat (öğle arası düşülmez).
-// Sınır: haftada en fazla SINIR_SAAT (varsayılan 25) saat kısıt; fazlası KAYDEDİLMEZ (onaya da gitmez).
-// Sınır yöneticinin "Kısıt Kotaları" ayarından gelir (DB.kisitKotalari, bkz. kisitKotalariniUygula).
+// Sınır: varsayılan YOK (15 Aralık 2026: kota anketle belirlenecek). Yönetici "Kısıt Kotaları" ayarından
+// açarsa (DB.kisitKotalari.haftalikSaat, ör. 25) haftada en fazla o kadar saat; fazlası KAYDEDİLMEZ.
 // Sınırı zaten aşmış kişi kısıtını yalnızca azaltarak kaydedebilir. Kısıt 40 saatin yüzdesi olarak da gösterilir.
 // Sınava girilemeyen süre sayılır: SINAV_DK'lık bir sınavın sığmadığı boşluklar ve kısıtın denk geldiği
 // sınav saatleri (ör. 16:00'da başlayan kısıt 14:30, 15:00, 15:30 sınavlarını engeller → 14:30'dan sayılır).
 // Akşam, hafta sonu ve tek seferlik tarih kısıtları (izin, rapor) mesai yüzdesine sayılmaz.
 // =====================================================================
-const MESAI_KISIT = { BAS: '09:00', BIT: '17:00', OGLE_BAS: null, OGLE_BIT: null, HAFTALIK_SAAT: 40, SINIR_SAAT: 25, SINAV_DK: 120, SLOT_MIN_ADET: 5 };
+const MESAI_KISIT = { BAS: '09:00', BIT: '17:00', OGLE_BAS: null, OGLE_BIT: null, HAFTALIK_SAAT: 40, SINIR_SAAT: null, SINAV_DK: 120, SLOT_MIN_ADET: 5 };
 if (typeof window !== 'undefined') window.MESAI_KISIT = MESAI_KISIT;
 
 /** Mesai aralıkları (gece yarısından dakika): [[09:00, 12:30], [13:30, 17:00]] */
@@ -1570,9 +1570,11 @@ if (typeof window !== 'undefined') {
 
 /**
  * Yöneticinin kısıt kotaları (DB.kisitKotalari = { haftalikSaat, ozelGunDonem }) geçerli sabitlere yazılır.
- * Alan yoksa varsayılan (25 saat / dönemde 15 gün); null ise o sınır kapalıdır.
+ * Alan yoksa varsayılan geçerlidir: ikisi de kapalı (sınır yok). null ise o sınır kapalıdır.
+ * Yönetici açarken önerilen değerler: KISIT_KOTA_ONERI (haftada 25 saat / dönemde 15 gün).
  */
-const KISIT_KOTA_VARSAYILAN = { haftalikSaat: 25, ozelGunDonem: 15 };
+const KISIT_KOTA_VARSAYILAN = { haftalikSaat: null, ozelGunDonem: null };
+const KISIT_KOTA_ONERI = { haftalikSaat: 25, ozelGunDonem: 15 };
 function kisitKotalariniUygula(db) {
     const kaynak = db || ((typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null));
     const k = (kaynak && kaynak.kisitKotalari && typeof kaynak.kisitKotalari === 'object') ? kaynak.kisitKotalari : {};
@@ -1593,6 +1595,7 @@ if (typeof window !== 'undefined') {
     window.mesaiKisitDurumu = mesaiKisitDurumu;
     window.kisitKotalariniUygula = kisitKotalariniUygula;
     window.KISIT_KOTA_VARSAYILAN = KISIT_KOTA_VARSAYILAN;
+    window.KISIT_KOTA_ONERI = KISIT_KOTA_ONERI;
 }
 
 // =====================================================================
@@ -1604,10 +1607,10 @@ if (typeof window !== 'undefined') {
 // boşluk) dahildir. Tüm gün sayısı ayrıca gösterilir. Geçmiş tarihler arşivden sayılır.
 // KOTA bir sayıya çevrilirse eski davranış döner: o yıl KOTA hafta içi tüm günü aşan yeni tarih onay ister.
 // =====================================================================
-// DONEM_KOTA: güz / bahar döneminin her birinde kişi başı en fazla bu kadar hafta içi gün özel tarih kısıtı
+// DONEM_KOTA: (varsayılan kapalı; yönetici açarsa) güz / bahar döneminin her birinde kişi başı en fazla bu kadar hafta içi gün özel tarih kısıtı
 // (akademik takvimdeki ders başı → sınav dönemi sonu; resmî tatil ve hafta sonu sayılmaz; mesaiye denk gelen
 // birkaç saatlik kısıt da o günü kullanır). Aşan kayıt engellenir. Dönem dışı (tatil arası) tarihler sayılmaz.
-const OZEL_GUN = { KOTA: null, DONEM_KOTA: 15 };
+const OZEL_GUN = { KOTA: null, DONEM_KOTA: null };
 if (typeof window !== 'undefined') window.OZEL_GUN = OZEL_GUN;
 
 /** Kısıt tüm gün mü? (saatsiz, allDay ya da mesainin tamamını kapatan) */

@@ -35,14 +35,16 @@ test('Mesai içi saat: yalnızca Pzt–Cum 09:00–17:00 (öğle arası dahil); 
     assert.equal(app.run('mesaiYuzdesi(40 * 60)'), 100);
 });
 
-test('Sınır: 40 saatin en fazla 25 saati; yönetici ayarıyla değişir ya da kapanır', () => {
+test('Sınır: varsayılan yok; yönetici açarsa (ör. 25 / 40 saat) üstü sınır aşımı', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
     app.raw('window.DB = DB;');
     const d = (sa) => app.run(`mesaiKisitDurumu(${sa * 60})`);
+    [0, 25.5, 40].forEach(sa => assert.equal(d(sa), 'serbest', `varsayılan: ${sa} saat serbest`));
+    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '09:00', BIT: '17:00', OGLE_BAS: null, OGLE_BIT: null, HAFTALIK_SAAT: 40, SINIR_SAAT: null, SINAV_DK: 120, SLOT_MIN_ADET: 5 });
+    app.raw('DB.kisitKotalari = { haftalikSaat: 25, ozelGunDonem: 15 };');
     [0, 15, 24.5, 25].forEach(sa => assert.equal(d(sa), 'serbest', `${sa} saat`));
     assert.equal(d(25.5), 'onay', '25 saatin üstü sınır aşımı');
-    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '09:00', BIT: '17:00', OGLE_BAS: null, OGLE_BIT: null, HAFTALIK_SAAT: 40, SINIR_SAAT: 25, SINAV_DK: 120, SLOT_MIN_ADET: 5 });
     assert.deepEqual(app.run('mesaiAraliklari()'), [[540, 1020]]);
     // Yönetici ayarı (DB.kisitKotalari)
     app.raw('DB.kisitKotalari = { haftalikSaat: 20, ozelGunDonem: 15 };');
@@ -51,12 +53,13 @@ test('Sınır: 40 saatin en fazla 25 saati; yönetici ayarıyla değişir ya da 
     assert.equal(d(40), 'serbest', 'boş = sınır yok');
     assert.equal(app.run('OZEL_GUN.DONEM_KOTA'), null);
     app.raw('delete DB.kisitKotalari;');
-    assert.deepEqual(app.run('kisitKotalariniUygula()'), { haftalikSaat: 25, ozelGunDonem: 15 }, 'ayar yoksa varsayılan');
+    assert.deepEqual(app.run('kisitKotalariniUygula()'), { haftalikSaat: null, ozelGunDonem: null }, 'ayar yoksa sınır yok');
 });
 
-test('Rapor: 25 saati aşan işaretlenir; mesai ve genel kısıt yüzdeleri hesaplanır', () => {
+test('Rapor: (sınır 25 saatken) aşan işaretlenir; mesai ve genel kısıt yüzdeleri hesaplanır', () => {
     const app = createApp({ now: NOW });
     const fx = buildFixture();
+    fx.kisitKotalari = { haftalikSaat: 25, ozelGunDonem: 15 };
     const ad = (i) => fx.staff[i].name;
     const UC_GUN = [1, 2, 3].map(day => ({ day, allDay: true }));   // 24 sa: sınır içinde
     fx.constraints = {

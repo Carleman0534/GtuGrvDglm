@@ -7258,7 +7258,7 @@ body.dark-theme .pi-takvim { color: #7dd3fc; } body.dark-theme .pi-takas { color
 .kota-alan { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 0.7rem 0.8rem; border: 1px solid var(--glass-border); border-radius: 10px; }
 .kota-alan small { display: block; color: var(--text-muted); font-size: 0.76rem; margin-top: 3px; }
 .kota-giris { white-space: nowrap; font-size: 0.9rem; }
-.kota-giris input { width: 70px; text-align: center; padding: 0.4rem; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; font-size: 1rem; font-weight: 700; }
+.kota-giris input { width: 120px; text-align: center; padding: 0.4rem; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; font-size: 1rem; font-weight: 700; }
 .kota-not { font-size: 0.8rem; color: var(--text-muted); margin: 0; }
 .kota-hata { color: #ef4444; font-size: 0.85rem; min-height: 1em; }
 .kota-asanlar summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; }
@@ -7331,3 +7331,4 @@ label.anket-secenek:has(input:checked) { background: rgba(99, 102, 241, 0.35); b
 .anket-kural-meta { display: block; color: var(--text-muted); font-size: 0.74rem; }
 .anket-form-satir { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 @media (max-width: 560px) { .anket-form-satir { grid-template-columns: 1fr; } }
+.kota-giris input::placeholder { font-size: 0.72rem; font-weight: 400; }

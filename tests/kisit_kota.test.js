@@ -1,5 +1,6 @@
 /**
- * ⚖️ Kısıt kotaları: haftalık en fazla 25 / 40 saat, güz ve bahar döneminde en fazla 15 hafta içi gün özel tarih.
+ * ⚖️ Kısıt kotaları: varsayılan kapalı; yönetici açarsa (öneri) haftalık en fazla 25 / 40 saat,
+ *    güz ve bahar döneminde en fazla 15 hafta içi gün özel tarih.
  * Dönemler akademik takvimden (donem_hazirlik.js AKADEMIK_TAKVIM); sınırı aşan kayıt engellenir.
  */
 'use strict';
@@ -17,11 +18,25 @@ const DOSYALAR = ['bildirim_kurallari.js', 'atama_destek.js', 'logic.js', 'final
 function kur(mutate) {
     const app = createApp({ now: ARALIK, files: DOSYALAR });
     const fx = buildFixture();
+    fx.kisitKotalari = { haftalikSaat: 25, ozelGunDonem: 15 };   // yönetici kotaları açmış
     if (mutate) mutate(fx);
     app.setDB(fx);
     app.raw('window.DB = DB;');
     return { app, ad: fx.staff[0].name, fx };
 }
+
+test('Varsayılan: kotalar kapalı (anketle belirlenecek); hiçbir ekleme engellenmez', () => {
+    const { app, ad } = kur(fx => {
+        delete fx.kisitKotalari;
+        fx.constraints = { [fx.staff[0].name]: [{ startDate: '2026-11-02', endDate: '2026-11-27', allDay: true }, ...[1, 2, 3, 4].map(day => ({ day, allDay: true }))] };
+    });
+    assert.deepEqual(app.run('kisitKotalariniUygula()'), { haftalikSaat: null, ozelGunDonem: null });
+    assert.equal(app.run('MESAI_KISIT.SINIR_SAAT'), null);
+    assert.equal(app.run(`ozelGunDonemKontrol(${J(ad)}, ${J({ date: '2026-12-01', allDay: true })}).asiyor`), false, '20 gün + 1: serbest');
+    assert.equal(app.run(`kisitKotaAsimMetni(${J(ad)}, ${J({ day: 5, allDay: true })})`), '', '32 + 8 saat: serbest');
+    assert.equal(app.run(`ozelGunDonemDurumu(${J(ad)}).kota`), null);
+    assert.deepEqual(app.run('KISIT_KOTA_ONERI'), { haftalikSaat: 25, ozelGunDonem: 15 });
+});
 const J = JSON.stringify;
 
 test('Dönemler akademik takvimden: Güz ders başı → sınav sonu, Bahar aynı şekilde', () => {

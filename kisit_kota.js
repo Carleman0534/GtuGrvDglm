@@ -1,9 +1,9 @@
 /**
  * ⚖️ KISIT KOTALARI (kisit_kota.js)
  * Yönetici iki sınırı ayarlar; değerler DB.kisitKotalari'nda saklanır, hesap logic.js'tedir:
- *   - haftalikSaat: Pzt–Cum 09:00–17:00 (haftada 40 saat) içinde en fazla kaç saat haftalık kısıt (varsayılan 25)
- *   - ozelGunDonem: güz / bahar döneminin her birinde en fazla kaç hafta içi gün özel tarih kısıtı (varsayılan 15)
- * Boş bırakılan sınır kapalıdır. Sınırı aşan kayıt kişinin kendisi için engellenir; yönetici istisna tanıyabilir.
+ *   - haftalikSaat: Pzt–Cum 09:00–17:00 (haftada 40 saat) içinde en fazla kaç saat haftalık kısıt (öneri 25)
+ *   - ozelGunDonem: güz / bahar döneminin her birinde en fazla kaç hafta içi gün özel tarih kısıtı (öneri 15)
+ * Varsayılan: ikisi de kapalı (sınır yok). Boş bırakılan sınır kapalıdır. Sınırı aşan kayıt kişinin kendisi için engellenir; yönetici istisna tanıyabilir.
  */
 (function () {
     'use strict';
@@ -44,7 +44,8 @@
         if (!yonetici()) return;
         const db = getDB();
         if (!db) return;
-        const k = typeof window.kisitKotalariniUygula === 'function' ? window.kisitKotalariniUygula(db) : { haftalikSaat: 25, ozelGunDonem: 15 };
+        const k = typeof window.kisitKotalariniUygula === 'function' ? window.kisitKotalariniUygula(db) : { haftalikSaat: null, ozelGunDonem: null };
+        const oneri = window.KISIT_KOTA_ONERI || { haftalikSaat: 25, ozelGunDonem: 15 };
         const M = window.MESAI_KISIT || { BAS: '09:00', BIT: '17:00', HAFTALIK_SAAT: 40 };
         const donemler = typeof window.akademikDonemler === 'function' ? window.akademikDonemler() : [];
         const liste = asanlar(db);
@@ -61,14 +62,14 @@
             <form id="kisit-kota-form" class="kota-form">
                 <label class="kota-alan">
                     <span><b>Haftalık kısıt sınırı (saat)</b><small>Pzt–Cum ${esc(M.BAS)}–${esc(M.BIT)}, haftada ${esc(M.HAFTALIK_SAAT)} saat üzerinden. Sınava girilemeyen kısa boşluklar da sayılır.</small></span>
-                    <span class="kota-giris"><input type="text" inputmode="decimal" id="kota-haftalik" value="${k.haftalikSaat == null ? '' : esc(String(k.haftalikSaat).replace('.', ','))}" placeholder="sınır yok"> / ${esc(M.HAFTALIK_SAAT)} sa</span>
+                    <span class="kota-giris"><input type="text" inputmode="decimal" id="kota-haftalik" value="${k.haftalikSaat == null ? '' : esc(String(k.haftalikSaat).replace('.', ','))}" placeholder="sınır yok (öneri ${esc(oneri.haftalikSaat)})"> / ${esc(M.HAFTALIK_SAAT)} sa</span>
                 </label>
                 <label class="kota-alan">
                     <span><b>Dönem başına özel tarih kotası (gün)</b><small>Güz ve bahar döneminin her birinde, hafta içi günler (resmî tatil hariç). Mesaiye denk gelen birkaç saatlik kısıt da o günü kullanır.</small></span>
-                    <span class="kota-giris"><input type="text" inputmode="numeric" id="kota-ozel" value="${k.ozelGunDonem == null ? '' : esc(k.ozelGunDonem)}" placeholder="sınır yok"> gün</span>
+                    <span class="kota-giris"><input type="text" inputmode="numeric" id="kota-ozel" value="${k.ozelGunDonem == null ? '' : esc(k.ozelGunDonem)}" placeholder="sınır yok (öneri ${esc(oneri.ozelGunDonem)})"> gün</span>
                 </label>
                 <p class="kota-not">Dönemler (akademik takvim): ${donemler.length ? donemler.map(d => `${esc(d.ad)} ${esc(d.bas.split('-').reverse().join('.'))} – ${esc(d.bit.split('-').reverse().join('.'))}`).join(' · ') : 'tanımlı dönem yok (özel tarih kotası uygulanamaz)'}.</p>
-                <p class="kota-not">Sınırı aşan kayıt kişinin kendisi için <b>engellenir</b>. Sınırı zaten aşmış kişi kısıtını yalnızca azaltabilir; mevcut kısıtları silinmez. Yönetici, kişi adına eklerken uyarıyı görüp istisna tanıyabilir. Boş bırakılan sınır kapalıdır.</p>
+                <p class="kota-not">Sınırı aşan kayıt kişinin kendisi için <b>engellenir</b>. Sınırı zaten aşmış kişi kısıtını yalnızca azaltabilir; mevcut kısıtları silinmez. Yönetici, kişi adına eklerken uyarıyı görüp istisna tanıyabilir. Boş bırakılan sınır kapalıdır (şu an ${k.haftalikSaat == null && k.ozelGunDonem == null ? '<b>ikisi de kapalı</b>' : 'açık olan var'}).</p>
                 <div id="kota-hata" class="kota-hata" role="alert"></div>
                 ${liste.length ? `<details class="kota-asanlar"><summary>⚠️ Şu an sınırı aşan ${liste.length} kişi</summary><ul>${liste.map(x => `<li>${esc(x.ad)}: haftalık ${String(x.haftalikSa).replace('.', ',')} sa${x.donem ? ` · ${esc(x.donem)} özel tarih ${x.ozelGun} gün` : ''}</li>`).join('')}</ul></details>` : ''}
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:0.8rem;">
