@@ -7252,3 +7252,82 @@ body.dark-theme .pi-takvim { color: #7dd3fc; } body.dark-theme .pi-takas { color
 .cuma-cizelge { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; margin: 6px 0; }
 .cuma-dilim { display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 6px; font-size: 0.72rem; background: rgba(56, 189, 248, calc(0.12 + var(--k) * 0.45)); }
 .cuma-dilim b { font-size: 0.7rem; opacity: 0.85; }
+
+/* ⚖️ Kısıt Kotaları penceresi */
+.kota-form { display: grid; gap: 0.9rem; }
+.kota-alan { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 0.7rem 0.8rem; border: 1px solid var(--glass-border); border-radius: 10px; }
+.kota-alan small { display: block; color: var(--text-muted); font-size: 0.76rem; margin-top: 3px; }
+.kota-giris { white-space: nowrap; font-size: 0.9rem; }
+.kota-giris input { width: 70px; text-align: center; padding: 0.4rem; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; font-size: 1rem; font-weight: 700; }
+.kota-not { font-size: 0.8rem; color: var(--text-muted); margin: 0; }
+.kota-hata { color: #ef4444; font-size: 0.85rem; min-height: 1em; }
+.kota-asanlar summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+.kota-asanlar ul { margin: 6px 0 0 18px; font-size: 0.82rem; }
+
+/* 🗳️ Anketler (profilin en üstü) */
+.anket-kutusu { margin-bottom: 1.25rem; padding: 1rem 1.1rem; border-radius: 16px; border: 1px solid rgba(99, 102, 241, 0.35); background: linear-gradient(135deg, rgba(99, 102, 241, 0.10), rgba(20, 184, 166, 0.06)); }
+.anket-baslik { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.anket-baslik h3 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+.anket-rozet { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #f59e0b; color: #1f2937; }
+.anket-yeni { padding: 6px 14px; font-size: 0.85rem; }
+.anket-bos { margin: 0; color: var(--text-muted); font-size: 0.88rem; }
+.anket-liste { display: grid; gap: 0.7rem; }
+.anket-kart { padding: 0.8rem 0.9rem; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--card-bg, rgba(15, 23, 42, 0.35)); }
+.anket-kart.bekliyor { border-color: rgba(245, 158, 11, 0.6); }
+.anket-ust { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.76rem; }
+.anket-durum { font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.anket-durum.acik { background: rgba(34, 197, 94, 0.15); color: #16a34a; }
+.anket-durum.kapali { background: rgba(100, 116, 139, 0.18); color: var(--text-muted); }
+.anket-meta { color: var(--text-muted); flex: 1; }
+.anket-sil { background: none; border: none; cursor: pointer; font-size: 0.95rem; opacity: 0.7; }
+.anket-sil:hover { opacity: 1; }
+.anket-soru { margin: 0.45rem 0 0.2rem; font-size: 1rem; }
+.anket-aciklama { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--text-secondary); }
+.anket-secenekler { display: flex; flex-wrap: wrap; gap: 8px; margin: 0.5rem 0 0.3rem; }
+.anket-secenek { padding: 7px 16px; border-radius: 10px; border: 1px solid rgba(99, 102, 241, 0.55); background: rgba(99, 102, 241, 0.12); color: inherit; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+.anket-secenek:hover, .anket-secenek:focus-visible { background: rgba(99, 102, 241, 0.3); }
+.anket-not { margin: 0.3rem 0 0; font-size: 0.76rem; color: var(--text-muted); }
+.anket-oy-tamam { margin: 0.4rem 0 0; font-size: 0.86rem; color: #16a34a; }
+.anket-karar { margin: 0.4rem 0 0.5rem; font-size: 0.9rem; }
+.anket-sonuc { margin-top: 0.35rem; font-size: 0.84rem; }
+.anket-sonuc-ust { display: flex; justify-content: space-between; gap: 8px; }
+.anket-sonuc.kazanan { font-weight: 700; }
+.anket-cubuk { height: 7px; border-radius: 4px; background: rgba(100, 116, 139, 0.2); overflow: hidden; margin-top: 3px; }
+.anket-cubuk span { display: block; height: 100%; background: #6366f1; }
+.anket-sonuc.kazanan .anket-cubuk span { background: #22c55e; }
+.anket-gecmis { margin-top: 0.7rem; }
+.anket-gecmis summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem; }
+.anket-form { display: grid; gap: 0.75rem; }
+.anket-form label { display: grid; gap: 4px; font-weight: 600; font-size: 0.88rem; }
+.anket-form small { font-weight: 400; color: var(--text-muted); }
+.anket-form input, .anket-form textarea { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; font: inherit; font-weight: 400; }
+body:not(.dark-theme) .anket-kart { background: #fff; }
+/* Anket: seçim + yorum / öneri */
+.anket-oy-form { display: grid; gap: 0.5rem; margin-top: 0.4rem; }
+label.anket-secenek { display: inline-flex; align-items: center; gap: 6px; }
+label.anket-secenek input { accent-color: #6366f1; margin: 0; }
+label.anket-secenek:has(input:checked) { background: rgba(99, 102, 241, 0.35); border-color: #6366f1; }
+.anket-oneri-secenek { border-style: dashed !important; }
+.anket-yorum { width: 100%; box-sizing: border-box; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; font: inherit; font-size: 0.86rem; resize: vertical; }
+.anket-yorum.zorunlu { border-color: #f59e0b; }
+.anket-oy-alt { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.anket-gonder { padding: 6px 16px; font-size: 0.86rem; }
+.anket-gonder:disabled { opacity: 0.5; cursor: not-allowed; }
+.anket-oy-alt .anket-not { flex: 1; margin: 0; }
+.anket-yorumlar { margin-top: 0.6rem; font-size: 0.84rem; }
+.anket-yorumlar summary { cursor: pointer; font-weight: 600; }
+.anket-yorumlar ul { margin: 0.4rem 0 0 1.1rem; display: grid; gap: 4px; }
+.anket-yorum-etiket { font-size: 0.72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(100, 116, 139, 0.18); }
+.anket-onay-kutu { display: flex !important; grid-template-columns: none; align-items: center; gap: 8px; font-weight: 500 !important; }
+/* Anket: yönetici düğmeleri, kurallar listesi, form satırı */
+.anket-yon-btn { background: rgba(100, 116, 139, 0.14); border: 1px solid var(--glass-border); color: inherit; border-radius: 8px; padding: 2px 8px; font-size: 0.72rem; cursor: pointer; }
+.anket-yon-btn:hover { background: rgba(99, 102, 241, 0.22); }
+.anket-gizle { margin-left: 6px; }
+.anket-gizli { color: var(--text-muted); font-size: 0.8rem; }
+.anket-kurallar { margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px dashed var(--glass-border); font-size: 0.86rem; }
+.anket-kurallar summary { cursor: pointer; font-weight: 700; }
+.anket-kurallar ol { margin: 0.5rem 0 0 1.2rem; display: grid; gap: 6px; }
+.anket-kural-soru { color: var(--text-secondary); font-size: 0.8rem; margin-left: 4px; }
+.anket-kural-meta { display: block; color: var(--text-muted); font-size: 0.74rem; }
+.anket-form-satir { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+@media (max-width: 560px) { .anket-form-satir { grid-template-columns: 1fr; } }

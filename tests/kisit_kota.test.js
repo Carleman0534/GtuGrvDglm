@@ -1,0 +1,109 @@
+/**
+ * ⚖️ Kısıt kotaları: haftalık en fazla 25 / 40 saat, güz ve bahar döneminde en fazla 15 hafta içi gün özel tarih.
+ * Dönemler akademik takvimden (donem_hazirlik.js AKADEMIK_TAKVIM); sınırı aşan kayıt engellenir.
+ */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createApp, ROOT } = require('./harness');
+const { buildFixture } = require('./fixture');
+
+const ARALIK = new Date(2026, 11, 15, 10, 0);   // 15 Aralık 2026 Salı (Güz dönemi)
+const DOSYALAR = ['bildirim_kurallari.js', 'atama_destek.js', 'logic.js', 'final_forecast_engine.js', 'donem_hazirlik.js'];
+
+function kur(mutate) {
+    const app = createApp({ now: ARALIK, files: DOSYALAR });
+    const fx = buildFixture();
+    if (mutate) mutate(fx);
+    app.setDB(fx);
+    app.raw('window.DB = DB;');
+    return { app, ad: fx.staff[0].name, fx };
+}
+const J = JSON.stringify;
+
+test('Dönemler akademik takvimden: Güz ders başı → sınav sonu, Bahar aynı şekilde', () => {
+    const { app } = kur();
+    const d = app.run('akademikDonemler()');
+    const guz = d.find(x => /Güz/.test(x.ad)), bahar = d.find(x => /Bahar/.test(x.ad));
+    assert.equal(guz.bas, '2026-09-21'); assert.equal(guz.bit, '2027-01-15');
+    assert.equal(bahar.bas, '2027-02-15'); assert.equal(bahar.bit, '2027-06-18');
+});
+
+test('Gün sayımı: hafta sonu, resmî tatil, mesai dışı saat ve dönem dışı tarih sayılmaz; aynı gün bir kez', () => {
+    const { app, ad } = kur(fx => {
+        fx.constraints = { [fx.staff[0].name]: [
+            { startDate: '2026-12-14', endDate: '2026-12-20', allDay: true },   // Pzt–Paz: 5 hafta içi gün
+            { date: '2026-12-16', start: '10:00', end: '11:00' },                // aynı gün: tekrar sayılmaz
+            { date: '2026-12-21', start: '15:00', end: '16:00' },                // birkaç saat: 1 gün
+            { date: '2026-12-22', start: '18:00', end: '21:00' },                // akşam: sayılmaz
+            { date: '2027-01-01', allDay: true },                                // yılbaşı tatili: sayılmaz
+            { date: '2027-02-01', allDay: true },                                // dönem arası: sayılmaz
+            { day: 1, allDay: true }                                             // haftalık: sayılmaz
+        ] };
+        fx.kisitArsivi = { [fx.staff[0].name]: [{ date: '2026-10-01', allDay: true }] };   // geçmiş: sayılır
+        fx.resmiTatiller = [{ tarih: '2027-01-01', ad: 'Yılbaşı' }];
+    });
+    const dd = app.run(`ozelGunDonemDurumu(${J(ad)})`);
+    assert.match(dd.ad, /Güz/);
+    assert.equal(dd.kullanilan, 7);
+    assert.equal(dd.kota, 15); assert.equal(dd.kalan, 8);
+});
+
+test('Kota: 15 günü aşan özel tarih engellenir; sınırda kalan ve dönem dışı serbest', () => {
+    const { app, ad } = kur(fx => {
+        // 2 hafta (10 hafta içi gün) + 1 hafta (5) = 15
+        fx.constraints = { [fx.staff[0].name]: [
+            { startDate: '2026-11-02', endDate: '2026-11-13', allDay: true },
+            { startDate: '2026-11-16', endDate: '2026-11-19', allDay: true }    // 4 gün → 14
+        ] };
+    });
+    const k = (c) => app.run(`ozelGunDonemKontrol(${J(ad)}, ${J(c)})`);
+    assert.equal(k({ date: '2026-11-20', allDay: true }).asiyor, false, '15. gün serbest');
+    const asim = k({ startDate: '2026-11-20', endDate: '2026-11-23', allDay: true });   // Cuma + Pzt = 2 gün → 16
+    assert.equal(asim.asiyor, true);
+    assert.deepEqual(asim.donemler.map(x => [x.once, x.sonra, x.yeni]), [[14, 16, 2]]);
+    assert.equal(k({ date: '2026-11-21', allDay: true }).asiyor, false, 'Cumartesi gün kullanmaz');
+    assert.equal(k({ date: '2026-11-10', allDay: true }).asiyor, false, 'zaten sayılmış gün yeni gün değil');
+    assert.equal(k({ date: '2027-07-05', allDay: true }).asiyor, false, 'yaz: dönem dışı');
+    assert.match(app.run(`kisitKotaAsimMetni(${J(ad)}, ${J({ startDate: '2026-11-20', endDate: '2026-11-23', allDay: true })})`), /16 gün özel tarih olur; dönem kotası 15 gün/);
+    // Yönetici kotayı kapatırsa serbest
+    app.raw('DB.kisitKotalari = { haftalikSaat: 25, ozelGunDonem: null };');
+    assert.equal(k({ startDate: '2026-11-20', endDate: '2026-11-23', allDay: true }).asiyor, false);
+});
+
+test('Haftalık kota metni: 25 saati aşan ekleme için açıklama, azaltan/sınırdaki için boş', () => {
+    const { app, ad } = kur(fx => { fx.constraints = { [fx.staff[0].name]: [1, 2, 3].map(day => ({ day, allDay: true })) }; });   // 24 sa
+    assert.match(app.run(`kisitKotaAsimMetni(${J(ad)}, ${J({ day: 4, start: '09:00', end: '12:00' })})`), /sınır 25 saat/);
+    assert.equal(app.run(`kisitKotaAsimMetni(${J(ad)}, ${J({ day: 4, start: '19:00', end: '21:00' })})`), '', 'akşam sayılmaz');
+});
+
+test('Ekleme akışları: kişi engellenir (onaya gitmez), yönetici uyarıyla istisna tanıyabilir', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const h = src.match(/async function handleProfileConstraintAdd\(\) \{[\s\S]*?\n}\n/)[0];
+    const i = h.indexOf('ozelGunDonemKontrol(staff.name, newConstraint)');
+    assert.ok(i > 0);
+    const blok = h.slice(i);
+    assert.ok(blok.indexOf('return;') < blok.indexOf('ozelGunTalepleri'), 'kota aşımı onaya gitmeden durur');
+    assert.ok(blok.indexOf('return;') < blok.indexOf('DB.constraints[staff.name].push'));
+    assert.equal((src.match(/kisitKotaAsimMetni\(staffName, newConstraint\)/g) || []).length, 2, 'iki yönetici ekleme yolu');
+});
+
+test('Yönetici penceresi: değer doğrulama, kayıt ve araç düğmesi', () => {
+    const app = createApp({ now: ARALIK, files: [...DOSYALAR, 'kisit_kota.js'] });
+    const fx = buildFixture();
+    app.setDB(fx);
+    app.raw('window.DB = DB;');
+    assert.deepEqual(app.run(`KisitKota.degerOku('20', 40)`), { deger: 20 });
+    assert.deepEqual(app.run(`KisitKota.degerOku('12,5', 40)`), { deger: 12.5 });
+    assert.deepEqual(app.run(`KisitKota.degerOku('', 40)`), { deger: null });
+    assert.ok(app.run(`KisitKota.degerOku('50', 40)`).hata);
+    assert.ok(app.run(`KisitKota.degerOku('-3', 40)`).hata);
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.match(html, /id="btn-nav-kisit-kotalari"[^>]*onclick="openKisitKotalari\(\)"/);
+    assert.match(html, /<script src="kisit_kota\.js\?v=/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), /'\.\/kisit_kota\.js'/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'arayuz_duzen.js'), 'utf8'), /'btn-nav-kisit-kotalari'/, 'Kısıtlar araç grubunda');
+});

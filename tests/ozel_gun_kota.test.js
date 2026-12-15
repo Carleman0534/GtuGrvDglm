@@ -128,9 +128,9 @@ test('Kişinin ekleme akışı ve rapor: (kota açılırsa) aşım onaya gider; 
 test('Özel tarih yüzdesi: dönemin hafta içi mesaisine göre; birkaç saatlik kısıt ve denk gelen sınav saati sayılır', () => {
     const { app, ad } = app0(fx => {
         fx.constraints = { [fx.staff[0].name]: [
-            { date: '2026-12-10', allDay: true },                                 // Perşembe: 7 sa
-            { startDate: '2026-12-14', endDate: '2026-12-18', allDay: true },     // 5 gün: 35 sa
-            { date: '2026-12-22', start: '12:00', end: '14:00' },                 // 12:00–12:30 + 13:30–14:00 = 1 sa (öğle arası hariç)
+            { date: '2026-12-10', allDay: true },                                 // Perşembe: 8 sa
+            { startDate: '2026-12-14', endDate: '2026-12-18', allDay: true },     // 5 gün: 40 sa
+            { date: '2026-12-22', start: '12:00', end: '14:00' },                 // 2 sa
             { date: '2026-12-26', allDay: true },                                 // Cumartesi: sayılmaz
             { date: '2026-05-04', allDay: true }                                  // başka dönem (Bahar): sayılmaz
         ] };
@@ -139,10 +139,10 @@ test('Özel tarih yüzdesi: dönemin hafta içi mesaisine göre; birkaç saatlik
     assert.deepEqual(app.run('donemTarihAraligi()'), { bas: '2026-09-14', bit: '2027-02-07', ad: '2026-2027 Güz' });
     const isGunu = app.run(`haftaIciIsGunleri('2026-09-14', '2027-02-07').length`);
     const o = app.run(`ozelTarihDegerlendirme(${JSON.stringify(ad)})`);
-    assert.equal(o.girilenDk, (7 + 35 + 1) * 60);
+    assert.equal(o.girilenDk, (8 + 40 + 2) * 60);
     assert.ok(o.etkinDk >= o.girilenDk, 'etkin ≥ girilen (denk gelen sınav saati dahil)');
     assert.equal(o.gunSayisi, 7); assert.equal(o.tumGun, 6);
-    assert.equal(o.toplamDk, isGunu * 7 * 60, 'dönemin iş günü × 7 saat');
+    assert.equal(o.toplamDk, isGunu * 8 * 60, 'dönemin iş günü × 8 saat');
     assert.equal(o.yuzde, Math.round(o.etkinDk / o.toplamDk * 1000) / 10);
     // Dönem tarih aralıkları
     assert.deepEqual(app.run(`donemTarihAraligi(new Date(2027, 2, 15))`), { bas: '2027-02-08', bit: '2027-07-10', ad: '2026-2027 Bahar' });

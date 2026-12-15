@@ -32,12 +32,12 @@ window.openKisitYogunlukRaporu = function () {
         const yuzde = Math.round(k.oran * 100);
         const kisitMetni = [k.haftalikSaat ? `Haftalık ${String(k.haftalikSaat).replace('.', ',')} sa` : '', k.tarihKisiti ? `${k.tarihKisiti} tarih` : '']
             .filter(Boolean).join(' · ') || '—';
-        // Mesai içi (Pzt–Cum 09:00–17:00, öğle arası hariç) haftalık kısıt ve yüzdesi
+        // Mesai içi (Pzt–Cum 09:00–17:00) haftalık kısıt ve yüzdesi
         const M = MESAI_KISIT;
         const mesaiSaat = String(Math.round(k.mesaiDk / 6) / 10).replace('.', ',');
         let mesaiEk = '';
         if (k.bekleyen) mesaiEk = `<span class="ky-durum" style="--ky-renk:#38bdf8;" title="${esc(k.bekleyen.gerekce)}">⏳ Onay bekliyor</span>`;
-        else if (k.mesaiEksik) mesaiEk = `<span class="ky-durum" style="--ky-renk:#ef4444;" title="${M.SINIR_SAAT} saat sınırını aşıyor; yönetici onayı yok">⚠️ Onaysız</span>`;
+        else if (k.mesaiEksik) mesaiEk = `<span class="ky-durum" style="--ky-renk:#ef4444;" title="${M.SINIR_SAAT} saat sınırını aşıyor: yeni kısıt ekleyemez, yalnızca azaltabilir">⛔ Sınır üstü</span>`;
         else if (k.gerekce) mesaiEk = `<span class="ky-durum" style="--ky-renk:#64748b;" title="${esc(k.gerekce)}">💬 ${k.gerekceOnayli ? 'Onaylı' : 'Gerekçeli'}</span>`;
         const girilenSaat = String(Math.round(k.mesaiGirilenDk / 6) / 10).replace('.', ',');
         const ekListe = (k.mesaiEkler || []).map(x => `${['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum'][x.day]} ${x.bas}–${x.bit}: ${x.neden}`).join('\n');
@@ -97,7 +97,7 @@ window.openKisitYogunlukRaporu = function () {
                 <div><span class="ky-ozet-sayi">${n(o.toplamPayAcigi)}</span><span>Kısıt yüzünden adil paydan eksik puan</span></div>
                 <div><span class="ky-ozet-sayi">${n(o.ortalamaDonemSonu)}</span><span>Ortalama dönem sonu puanı</span></div>
                 ${MESAI_KISIT.SINIR_SAAT
-                    ? `<div><span class="ky-ozet-sayi">${o.mesaiAsan}</span><span>⏰ Mesai içi ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşan${o.mesaiEksik ? ` (${o.mesaiEksik} onaysız)` : ''}</span></div>`
+                    ? `<div><span class="ky-ozet-sayi">${o.mesaiAsan}</span><span>⏰ Mesai içi ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşan</span></div>`
                     : `<div><span class="ky-ozet-sayi">%${String(o.ortMesaiYuzde).replace('.', ',')}</span><span>⏰ Ortalama mesai içi kısıt (${MESAI_KISIT.HAFTALIK_SAAT} saatin)</span></div>`}
                 <div><span class="ky-ozet-sayi">${o.son30Ekleyen}</span><span>＋ Son 30 günde kısıt ekleyen</span></div>
                 <div><span class="ky-ozet-sayi">${o.eskiDonemli}</span><span>📆 Geçen dönemden kısıtı olan</span></div>
@@ -114,14 +114,14 @@ window.openKisitYogunlukRaporu = function () {
             })()}
             ${kisitTalepleriHtml(r, esc)}
             ${o.mesaiEksik ? `<div class="ky-uyari" role="note" style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
-                <span>⚠️ <b>${o.mesaiEksik}</b> kişinin mesai içi haftalık kısıtı ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşıyor ve onaylı değil. Kısıtları silinmez; güncellemeleri ya da onaya göndermeleri istenir.</span>
+                <span>⚠️ <b>${o.mesaiEksik}</b> kişinin mesai içi haftalık kısıtı ${MESAI_KISIT.SINIR_SAAT} saat sınırını aşıyor. Kısıtları silinmez; yeni kısıt ekleyemezler, yalnızca azaltabilirler.</span>
                 <button type="button" class="btn-primary" style="padding:6px 12px; font-size:0.78rem;" onclick="kisitSiniriHaberVer()">📢 Bu kişilere haber ver</button>
             </div>` : ''}
             <div class="table-container" style="max-height:55vh; overflow:auto;">
                 <table class="ky-tablo" style="width:100%; font-size:0.8rem;">
                     <thead><tr>
                         <th>Kişi</th><th>Durum</th><th>Müsaitlik</th><th>Kısıtlar</th>
-                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} (öğle arası ${MESAI_KISIT.OGLE_BAS}–${MESAI_KISIT.OGLE_BIT} hariç) arasında sınava girilemeyen haftalık süre (${MESAI_KISIT.SINAV_DK} dk'lık sınavın sığmadığı boşluklar ve kısıtın denk geldiği sınav saatleri dahil) / ${MESAI_KISIT.HAFTALIK_SAAT} saat">Mesai içi kısıt (etkin)</th>
+                        <th title="Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT} ${MESAI_KISIT.OGLE_BAS ? `(öğle arası ${MESAI_KISIT.OGLE_BAS}–${MESAI_KISIT.OGLE_BIT} hariç) ` : ''}arasında sınava girilemeyen haftalık süre (${MESAI_KISIT.SINAV_DK} dk'lık sınavın sığmadığı boşluklar ve kısıtın denk geldiği sınav saatleri dahil) / ${MESAI_KISIT.HAFTALIK_SAAT} saat">Mesai içi kısıt (etkin)</th>
                         <th style="text-align:right;">Bugünkü puan</th>
                         <th style="text-align:right;" title="Kalan dönemde müsaitliğine göre beklenen pay / herkes eşit müsait olsaydı adil pay">Kalan pay / adil</th>
                         <th style="text-align:right;" title="Bugünkü puan + beklenen pay; altında ortalamadan fark">Dönem sonu</th>
@@ -399,7 +399,7 @@ window.kisitSiniriHaberVer = function () {
     if (!confirm(`${kisiler.length} kişiye "kısıtlarınızı güncelleyin" bildirimi gönderilsin mi?\n\n${kisiler.map(k => '• ' + k.ad).join('\n')}`)) return;
     const gun = new Date().toISOString().slice(0, 10);
     const bc = kisitDuyurusu(kisiler.map(k => k.id), '⏰ Kısıtlarınızı gözden geçirin',
-        `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak mesai içi (Pzt–Cum ${M.BAS}–${M.BIT}) haftalık kısıt sınırınız ${M.SINIR_SAAT} saattir; kayıtlı kısıtlarınız bunu aşıyor. Lütfen "Kısıt Ayarlarım"dan güncelleyin ya da "Kısıtları Kaydet"e basıp gerekçenizle yönetici onayına gönderin.`,
+        `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak mesai içi (Pzt–Cum ${M.BAS}–${M.BIT}) haftalık kısıt sınırınız ${M.SINIR_SAAT} saattir; kayıtlı kısıtlarınız bunu aşıyor. Yeni kısıt ekleyemezsiniz; lütfen "Kısıt Ayarlarım"dan azaltıp kaydedin.`,
         `bc_kisit_siniri_${gun}`);
     if (!bc) { showToast('Bugün bu bildirim zaten gönderildi.', 'info'); return; }
     if (typeof logAction === 'function') logAction('admin', 'Kısıt Sınırı Bildirimi', `${kisiler.length} kişiye mesai içi kısıt sınırı bildirimi gönderildi.`);

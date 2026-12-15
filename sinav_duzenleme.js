@@ -284,7 +284,7 @@ window.sabitGozetmenDegistir = function (examId, staffId, ctxArg) {
 // ---- Herkesin kısıt yüzdeleri ("Kısıt Ayarlarım", tüm kullanıcılar görür) ----
 /**
  * Her aktif gözetmen için:
- *   - Mesai içi kısıt: Pzt–Cum 09:00–17:00 (öğle arası hariç) 35 saatin yüzdesi (sınava girilemeyen süre dahil)
+ *   - Mesai içi kısıt: Pzt–Cum 09:00–17:00 haftada 40 saatin yüzdesi (sınava girilemeyen süre dahil)
  *   - Genel kısıt: gelecek sınav oturumlarının yüzde kaçına giremiyor
  * Bölüm ortalaması ilk satırda; kişinin kendi satırı vurgulanır.
  */
@@ -308,7 +308,7 @@ function kisitYuzdeTablosuCiz(benimId) {
     };
     kutu.innerHTML = `
         <summary>📊 Herkesin kısıt yüzdeleri <span class="kyt-ozet">bölüm ortalaması: haftalık %${n(r.ozet.ortMesaiYuzde)} · özel tarih %${n(r.ozet.ortOzelTarihYuzde)} · genel %${n(r.ozet.ortGenelKisitYuzde)}</span></summary>
-        <div class="kyt-not">Mesai içi: Pzt–Cum ${M.BAS}–${M.BIT} (öğle arası ${M.OGLE_BAS}–${M.OGLE_BIT} hariç) haftalık ${M.HAFTALIK_SAAT} saatin yüzde kaçında sınava girilemiyor. Kısıtın denk geldiği sınav saatleri (ör. 16:00 kısıtı 14:30 ve 15:00 sınavlarını engeller) ve ${M.SINAV_DK} dakikalık sınavın sığmadığı boşluklar da sayılır.
+        <div class="kyt-not">Mesai içi: Pzt–Cum ${M.BAS}–${M.BIT}${M.OGLE_BAS ? ` (öğle arası ${M.OGLE_BAS}–${M.OGLE_BIT} hariç)` : ''} haftalık ${M.HAFTALIK_SAAT} saatin yüzde kaçında sınava girilemiyor. Kısıtın denk geldiği sınav saatleri (ör. 16:00 kısıtı 14:30 ve 15:00 sınavlarını engeller) ve ${M.SINAV_DK} dakikalık sınavın sığmadığı boşluklar da sayılır.
             Özel tarih: ${esc(r.ozet.donem)} döneminin hafta içi mesai saatlerinin (resmî tatiller hariç) yüzde kaçı özel tarih kısıtıyla kapalı (birkaç saatlik kısıtlar dahil; kota yok).
             Genel: dönemin kalan sınav oturumlarının yüzde kaçına girilemiyor (akşam, hafta sonu ve izin/rapor tarihleri dahil).</div>
         <div class="table-container"><table class="kyt-tablo">

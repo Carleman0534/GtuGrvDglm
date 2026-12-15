@@ -1,6 +1,6 @@
 /**
  * ⏰ Mesai içi haftalık kısıt ve yeni personel başlangıç puanı.
- *   Pzt–Cum 09:00–17:00, öğle arası 12:30–13:30 hariç (haftada 35 saat); sınır yok, kısıt 35 saatin yüzdesi.
+ *   Pzt–Cum 09:00–17:00 (haftada 40 saat, öğle arası düşülmez); en fazla 25 saat (yönetici ayarı), fazlası kaydedilmez.
  * Saat: 8 Kasım 2026 12:00 (yerel) — fixture.js
  */
 'use strict';
@@ -18,58 +18,66 @@ const ORNEK_15 = [   // 4 sa ders verme + 9 sa kendi dersleri + 2 sa danışman 
     { day: 3, start: '13:30', end: '17:30' }, { day: 4, start: '08:30', end: '12:30' }, { day: 5, start: '10:00', end: '12:00' }
 ];
 
-test('Mesai içi saat: yalnızca Pzt–Cum 09:00–17:00, öğle arası hariç; çakışma, akşam, hafta sonu ve tarih kısıtı sayılmaz', () => {
+test('Mesai içi saat: yalnızca Pzt–Cum 09:00–17:00 (öğle arası dahil); çakışma, akşam, hafta sonu ve tarih kısıtı sayılmaz', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
     // 2 + 3 + (13:30–17:00) 3.5 + (09:00–12:30) 3.5 + 2
     assert.equal(saat(app, ORNEK_15), 14);
-    assert.equal(saat(app, [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '11:00', end: '13:00' }]), 3.5, 'çakışma bir kez; 12:30–13:00 öğle arası');
-    assert.equal(saat(app, [{ day: 1, start: '12:00', end: '14:00' }]), 1, 'öğle arası (12:30–13:30) sayılmaz');
+    assert.equal(saat(app, [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '11:00', end: '13:00' }]), 4, 'çakışma bir kez sayılır');
+    assert.equal(saat(app, [{ day: 1, start: '12:00', end: '14:00' }]), 2, 'öğle arası da mesaiye sayılır');
     assert.equal(saat(app, [{ day: 2, start: '17:00', end: '21:00' }]), 0, '17:00 sonrası mesai dışı');
     assert.equal(saat(app, [{ day: 2, start: '07:00', end: '09:00' }]), 0, '09:00 öncesi mesai dışı');
     assert.equal(saat(app, [{ day: 6, allDay: true }, { day: 0, start: '09:00', end: '17:00' }]), 0, 'hafta sonu');
     assert.equal(saat(app, [{ date: '2026-11-20', allDay: true }, { startDate: '2026-11-21', endDate: '2026-11-25', allDay: true }]), 0, 'tek seferlik tarihler');
-    assert.equal(saat(app, [{ day: 1, allDay: true }]), 7, 'tüm gün = 7 sa mesai');
-    assert.equal(saat(app, [1, 2, 3, 4, 5].map(day => ({ day, start: '00:00', end: '23:59' }))), 35);
-    assert.equal(app.run('mesaiYuzdesi(14 * 60)'), 40, '14 saat = 35 saatin %40\'ı');
-    assert.equal(app.run('mesaiYuzdesi(35 * 60)'), 100);
+    assert.equal(saat(app, [{ day: 1, allDay: true }]), 8, 'tüm gün = 8 sa mesai');
+    assert.equal(saat(app, [1, 2, 3, 4, 5].map(day => ({ day, start: '00:00', end: '23:59' }))), 40);
+    assert.equal(app.run('mesaiYuzdesi(14 * 60)'), 35, '14 saat = 40 saatin %35\'i');
+    assert.equal(app.run('mesaiYuzdesi(40 * 60)'), 100);
 });
 
-test('Sınır yok: her kısıt serbest, onay gerekmez', () => {
+test('Sınır: 40 saatin en fazla 25 saati; yönetici ayarıyla değişir ya da kapanır', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
+    app.raw('window.DB = DB;');
     const d = (sa) => app.run(`mesaiKisitDurumu(${sa * 60})`);
-    [0, 15, 20, 20.5, 35].forEach(sa => assert.equal(d(sa), 'serbest', `${sa} saat`));
-    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '09:00', BIT: '17:00', OGLE_BAS: '12:30', OGLE_BIT: '13:30', HAFTALIK_SAAT: 35, SINIR_SAAT: null, SINAV_DK: 120, SLOT_MIN_ADET: 5 });
-    assert.deepEqual(app.run('mesaiAraliklari()'), [[540, 750], [810, 1020]]);
-    // Sınır yeniden açılırsa eski davranış: üstü onay ister
-    app.raw('MESAI_KISIT.SINIR_SAAT = 20;');
+    [0, 15, 24.5, 25].forEach(sa => assert.equal(d(sa), 'serbest', `${sa} saat`));
+    assert.equal(d(25.5), 'onay', '25 saatin üstü sınır aşımı');
+    assert.deepEqual(app.run('MESAI_KISIT'), { BAS: '09:00', BIT: '17:00', OGLE_BAS: null, OGLE_BIT: null, HAFTALIK_SAAT: 40, SINIR_SAAT: 25, SINAV_DK: 120, SLOT_MIN_ADET: 5 });
+    assert.deepEqual(app.run('mesaiAraliklari()'), [[540, 1020]]);
+    // Yönetici ayarı (DB.kisitKotalari)
+    app.raw('DB.kisitKotalari = { haftalikSaat: 20, ozelGunDonem: 15 };');
     assert.equal(d(20), 'serbest'); assert.equal(d(20.5), 'onay');
+    app.raw('DB.kisitKotalari = { haftalikSaat: null, ozelGunDonem: null };');
+    assert.equal(d(40), 'serbest', 'boş = sınır yok');
+    assert.equal(app.run('OZEL_GUN.DONEM_KOTA'), null);
+    app.raw('delete DB.kisitKotalari;');
+    assert.deepEqual(app.run('kisitKotalariniUygula()'), { haftalikSaat: 25, ozelGunDonem: 15 }, 'ayar yoksa varsayılan');
 });
 
-test('Rapor: sınır yokken kimse işaretlenmez; mesai ve genel kısıt yüzdeleri hesaplanır', () => {
+test('Rapor: 25 saati aşan işaretlenir; mesai ve genel kısıt yüzdeleri hesaplanır', () => {
     const app = createApp({ now: NOW });
     const fx = buildFixture();
     const ad = (i) => fx.staff[i].name;
-    const UC_GUN = [1, 2, 3].map(day => ({ day, allDay: true }));   // 27 sa
+    const UC_GUN = [1, 2, 3].map(day => ({ day, allDay: true }));   // 24 sa: sınır içinde
     fx.constraints = {
-        [ad(0)]: ORNEK_15,                                                         // 15: serbest
-        [ad(1)]: [{ day: 1, allDay: true }, { day: 2, allDay: true }],             // 18: serbest
-        [ad(2)]: UC_GUN,                                                           // 27: onaysız
-        [ad(3)]: UC_GUN,                                                           // 27: yalnızca gerekçe (onay yok)
-        [ad(4)]: UC_GUN                                                            // 27: onaylı
+        [ad(0)]: ORNEK_15,                                                         // 14: serbest
+        [ad(1)]: [{ day: 1, allDay: true }, { day: 2, allDay: true }],             // 16: serbest
+        [ad(2)]: UC_GUN,                                                           // 24: serbest
+        [ad(3)]: [1, 2, 3, 4].map(day => ({ day, allDay: true })),                 // 32: sınır üstü
+        [ad(4)]: UC_GUN                                                            // 24: serbest
     };
     fx.kisitGerekceleri = { [ad(3)]: { gerekce: 'Ders yükü' }, [ad(4)]: { gerekce: 'Ders yükü', onaylayan: 'Yönetici', dakika: 1620 } };
     app.setDB(fx);
     const r = app.run('kisitYogunlukRaporu()');
     const k = (i) => r.kisiler.find(x => x.ad === ad(i));
     assert.equal(k(0).mesaiGirilenDk, 840); assert.ok(k(0).mesaiDk >= 840, 'etkin ≥ girilen');
-    assert.equal(k(0).mesaiGirilenYuzde, 40);
-    assert.equal(k(1).mesaiDk, 840); assert.equal(k(1).mesaiYuzde, 40, 'iki tam gün = 14 sa = %40');
-    assert.equal(k(2).mesaiYuzde, 60, 'üç tam gün = 21 sa = %60');
-    [0, 1, 2, 3, 4].forEach(i => { assert.equal(k(i).mesaiDurum, 'serbest'); assert.equal(k(i).mesaiEksik, false); });
-    assert.equal(r.ozet.mesaiAsan, 0);
-    assert.equal(r.ozet.mesaiEksik, 0);
+    assert.equal(k(0).mesaiGirilenYuzde, 35);
+    assert.equal(k(1).mesaiDk, 960); assert.equal(k(1).mesaiYuzde, 40, 'iki tam gün = 16 sa = %40');
+    assert.equal(k(2).mesaiYuzde, 60, 'üç tam gün = 24 sa = %60');
+    [0, 1, 2, 4].forEach(i => { assert.equal(k(i).mesaiDurum, 'serbest'); assert.equal(k(i).mesaiEksik, false); });
+    assert.equal(k(3).mesaiDurum, 'onay'); assert.equal(k(3).mesaiEksik, true, '32 sa: sınır üstü');
+    assert.equal(r.ozet.mesaiAsan, 1);
+    assert.equal(r.ozet.mesaiEksik, 1);
     // Genel kısıt: gelecek oturumların yüzde kaçına giremiyor (0–100)
     assert.ok(r.kisiler.every(x => x.genelKisitYuzde >= 0 && x.genelKisitYuzde <= 100));
     assert.ok(k(2).genelKisitYuzde >= k(0).genelKisitYuzde, 'daha çok kısıtlı → genel yüzde düşmez');
@@ -86,17 +94,17 @@ const etkin = (app, k) => app.run(`(() => { const r = mesaiEtkinDegerlendirme(${
 test('Etkin saat: kısıtı bölmek avantaj sağlamaz (kısa boşluk ve denk gelen sınav saati sayılır)', () => {
     const app = createApp({ now: NOW });
     app.setDB(buildFixture());
-    // 13:00–14:00 (öğle arası sonrası 13:30–14:00) + 15:00–16:30; 15:00 kısıtı 13:30 sınavına (13:30–15:30) denk gelir
-    const bolunmus = etkin(app, [{ day: 2, start: '13:00', end: '14:00' }, { day: 2, start: '15:00', end: '16:30' }]);
+    // 13:30–14:00 + 15:00–16:30; 15:00 kısıtı 13:30 sınavına (13:30–15:30) denk gelir
+    const bolunmus = etkin(app, [{ day: 2, start: '13:30', end: '14:00' }, { day: 2, start: '15:00', end: '16:30' }]);
     assert.equal(bolunmus.g, 2); assert.equal(bolunmus.e, 3, '13:30–16:30');
     const tek = etkin(app, [{ day: 2, start: '13:30', end: '16:30' }]);
     assert.equal(tek.g, 3); assert.equal(tek.e, 3, 'dürüst tek parça kısıt değişmez');
     assert.ok(bolunmus.e >= tek.e, 'bölünmüş hali daha az sayılmaz');
-    // Saf boşluk kuralı (sınav saati listesi boş: yalnızca A kuralı); öğle arası sayılmaz
+    // Saf boşluk kuralı (sınav saati listesi boş: yalnızca A kuralı)
     const bosluk = app.run(`(() => { const r = mesaiEtkinDegerlendirme([{ day: 1, start: '11:00', end: '11:30' }, { day: 1, start: '12:00', end: '12:30' }], []); return { e: r.etkinDk / 60, ek: r.ekler }; })()`);
     assert.equal(bosluk.e, 1.5, '11:00–12:30 (boşluk 30 dk < 120)');
     assert.ok(bosluk.ek.some(x => /kısa boşluk/.test(x.neden)));
-    assert.equal(app.run(`mesaiEtkinDegerlendirme([{ day: 1, start: '09:00', end: '10:00' }, { day: 1, start: '12:00', end: '13:00' }], []).etkinDk`) / 60, 1.5, '120 dk boşluk sayılmaz; 12:30–13:00 öğle arası');
+    assert.equal(app.run(`mesaiEtkinDegerlendirme([{ day: 1, start: '09:00', end: '10:00' }, { day: 1, start: '12:00', end: '13:00' }], []).etkinDk`) / 60, 2, '120 dk boşluk sayılmaz');
 });
 
 test('Etkin saat: sınav saatinin hemen arkasından başlayan kısıt o sınav saatinden sayılır', () => {
@@ -194,19 +202,20 @@ test('Yönetici reddi: kısıtlar değişmez, neden kişiye iletilir', () => {
     assert.deepEqual(bc.target, ['3']); assert.match(bc.message, /Ders programınızla uyuşmuyor/);
 });
 
-test('"Bu kişilere haber ver": sınır yokken kimseye gitmez; sınır açılırsa yalnızca aşıp onaylı olmayanlara, günde bir kez', () => {
-    const UC_GUN = [1, 2, 3].map(day => ({ day, allDay: true }));   // 27 sa
+test('"Bu kişilere haber ver": sınır kapalıyken kimseye gitmez; açıkken yalnızca aşıp onaylı olmayanlara, günde bir kez', () => {
+    const UC_GUN = [1, 2, 3, 4].map(day => ({ day, allDay: true }));   // 32 sa
     const { app, fx } = yoneticiApp(fx => {
         fx.constraints = {
             [fx.staff[0].name]: UC_GUN,                                       // onaysız
-            [fx.staff[1].name]: [1, 2].map(day => ({ day, allDay: true })),   // 18 sa: sınır içinde
+            [fx.staff[1].name]: [1, 2].map(day => ({ day, allDay: true })),   // 16 sa: sınır içinde
             [fx.staff[2].name]: UC_GUN                                        // onaylı
         };
-        fx.kisitGerekceleri = { [fx.staff[2].name]: { gerekce: 'Lab', onaylayan: 'Yönetici', dakika: 1620 } };
+        fx.kisitGerekceleri = { [fx.staff[2].name]: { gerekce: 'Lab', onaylayan: 'Yönetici', dakika: 1920 } };
+        fx.kisitKotalari = { haftalikSaat: null, ozelGunDonem: 15 };
     });
     app.raw('kisitSiniriHaberVer()');
-    assert.equal(app.run(`(DB.adminBroadcasts || []).filter(b => b.kaynak === 'kisit_siniri').length`), 0, 'sınır yok: haber verilecek kimse yok');
-    app.raw('MESAI_KISIT.SINIR_SAAT = 20; kisitSiniriHaberVer()');
+    assert.equal(app.run(`(DB.adminBroadcasts || []).filter(b => b.kaynak === 'kisit_siniri').length`), 0, 'sınır kapalı: haber verilecek kimse yok');
+    app.raw('DB.kisitKotalari = { haftalikSaat: 20, ozelGunDonem: 15 }; kisitSiniriHaberVer()');
     const bcs = app.run(`DB.adminBroadcasts.filter(b => b.kaynak === 'kisit_siniri')`);
     assert.equal(bcs.length, 1);
     assert.deepEqual(bcs[0].target, [String(fx.staff[0].id)]);
@@ -215,20 +224,25 @@ test('"Bu kişilere haber ver": sınır yokken kimseye gitmez; sınır açılır
     assert.equal(app.run(`DB.adminBroadcasts.filter(b => b.kaynak === 'kisit_siniri').length`), 1, 'aynı gün ikinci kez gönderilmez');
 });
 
-test('Kişinin kaydı (sınır açılırsa): sınır üstü gerekçeyle onaya gider ve eski kısıtları değiştirmez', () => {
+test('Kişinin kaydı: sınır üstü kaydedilmez (onaya da gitmez); azaltan kayıt serbest; dondurma onayı sürer', () => {
     const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const m = src.match(/window\.vcgSaveAll = async function\(\) \{[\s\S]*?\n\};/);
     assert.ok(m, 'vcgSaveAll bulunamadı');
     const f = m[0];
     assert.match(f, /mesaiKisitDurumu\(dk\)/);
-    assert.match(f, /const sinirAsimi = durum === 'onay' && !onayliSinirIcinde;/);
-    assert.match(f, /if \(sinirAsimi \|\| dondurmaEk\)[\s\S]*?kisitGerekcesiIste\(dk, true/);
-    // Onay talebinde DB.constraints yazılmadan önce return
-    const onay = f.slice(f.indexOf('if (sinirAsimi || dondurmaEk)'));
-    assert.ok(onay.indexOf('return;') < onay.indexOf('DB.constraints[staff.name] ='), 'onay talebinde kısıtlar değişmez');
+    const engel = f.indexOf("if (durum === 'onay' && dk > oncekiDk)");
+    assert.ok(engel > 0, 'sınır üstü engeli');
+    assert.match(f, /const oncekiDk = mesaiEtkinKisitDakika\(oldConstraints\.filter/);
+    const blok = f.slice(engel);
+    assert.ok(blok.indexOf('return;') < blok.indexOf('DB.constraints[staff.name] ='), 'engelde kısıtlar değişmez');
+    assert.ok(blok.indexOf('return;') < blok.indexOf('kisitOnayBekleyen'), 'engelde onaya da gitmez');
+    assert.match(f, /const sinirAsimi = false;/);
+    // Dondurma dönemindeki ekleme yine onaya gider
+    assert.match(f, /if \(dondurmaEk\)[\s\S]*?kisitGerekcesiIste\(dk, true/);
     assert.match(f, /DB\.kisitOnayBekleyen\[staff\.name\] = \{ staffId: staff\.id, kisitlar: haftalik/);
-    // Yöneticinin onayladığı süreyi aşmayan değişiklik yeniden onaya gitmez
-    assert.match(f, /onayliSinirIcinde = durum === 'onay' && onayli && onayli\.onaylayan && dk <= \(onayli\.dakika \|\| 0\)/);
+    // Formdan tek haftalık kısıt eklerken de sınır
+    const h = src.match(/async function handleProfileConstraintAdd\(\) \{[\s\S]*?\n}\n/)[0];
+    assert.match(h, /mesaiKisitDurumu\(sonra\) === 'onay' && sonra > once/);
     // Kişiye gösterilen kısa metin
     assert.match(src, /Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız \$\{M\.SINIR_SAAT\} saattir/);
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -274,7 +288,7 @@ test('Yeni personel: en düşük puandan başlar; yöneticinin girdiği taban pu
 test('Herkesin kısıt yüzdeleri tablosu: herkes görür, bölüm ortalaması ve kişinin kendi satırı', () => {
     const app = createApp({ now: NOW, files: ['bildirim_kurallari.js', 'atama_destek.js', 'logic.js', 'final_forecast_engine.js', 'sinav_duzenleme.js'] });
     const fx = buildFixture();
-    fx.constraints = { [fx.staff[0].name]: [1, 2, 3].map(day => ({ day, allDay: true })) };   // 21 sa = %60
+    fx.constraints = { [fx.staff[0].name]: [1, 2, 3].map(day => ({ day, allDay: true })) };   // 24 sa = %60
     app.setDB(fx);
     const kutu = app.addElement('kisit-yuzde-tablosu');
     kutu.classList.add('hidden');
@@ -282,17 +296,18 @@ test('Herkesin kısıt yüzdeleri tablosu: herkes görür, bölüm ortalaması v
     assert.equal(kutu.classList.contains('hidden'), false);
     assert.match(kutu.innerHTML, /Herkesin kısıt yüzdeleri/);
     assert.match(kutu.innerHTML, /Bölüm ortalaması/);
-    assert.match(kutu.innerHTML, /%60<\/strong> <span class="kyt-alt">\(21 sa\)/);
+    assert.match(kutu.innerHTML, /%60<\/strong> <span class="kyt-alt">\(24 sa\)/);
     assert.match(kutu.innerHTML, /class="kyt-ben"[\s\S]*?siz<\/span>/);
-    assert.match(kutu.innerHTML, /öğle arası 12:30–13:30 hariç/);
+    assert.match(kutu.innerHTML, /haftalık 40 saatin/);
+    assert.doesNotMatch(kutu.innerHTML, /öğle arası/);
     assert.match(kutu.innerHTML, /Özel tarihler \(dönem\)/, 'özel tarih sütunu');
     assert.match(kutu.innerHTML, /özel tarih %/, 'özetde özel tarih ortalaması');
 });
 
-test('Esneklik puanı = 100 − mesai içi kısıt yüzdesi (35 saat üzerinden)', () => {
+test('Esneklik puanı = 100 − mesai içi kısıt yüzdesi (40 saat üzerinden)', () => {
     const app = createApp({ now: NOW });
     const fx = buildFixture();
-    fx.constraints = { [fx.staff[0].name]: [1, 2].map(day => ({ day, allDay: true })) };   // 14 sa = %40
+    fx.constraints = { [fx.staff[0].name]: [1, 2].map(day => ({ day, allDay: true })) };   // 16 sa = %40
     app.setDB(fx);
     assert.equal(app.run(`calculateAvailabilityScore(${fx.staff[0].id})`), 60);
     assert.equal(app.run(`calculateAvailabilityScore(${fx.staff[1].id})`), 100, 'kısıtı yok');

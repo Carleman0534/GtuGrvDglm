@@ -2830,6 +2830,9 @@ function addConstraint() {
         // Tam tarih (YYYY-AA-GG) saklanır; yılsız AA-GG her yıl tekrar çakışıyor ve yıl başında hemen siliniyordu
     }
 
+    // Kota aşımı: kişinin kendisi ekleyemez; yönetici istisna olarak ekleyebilir (onaylarsa)
+    { const asim = typeof kisitKotaAsimMetni === 'function' ? kisitKotaAsimMetni(staffName, newConstraint) : '';
+      if (asim && !confirm(`⚠️ Kota aşılıyor\n\n${asim}\n\nKişi bunu kendisi ekleyemez. Yönetici olarak istisna tanıyıp yine de eklensin mi?`)) return; }
     if (!DB.constraints[staffName]) DB.constraints[staffName] = [];
     kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [...DB.constraints[staffName], newConstraint], 'Yönetici: kısıt ekleme', 'Yönetici');
     DB.constraints[staffName].push(newConstraint);
@@ -5636,7 +5639,7 @@ function renderStats() {
         const o = ozelTarihDegerlendirme(ad);
         const v = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
         const renk = o.yuzde >= 10 ? '#ef4444' : (o.yuzde >= 5 ? '#f59e0b' : 'var(--text-muted)');
-        return `<span style="white-space:nowrap; font-weight:700; color:${renk};" title="${o.donem}: dönemin hafta içi mesai saatlerinin (09:00–17:00, öğle arası ve resmî tatiller hariç) yüzde kaçı özel tarih kısıtıyla kapalı${o.tumGun ? ` · ${o.tumGun} tüm gün` : ''}">%${v(o.yuzde)}</span> <span style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">(${o.gunSayisi} gün, ${v(o.etkinDk / 60)} sa)</span>`;
+        return `<span style="white-space:nowrap; font-weight:700; color:${renk};" title="${o.donem}: dönemin hafta içi mesai saatlerinin (09:00–17:00, resmî tatiller hariç) yüzde kaçı özel tarih kısıtıyla kapalı${o.tumGun ? ` · ${o.tumGun} tüm gün` : ''}">%${v(o.yuzde)}</span> <span style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">(${o.gunSayisi} gün, ${v(o.etkinDk / 60)} sa)</span>`;
     };
     // 2. Detayli Tablo
     const tbody = document.querySelector('#table-staff-stats tbody');
@@ -5666,7 +5669,7 @@ function renderStats() {
                     const o = gorevGelmeOlasiliklari(s.id);
                     const rozet = (v, ipucu) => `<span class="badge" title="${ipucu}" style="background: ${getScoreColor(v)}22; color: ${getScoreColor(v)}; border: 1px solid ${getScoreColor(v)}44; font-weight: 700;">%${v}</span>`;
                     return `<td>${rozet(o.genel, 'Dönemin kalan sınav oturumlarının yüzde kaçına girebiliyor (akşam, hafta sonu ve izin/rapor dahil tüm kısıtlar)')}</td>
-                <td>${rozet(o.mesai, 'Pzt–Cum 09:00–17:00 (öğle arası hariç) 35 saatin yüzde kaçında müsait')}</td>
+                <td>${rozet(o.mesai, 'Pzt–Cum 09:00–17:00 (haftada 40 saat) yüzde kaçında müsait')}</td>
                 <td>${ozelTarihHucresi(s.name)}</td>`;
                 })()}
             `;
@@ -5974,6 +5977,9 @@ window.saveStaffConstraintAdmin = async function() {
         newConstraint.endDate = endDate;
     }
 
+    // Kota aşımı: kişinin kendisi ekleyemez; yönetici istisna olarak ekleyebilir (onaylarsa)
+    { const asim = typeof kisitKotaAsimMetni === 'function' ? kisitKotaAsimMetni(staffName, newConstraint) : '';
+      if (asim && !confirm(`⚠️ Kota aşılıyor\n\n${asim}\n\nKişi bunu kendisi ekleyemez. Yönetici olarak istisna tanıyıp yine de eklensin mi?`)) return; }
     kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [...DB.constraints[staffName], newConstraint], 'Yönetici: kısıt ekleme', 'Yönetici');
     DB.constraints[staffName].push(newConstraint);
     saveToLocalStorage();
@@ -11603,14 +11609,15 @@ function vcgMesaiOzetGuncelle() {
     const durum = mesaiKisitDurumu(dk);
     vcgEtkinHucreleriIsaretle(degerlendirme);
     const M = MESAI_KISIT;
-    // Sınır yok: kısıt, haftalık mesainin (Pzt–Cum 09:00–17:00, öğle arası hariç 35 saat) yüzdesi olarak gösterilir
-    const toplamSaat = M.HAFTALIK_SAAT || 35;
-    const yuzde = Math.min(100, Math.round(dk / 60 / toplamSaat * 100));
+    // Kısıt, haftalık mesainin (Pzt–Cum 09:00–17:00, 40 saat) yüzdesi olarak da gösterilir
+    const toplamSaat = M.HAFTALIK_SAAT || 40;
+    // Çubuk sınıra göre dolar (sınır yoksa haftalık mesaiye göre)
+    const yuzde = Math.min(100, Math.round(dk / 60 / (M.SINIR_SAAT || toplamSaat) * 100));
     const yuzdeMetni = String(mesaiYuzdesi(dk)).replace('.', ',');
     const metin = M.SINIR_SAAT
         ? (durum === 'onay'
-            ? `Sınırı aşıyor: fazlası için yönetici onayı gerekir. Onaylanana kadar mevcut kısıtlarınız geçerlidir.`
-            : `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız ${M.SINIR_SAAT} saattir.`)
+            ? `⛔ Sınırı aşıyor: ${saatYaz(dk - M.SINIR_SAAT * 60)} saat azaltmadan kaydedemezsiniz.`
+            : `Ders saatiniz, kendi dersleriniz ve danışman görüşmeleriniz hesaba katılarak sınırınız ${M.SINIR_SAAT} saattir (kalan ${saatYaz(M.SINIR_SAAT * 60 - dk)} sa); fazlası kaydedilmez.`)
         : `Kısıtınızı ihtiyacınıza göre girebilirsiniz; sınır yoktur. Yüzdeniz herkesin görebildiği tabloda yer alır.`;
     const myStaffId = localStorage.getItem('myStaffId');
     const staff = (DB.staff || []).find(s => String(s.id) === String(myStaffId));
@@ -11622,7 +11629,7 @@ function vcgMesaiOzetGuncelle() {
         const kd = mesaiKisitDurumu(kayitliDk);
         const g = DB.kisitGerekceleri && DB.kisitGerekceleri[staff.name];
         if (M.SINIR_SAAT && kd === 'onay' && !(g && g.onaylayan)) {
-            kayitliUyari = `<div class="kmo-bekleyen" style="color:#f87171;">⚠️ Kayıtlı kısıtlarınız ${saatYaz(kayitliDk)} saat; ${M.SINIR_SAAT} saat sınırını aşıyor. Lütfen güncelleyin ya da "Kısıtları Kaydet"e basıp onaya gönderin.</div>`;
+            kayitliUyari = `<div class="kmo-bekleyen" style="color:#f87171;">⚠️ Kayıtlı kısıtlarınız ${saatYaz(kayitliDk)} saat; ${M.SINIR_SAAT} saat sınırını aşıyor. Yeni kısıt ekleyemezsiniz; azaltarak kaydedebilirsiniz.</div>`;
         }
     }
     // Dondurma ve eski dönem bilgilendirmeleri
@@ -11633,9 +11640,9 @@ function vcgMesaiOzetGuncelle() {
     kutu.className = `kisit-mesai-ozet durum-${durum}`;
     if (typeof kisitYuzdeTablosuCiz === 'function') { try { kisitYuzdeTablosuCiz(staff ? staff.id : null); } catch (e) { /* tablo isteğe bağlı */ } }
     kutu.innerHTML = `
-        <div class="kmo-ust"><strong>⏰ Mesai içi haftalık kısıt: ${saatYaz(dk)} / ${toplamSaat} sa (%${yuzdeMetni})</strong>${dk > girilenDk ? ` <span class="kmo-girilen">(girdiğiniz ${saatYaz(girilenDk)} sa)</span>` : ''}</div>
-        <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${toplamSaat * 60}" aria-valuenow="${dk}" aria-label="Mesai içi kısıt yüzde ${yuzdeMetni}"><span style="width:${yuzde}%"></span></div>
-        <div class="kmo-alt">${metin} Pzt–Cum ${M.BAS}–${M.BIT} (öğle arası ${M.OGLE_BAS}–${M.OGLE_BIT} hariç) sayılır; akşam, hafta sonu ve izin/rapor tarihleri sayılmaz.</div>
+        <div class="kmo-ust"><strong>⏰ Mesai içi haftalık kısıt: ${saatYaz(dk)} / ${M.SINIR_SAAT ? `en fazla ${M.SINIR_SAAT}` : toplamSaat} sa</strong> <span class="kmo-girilen">(${toplamSaat} saatlik mesainin %${yuzdeMetni})</span>${dk > girilenDk ? ` <span class="kmo-girilen">(girdiğiniz ${saatYaz(girilenDk)} sa)</span>` : ''}</div>
+        <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${(M.SINIR_SAAT || toplamSaat) * 60}" aria-valuenow="${dk}" aria-label="Mesai içi kısıt yüzde ${yuzdeMetni}"><span style="width:${yuzde}%"></span></div>
+        <div class="kmo-alt">${metin} Pzt–Cum ${M.BAS}–${M.BIT}${M.OGLE_BAS ? ` (öğle arası ${M.OGLE_BAS}–${M.OGLE_BIT} hariç)` : ''} sayılır; akşam, hafta sonu ve izin/rapor tarihleri sayılmaz.</div>
         ${degerlendirme.ekler.length ? `<details class="kmo-ekler"><summary>🟧 Sınava girilemeyen ${saatYaz(dk - girilenDk)} saat de sayıldı (neden?)</summary>
             <div class="kmo-alt">Sayaç, sınava giremediğiniz süreyi ölçer: ${M.SINAV_DK} dakikalık bir sınavın sığmadığı boşluklar ve kısıtınızın denk geldiği sınav saatleri de sayılır.</div>
             <ul>${degerlendirme.ekler.map(x => `<li>${['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum'][x.day]} ${x.bas}–${x.bit}: ${x.neden}</li>`).join('')}</ul></details>` : ''}
@@ -11649,6 +11656,18 @@ function ozelGunKotaGuncelle(staff) {
     const yil = new Date().getFullYear();
     const K = OZEL_GUN.KOTA;
     const bekleyen = (DB.ozelGunTalepleri || []).filter(t => t.ad === staff.name);
+    const dd = typeof ozelGunDonemDurumu === 'function' ? ozelGunDonemDurumu(staff.name) : null;
+    if (dd && dd.kota) {
+        // Güz / bahar dönem kotası (varsayılan 15 hafta içi gün); dolunca yeni özel tarih eklenemez
+        const dolu = dd.kullanilan >= dd.kota;
+        kutu.className = `kisit-mesai-ozet ${dolu ? 'durum-onay' : ''}`;
+        kutu.innerHTML = `
+        <div class="kmo-ust"><strong>📅 ${esc2(dd.ad)} özel tarih: ${dd.kullanilan} / ${dd.kota} gün</strong> <span class="kmo-girilen">(${formatTarih(dd.bas)} – ${formatTarih(dd.bit)})</span></div>
+        <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${dd.kota}" aria-valuenow="${dd.kullanilan}" aria-label="Dönem özel tarih kotası"><span style="width:${Math.min(100, Math.round(dd.kullanilan / dd.kota * 100))}%"></span></div>
+        <div class="kmo-alt">${dolu ? '⛔ Bu dönemin kotası doldu; yeni özel tarih eklenemez.' : `Bu dönem ${dd.kalan} gün daha özel tarih kısıtı girebilirsiniz.`} Hafta sonu ve resmî tatiller sayılmaz; mesai saatine (09:00–17:00) denk gelen birkaç saatlik kısıt da o günü kullanır. Geçmiş tarihler de sayılır.</div>
+        ${bekleyen.map(t => `<div class="kmo-bekleyen">⏳ ${formatTarih(t.kisit.date || t.kisit.startDate)}${t.kisit.endDate ? ' – ' + formatTarih(t.kisit.endDate) : ''} talebiniz yönetici onayı bekliyor.</div>`).join('')}`;
+        return;
+    }
     if (!K && typeof ozelTarihDegerlendirme === 'function') {
         // Kota yok: dönemin hafta içi mesaisinin yüzdesi (herkesin tablosunda da görünür)
         const o = ozelTarihDegerlendirme(staff.name);
@@ -11657,7 +11676,7 @@ function ozelGunKotaGuncelle(staff) {
         kutu.innerHTML = `
         <div class="kmo-ust"><strong>📅 ${o.donem} özel tarih kısıtı: ${sa(o.etkinDk)} sa / ${sa(o.toplamDk)} sa (%${String(o.yuzde).replace('.', ',')})</strong>${o.etkinDk > o.girilenDk ? ` <span class="kmo-girilen">(girdiğiniz ${sa(o.girilenDk)} sa)</span>` : ''}</div>
         <div class="kmo-cubuk" role="meter" aria-valuemin="0" aria-valuemax="${o.toplamDk}" aria-valuenow="${o.etkinDk}" aria-label="Özel tarih kısıtı yüzde ${o.yuzde}"><span style="width:${Math.min(100, o.yuzde)}%"></span></div>
-        <div class="kmo-alt">${o.gunSayisi} gün (${o.tumGun} tüm gün). Kota yoktur; dönemin hafta içi mesai saatlerine (09:00–17:00, öğle arası ve resmî tatiller hariç) göre yüzdeniz herkesin görebildiği tabloda yer alır. Birkaç saatlik kısıtlar ve denk geldiği sınav saatleri de sayılır.</div>
+        <div class="kmo-alt">${o.gunSayisi} gün (${o.tumGun} tüm gün). Kota yoktur; dönemin hafta içi mesai saatlerine (09:00–17:00, resmî tatiller hariç) göre yüzdeniz herkesin görebildiği tabloda yer alır. Birkaç saatlik kısıtlar ve denk geldiği sınav saatleri de sayılır.</div>
         ${bekleyen.map(t => `<div class="kmo-bekleyen">⏳ ${formatTarih(t.kisit.date || t.kisit.startDate)}${t.kisit.endDate ? ' – ' + formatTarih(t.kisit.endDate) : ''} talebiniz yönetici onayı bekliyor.</div>`).join('')}`;
         return;
     }
@@ -11751,9 +11770,15 @@ window.vcgSaveAll = async function() {
     const donem = simdikiDonem().key;
     const haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()].map(c => Object.assign({}, c, { donem }));
 
-    // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT, 20 sa, etkin saat): üstü gerekçe + yönetici onayı
+    // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT.SINIR_SAAT, varsayılan 25 / 40 sa, etkin saat):
+    // sınırı aşan kayıt engellenir. Zaten aşmış kişi yalnızca azaltarak kaydedebilir.
     const dk = mesaiEtkinKisitDakika(haftalik);
     const durum = mesaiKisitDurumu(dk);
+    const oncekiDk = mesaiEtkinKisitDakika(oldConstraints.filter(c => c.day !== undefined));
+    if (durum === 'onay' && dk > oncekiDk) {
+        alert(`⛔ Kısıtlarınız kaydedilmedi.\n\nMesai içi (Pzt–Cum ${MESAI_KISIT.BAS}–${MESAI_KISIT.BIT}, haftada ${MESAI_KISIT.HAFTALIK_SAAT} saat) en fazla ${MESAI_KISIT.SINIR_SAAT} saat haftalık kısıt girebilirsiniz.\nSeçiminiz ${saatYaz(dk)} saat sayılıyor${dk > mesaiEtkinDegerlendirme(haftalik).girilenDk ? ' (sınava girilemeyen kısa boşluklar dahil)' : ''}.\n\nLütfen ${saatYaz(dk - MESAI_KISIT.SINIR_SAAT * 60)} saat azaltıp yeniden kaydedin.`);
+        return;
+    }
     if (!DB.kisitGerekceleri) DB.kisitGerekceleri = {};
     if (!DB.kisitOnayBekleyen) DB.kisitOnayBekleyen = {};
     const nowIso = new Date().toISOString();
@@ -11763,8 +11788,8 @@ window.vcgSaveAll = async function() {
     // Dondurma (taslak sınav programı varken): yeni kapatılan haftalık süre yönetici onayı ister; kaldırmak serbest
     const dondurma = kisitDondurmaDurumu();
     const dondurmaEk = dondurma.aktif && haftalikEklemeVarMi(oldConstraints.filter(c => c.day !== undefined), haftalik);
-    const sinirAsimi = durum === 'onay' && !onayliSinirIcinde;
-    if (sinirAsimi || dondurmaEk) {
+    const sinirAsimi = false;   // sınır artık onaya gitmez: yukarıda engellenir
+    if (dondurmaEk) {
         // Onaylanana kadar mevcut kısıtlar geçerli
         const onceki = (DB.kisitOnayBekleyen[staff.name] || onayli || {}).gerekce;
         const gerekce = sinirAsimi
@@ -11914,6 +11939,27 @@ async function handleProfileConstraintAdd() {
     }
 
     if (newConstraint.day !== undefined) newConstraint.donem = simdikiDonem().key;
+
+    // Haftalık kısıt formdan eklenirken de mesai içi sınır geçerli
+    if (newConstraint.day !== undefined && typeof mesaiEtkinKisitDakika === 'function') {
+        const mevcutHaftalik = ((DB.constraints || {})[staff.name] || []).filter(c => c.day !== undefined);
+        const once = mesaiEtkinKisitDakika(mevcutHaftalik);
+        const sonra = mesaiEtkinKisitDakika([...mevcutHaftalik, newConstraint]);
+        if (mesaiKisitDurumu(sonra) === 'onay' && sonra > once) {
+            alert(`⛔ Kısıt eklenmedi.\n\nMesai içi en fazla ${MESAI_KISIT.SINIR_SAAT} saat haftalık kısıt girebilirsiniz. Bu kısıtla ${saatYaz(sonra)} saat olurdu (şu an ${saatYaz(once)} saat).`);
+            return;
+        }
+    }
+
+    // Güz / bahar dönemi özel tarih kotası (OZEL_GUN.DONEM_KOTA, varsayılan 15 gün): aşan kayıt engellenir
+    if ((type === 'date' || type === 'daterange') && typeof ozelGunDonemKontrol === 'function') {
+        const dk = ozelGunDonemKontrol(staff.name, newConstraint);
+        if (dk.asiyor) {
+            const satirlar = dk.donemler.filter(x => x.yeni > 0).map(x => `• ${x.ad}: kullanılan ${x.once} gün + bu kısıt ${x.yeni} gün = ${x.sonra} gün`).join('\n');
+            alert(`⛔ Özel tarih eklenmedi.\n\nBir dönemde (güz / bahar) en fazla ${dk.kota} hafta içi gün özel tarih kısıtı girebilirsiniz.\n${satirlar}\n\nHafta sonu ve resmî tatiller sayılmaz; mesai saatine (09:00–17:00) denk gelen birkaç saatlik kısıt da o günü kullanır.`);
+            return;
+        }
+    }
 
     // Yıllık hafta içi özel gün kotası (OZEL_GUN) ve dondurma: gerekçe + yönetici onayı
     if ((type === 'date' || type === 'daterange') && typeof ozelGunKotaKontrol === 'function') {
