@@ -607,7 +607,7 @@ window.renderScorecard = function() {
 
     // Sinav ve görevleri ay ve yila göre grupla
     const monthsMap = {};
-    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayis", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasim", "Aralik"];
+    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
     myExams.forEach(ex => {
         if (!ex.date) return;

@@ -71,7 +71,7 @@
 
     /**
      * Seçilen dönemin tarihlerini ayarlara yazar, dini bayramları DB.resmiTatiller'e ekler (tekrar etmez).
-     * Haftalık blokların geçerlilik tarihine dokunmaz (ayrı adım: "süresiz bloklara uygula").
+     * Haftalık blokların geçerlilik tarihine dokunmaz (ayrı adım: "tarihsiz derslere uygula").
      */
     function applyAcademicTerm(db, termId) {
         const term = AKADEMIK_TAKVIM.terms.find(t => t.id === termId);
@@ -356,9 +356,9 @@
                     ${its.map(i => {
                         if (i.id.startsWith('manual:')) {
                             const mid = i.id.slice(7);
-                            return `<label style="display:flex; gap:8px; align-items:flex-start; padding:6px 0; cursor:pointer;"><input type="checkbox" ${i.level === 'ok' ? 'checked' : ''} onchange="DonemHazirlik.toggleManual('${esc(mid)}', this.checked)"><span>${esc(i.title)}</span></label>`;
+                            return `<label class="tp-madde" data-seviye="${esc(i.level)}" style="display:flex; gap:8px; align-items:flex-start; padding:6px 0; cursor:pointer;"><input type="checkbox" ${i.level === 'ok' ? 'checked' : ''} onchange="DonemHazirlik.toggleManual('${esc(mid)}', this.checked)"><span>${esc(i.title)}</span></label>`;
                         }
-                        return `<div style="display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid rgba(100,116,139,0.18);">
+                        return `<div class="tp-madde" data-seviye="${esc(i.level)}" style="display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid rgba(100,116,139,0.18);">
                             <span style="font-size:1.1rem;">${icon[i.level]}</span>
                             <div style="flex:1;"><strong style="color:${color[i.level]};">${esc(i.title)}</strong>${i.detail ? `<div class="cp-sub-text">${esc(i.detail)}</div>` : ''}</div>
                             ${i.action ? `<button type="button" class="btn-secondary" style="white-space:nowrap;" onclick="DonemHazirlik.action('${esc(i.action.name)}', '${esc(i.action.arg || '')}')">${esc(i.action.label)}</button>` : ''}
@@ -383,20 +383,21 @@
                         <div style="flex:1; min-width:220px;">
                             <div style="display:flex; justify-content:space-between;"><strong>Hazırlık düzeyi</strong><strong>%${s.readinessPct}</strong></div>
                             <div style="height:12px; background:rgba(100,116,139,0.2); border-radius:6px; overflow:hidden; margin-top:4px;"><div style="height:100%; width:${s.readinessPct}%; background:${s.bad ? '#dc2626' : (s.warn || s.todo ? '#d97706' : '#16a34a')};"></div></div>
-                            <div class="cp-sub-text" style="margin-top:4px;">❌ ${s.bad} eksik · ⚠️ ${s.warn} uyarı · ⬜ ${s.todo} yapılacak · ✅ ${s.ok} tamam${s.ready ? ' — <b>sistem dönem başlangıcına hazır 🎉</b>' : ''}</div>
+                            <div class="cp-sub-text tp-ozet" style="margin-top:4px;">${[['bad', '❌', s.bad, 'eksik'], ['warn', '⚠️', s.warn, 'uyarı'], ['todo', '⬜', s.todo, 'yapılacak'], ['ok', '✅', s.ok, 'tamam']]
+                                .map(([lv, ic, n, ad]) => n ? `<button type="button" class="tp-ozet-btn" onclick="DonemHazirlik.ilkeGit('${lv}')" title="İlk ${ad} maddeye git">${ic} ${n} ${ad}</button>` : `<span>${ic} 0 ${ad}</span>`).join(' · ')}${s.ready ? ' — <b>sistem dönem başlangıcına hazır 🎉</b>' : ''}</div>
                         </div>
-                        <label class="cp-sub-text">Dönem adı <input type="text" class="cp-input" id="tp-term-name" value="${esc(db.termPrep.termName || '')}" placeholder="ör. 2026-2027 Bahar" onchange="DonemHazirlik.setTermName(this.value)"></label>
                     </div>
                 </div>
                 <div class="cp-card" id="tp-dates-card" style="margin-top:1rem;">
                     <h3>📅 Dönem Tarihleri</h3>
                     <p class="cp-sub-text">Ders ve sınav dönemi tarihleri derslik planlamada rutin derslerin ne zaman geçerli olduğunu belirler.</p>
+                    <label class="cp-sub-text tp-etiket" style="display:block; margin-top:0.5rem;">Dönem adı <input type="text" class="cp-input" id="tp-term-name" value="${esc(db.termPrep.termName || '')}" placeholder="ör. 2026-2027 Bahar" onchange="DonemHazirlik.setTermName(this.value)"></label>
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:0.5rem; padding:8px; border-radius:8px; background:rgba(99,102,241,0.08);">
                         <span class="cp-sub-text">📘 ${esc(AKADEMIK_TAKVIM.kaynak)}'dan doldur:</span>
-                        <select class="cp-input" id="tp-term-pick" style="width:auto;">
+                        <select class="cp-input" id="tp-term-pick" style="width:auto;" onchange="DonemHazirlik.applyTerm()" title="Seçince tarihler takvimden doldurulur">
                             ${AKADEMIK_TAKVIM.terms.map(t => `<option value="${esc(t.id)}" ${t.id === suggestTerm().id ? 'selected' : ''}>${esc(t.ad)} (${t.academicFrom} → ${t.examPeriodEnd})</option>`).join('')}
                         </select>
-                        <button type="button" class="btn-primary" onclick="DonemHazirlik.applyTerm()">Takvimden doldur</button>
+                        <button type="button" class="btn-secondary" onclick="DonemHazirlik.applyTerm()" title="Seçili dönemin tarihlerini yeniden doldur">↻ Yeniden doldur</button>
                         <span class="cp-sub-text">Dönem tarihlerini, sınav döneminde ders gizlemeyi ve dini bayram tatillerini ayarlar.</span>
                     </div>
                     <div class="cp-form-row" style="margin-top:0.5rem;">
@@ -405,11 +406,12 @@
                         <label class="cp-sub-text">Sınav dönemi başı <input type="date" class="cp-input" id="tp-ep-from" value="${esc(ps.examPeriodStart || '')}"></label>
                         <label class="cp-sub-text">Sınav dönemi sonu <input type="date" class="cp-input" id="tp-ep-to" value="${esc(ps.examPeriodEnd || '')}"></label>
                     </div>
-                    <label class="cp-sub-text" style="display:block; margin-top:0.5rem;"><input type="checkbox" id="tp-suspend" ${ps.suspendWeeklyInExamPeriod ? 'checked' : ''}> Sınav döneminde rutin dersleri dolu sayma</label>
+                    <label class="tp-etiket" style="display:block; margin-top:0.5rem;"><input type="checkbox" id="tp-suspend" ${ps.suspendWeeklyInExamPeriod ? 'checked' : ''}> Sınav döneminde rutin dersleri dolu sayma</label>
                     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:0.5rem; flex-wrap:wrap;">
                         <button type="button" class="btn-primary" onclick="DonemHazirlik.saveDates(false)">Kaydet</button>
-                        <button type="button" class="btn-secondary" onclick="DonemHazirlik.saveDates(true)" title="Geçerlilik tarihi olmayan haftalık bloklara ders dönemi tarihlerini de atar">Kaydet + süresiz bloklara uygula</button>
+                        <button type="button" class="btn-secondary" onclick="DonemHazirlik.saveDates(true)" title="Başlangıç/bitiş tarihi girilmemiş haftalık dersler, ders dönemi bitince dersliği boşaltsın diye bu tarihleri alır">Kaydet ve tarihsiz derslere uygula</button>
                     </div>
+                    <p class="cp-sub-text" style="text-align:right; margin-top:4px;">"Tarihsiz derslere uygula": tarih aralığı girilmemiş haftalık derslere ders dönemi tarihlerini atar; dönem bitince bu dersler dersliği dolu göstermez.</p>
                 </div>
                 <div class="cp-card" id="tp-programs-card" style="margin-top:1rem;">
                     <h3>📚 Bölüm Ders Programları</h3>
@@ -440,6 +442,13 @@
 
         const api = {
             render,
+            ilkeGit(seviye) {
+                const el = document.querySelector(`#section-term-prep .tp-madde[data-seviye="${seviye}"]`);
+                if (!el) return;
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('tp-vurgu');
+                setTimeout(() => el.classList.remove('tp-vurgu'), 1800);
+            },
             setTermName(v) { const db = getDB(); db.termPrep = db.termPrep || { checked: {} }; db.termPrep.termName = String(v || '').trim(); save(); },
             toggleManual(id, on) {
                 const db = getDB(); db.termPrep = db.termPrep || { checked: {} }; db.termPrep.checked = db.termPrep.checked || {};
@@ -487,7 +496,7 @@
                 if (res.error) { toast(res.error, 'error'); return; }
                 save();
                 if (typeof root.logAction === 'function') root.logAction('admin', 'Dönem Hazırlık', `${term.ad} akademik takvimi uygulandı (${res.holidaysAdded} resmî tatil eklendi).`);
-                toast(`✅ ${term.ad} takvimi uygulandı${res.holidaysAdded ? ` · ${res.holidaysAdded} bayram tatili eklendi` : ''}. Süresiz haftalık blok varsa "Kaydet + süresiz bloklara uygula"yı kullanın.`, 'success');
+                toast(`✅ ${term.ad} takvimi uygulandı${res.holidaysAdded ? ` · ${res.holidaysAdded} bayram tatili eklendi` : ''}. Tarihsiz haftalık ders varsa "Kaydet ve tarihsiz derslere uygula"yı kullanın.`, 'success');
                 render();
             },
             saveDates(applyToWeekly) {

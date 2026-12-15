@@ -1811,9 +1811,7 @@
             ticks.push(`<span class="cp-time-tick" style="left:${leftPct.toFixed(2)}%;">${minsToTime(m)}</span>`);
         }
 
-        const rowsHtml = daySched.classrooms.length === 0
-            ? `<div class="cp-empty">Seçili filtreye uygun aktif derslik bulunamadı. "Derslik Havuzu" sekmesinden derslik ekleyebilirsiniz.</div>`
-            : daySched.classrooms.map(entry => {
+        const satirHtml = (entry) => {
                 const { room, busyBlocks, gaps, occupancyPct } = entry;
                 const blocksHtml = busyBlocks.map(b => {
                     const s = Math.max(startM, b.startMin);
@@ -1844,7 +1842,7 @@
                         <div class="cp-room-meta">
                             <div class="cp-room-title">
                                 <strong>${esc(room.name)}</strong>
-                                <span class="cp-cap-pill">${effCap(room) > 0 ? effCap(room) + ' kişi' + (effCap(room) !== Number(room.capacity) ? ' (sınav düzeni)' : '') : 'kapasite girilmedi'}</span>${Array.isArray(room.features) && room.features.length ? `<span class="cp-sub-text" title="Özellikler"> · ${esc(room.features.join(', '))}</span>` : ''}
+                                ${effCap(room) > 0 ? `<span class="cp-cap-pill">${effCap(room) + ' kişi' + (effCap(room) !== Number(room.capacity) ? ' (sınav düzeni)' : '')}</span>` : ''}${Array.isArray(room.features) && room.features.length ? `<span class="cp-sub-text" title="Özellikler"> · ${esc(room.features.join(', '))}</span>` : ''}
                             </div>
                             <div class="cp-room-sub">${esc(room.building)} · %${occupancyPct} dolu · ${gaps.length} boşluk</div>
                         </div>
@@ -1854,7 +1852,30 @@
                         </div>
                     </div>
                 `;
+        };
+        // Binaya göre gruplar; o gün hiç kullanılmayan derslikler grubun sonunda kapalı bir satırda toplanır
+        const binaGruplari = new Map();
+        daySched.classrooms.forEach(entry => {
+            const b = entry.room.building || 'Genel';
+            if (!binaGruplari.has(b)) binaGruplari.set(b, []);
+            binaGruplari.get(b).push(entry);
+        });
+        const rowsHtml = daySched.classrooms.length === 0
+            ? `<div class="cp-empty">Seçili filtreye uygun aktif derslik bulunamadı. "Derslik Havuzu" sekmesinden derslik ekleyebilirsiniz.</div>`
+            : [...binaGruplari.entries()].map(([bina, list]) => {
+                const dolu = list.filter(e => e.busyBlocks.length > 0);
+                const bos = list.filter(e => e.busyBlocks.length === 0);
+                return `<details class="cp-bina" open>
+                    <summary class="cp-bina-baslik">🏢 ${esc(bina)} <span>${list.length} derslik · ${dolu.length} kullanımda · ${bos.length} tamamen boş</span></summary>
+                    ${dolu.map(satirHtml).join('')}
+                    ${bos.length ? `<details class="cp-bos-derslikler"><summary>🟩 ${bos.length} derslik bu gün tamamen boş (göstermek için tıklayın)</summary>${bos.map(satirHtml).join('')}</details>` : ''}
+                </details>`;
             }).join('');
+        const kapasitesiz = daySched.classrooms.filter(e => !(effCap(e.room) > 0)).length;
+        const kapasiteNotu = kapasitesiz > 0
+            ? `<div class="cp-alert-banner">⚠️ <b>${kapasitesiz}</b> dersliğin kapasitesi girilmemiş; öneriler bu derslikler için kapasiteyi kontrol edemez.
+                <button type="button" class="btn-secondary" style="padding:3px 10px; font-size:0.78rem; margin-left:8px;" onclick="switchClassroomPlannerTab('rooms', document.getElementById('btn-cp-tab-rooms'))">Kapasiteleri gir →</button></div>`
+            : '';
 
         const allUnmatched = getUnmatchedRoomTokens(db);
         const unmatchedNote = (daySched.unmatchedBlocks.length > 0 || allUnmatched.length > 0)
@@ -1888,6 +1909,7 @@
                     <span><i class="cp-dot cp-dot-wk"></i> Rutin Ders</span>
                 </div>
             </div>
+            ${kapasiteNotu}
             ${unmatchedNote}
             ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Yeşil boşluklara tıklayarak bu sınavları hemen yerleştirebilir veya <b>"AI Otomatik Yerleştirme"</b> sekmesini kullanabilirsiniz.</div>` : ''}
             <div class="cp-timeline-wrap">

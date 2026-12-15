@@ -19,7 +19,8 @@ function oncekiSureHtml(ex, kisa = false) {
     const yazi = oncekiSureYazisi(ex);
     const farkli = ex.duration && parseInt(ex.duration, 10) !== o.sure;
     const renk = farkli ? '#fbbf24' : 'var(--text-muted)';
-    const metin = kisa ? `${o.type}: ${o.sure} dk${o.teyitli ? ' ✓' : ''}` : yazi;
+    // Kısa biçim: "Önceki vize: 90 dk" (başka bir sınavın süresi olduğu açık olsun)
+    const metin = kisa ? `Önceki ${String(o.type).toLocaleLowerCase('tr-TR')}: ${o.sure} dk${o.teyitli ? ' ✓' : ''}` : yazi;
     return `<div class="onceki-sure" style="font-size:${kisa ? '0.68rem' : '0.75rem'}; color:${renk}; font-weight:600; margin-top:3px;" title="${yazi.replace(/"/g, '&quot;')}">🕘 ${metin}</div>`;
 }
 window.oncekiSureHtml = oncekiSureHtml;

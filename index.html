@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261211c">
+    <link rel="stylesheet" href="style.css?v=20261215b">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -143,8 +143,10 @@
     </div>
 
     <div class="app-container" id="app-wrapper" style="display: none;">
+        <!-- Üst bildirim şeritleri: tek satırda, kompakt (arayuz_duzen.css) -->
+        <div class="ust-seritler" id="ust-seritler">
         <!-- PWA Kurulum Banner'ı (Android / Chrome & Masaüstü) -->
-        <div id="pwa-install-banner" class="pwa-install-banner hidden" style="margin: 0.75rem 1rem 0 1rem;">
+        <div id="pwa-install-banner" class="pwa-install-banner hidden">
             <div class="pwa-install-content">
                 <span class="pwa-install-icon">📲</span>
                 <div class="pwa-install-text">
@@ -154,12 +156,12 @@
             </div>
             <div class="pwa-install-actions">
                 <button type="button" class="btn-primary" onclick="triggerPwaInstall()" style="padding: 0.5rem 1rem; font-size: 0.85rem; border-radius: 8px;">Yükle</button>
-                <button type="button" class="pwa-close-btn" onclick="dismissPwaBanner()" style="cursor: pointer;">&times;</button>
+                <button type="button" class="pwa-close-btn" onclick="dismissPwaBanner()" style="cursor: pointer;" title="Kapat" aria-label="Kapat">&times;</button>
             </div>
         </div>
 
         <!-- Yüzer Bildirim İzni Karşılama Çubuğu (Proaktif İzin & Hızlı İsim Eşleme) -->
-        <div id="proactive-notif-banner" class="proactive-notif-banner hidden" style="margin: 0.75rem 1rem 0 1rem; padding: 0.85rem 1.25rem; background: linear-gradient(135deg, rgba(2, 132, 199, 0.2), rgba(15, 23, 42, 0.95)); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div id="proactive-notif-banner" class="proactive-notif-banner hidden">
             <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px;">
                 <span style="font-size: 1.8rem; filter: drop-shadow(0 0 8px #38bdf8);">🔔</span>
                 <div>
@@ -169,8 +171,10 @@
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
                 <button type="button" id="proactive-notif-btn" class="btn-primary" onclick="quickEnableNotificationWithFeedback()" style="padding: 0.5rem 1rem; font-size: 0.82rem; border-radius: 8px; font-weight: 700; white-space: nowrap;">🔔 Bildirimleri Aç</button>
-                <button type="button" onclick="dismissProactiveNotifBanner()" style="background: none; border: none; color: #94a3b8; font-size: 1.4rem; cursor: pointer; padding: 0 4px;">&times;</button>
+                <button type="button" onclick="dismissProactiveNotifBanner()" title="Kapat" aria-label="Kapat" style="background: none; border: none; color: #94a3b8; font-size: 1.4rem; cursor: pointer; padding: 0 4px;">&times;</button>
             </div>
+        </div>
+
         </div>
 
         <header class="app-header">
@@ -267,9 +271,7 @@
                     <button id="btn-nav-dekanlik-report" class="admin-tool-pill tool-report" onclick="openDekanlikReportModal()" title="Dönem Sonu Dekanlık İcmal Raporu">
                         <span class="icon" style="margin:0; margin-right:4px;">🏛️</span>Dekanlık İcmali
                     </button>
-                    <button id="btn-nav-broadcast-notif" class="admin-tool-pill tool-broadcast" onclick="openAdminBroadcastModal()" title="Seçilen Kişilere veya Herkese Anlık Bildirim Gönder" style="background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(249, 115, 22, 0.2)); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5;">
-                        <span class="icon" style="margin:0; margin-right:4px;">📢</span>Herkese Bildirim Gönder
-                    </button>
+                    <!-- Herkese Bildirim Gönder: başlıktaki "Bildirim Gönder" ile aynı (kaldırıldı) -->
                     <button id="btn-nav-reminder-tomorrow" class="admin-tool-pill tool-reminder" onclick="openTomorrowReminderModal()" title="Yarınki Sınav Görevlilerine 24 Saat Öncesi Hatırlatma Gönder">
                         <span class="icon" style="margin:0; margin-right:4px;">⏰</span>Sınav Hatırlatıcı (24s)
                     </button>
@@ -981,9 +983,7 @@
                 <div class="section-header" style="display: flex; align-items: center; justify-content: space-between;">
                     <h2>Puan Dağılımı ve Sıralama</h2>
                     <div style="display:flex; gap:10px; align-items: center; flex-wrap: wrap;">
-                        <button type="button" class="btn-primary admin-only" onclick="openAdminBroadcastModal()" style="background: linear-gradient(135deg, #ef4444, #dc2626); border: none; box-shadow: 0 2px 10px rgba(239, 68, 68, 0.35); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; padding: 0.5rem 1rem; border-radius: 8px;">
-                            <span>📢</span> Bildirim Gönder
-                        </button>
+                        <!-- Bildirim Gönder: başlıktaki düğmede (tekrar kaldırıldı) -->
                         <div class="dropdown">
                             <button class="btn-primary" style="background:#4b5563;">⚙️ Sistem Ayarları</button>
                             <div class="dropdown-content">
@@ -994,6 +994,7 @@
                                 <button id="btn-resolve-conflicts" class="dropdown-item" style="color:var(--accent-red);">⚠️ Çakışmaları Otomatik Çöz</button>
                                 <button id="btn-email-settings" class="dropdown-item" style="color:var(--primary);">📧 E-posta Ayarları</button>
                                 <button id="btn-email-templates" class="dropdown-item" style="color:#a78bfa;">📝 E-posta Şablonları</button>
+                                <button type="button" class="dropdown-item" onclick="SwapMarket.openSettingsModal()">🔁 Takas / Devir Onay Ayarları</button>
                                 <button class="dropdown-item" style="color:#fbbf24;" onclick="typeof showSwapTemplateEditorModal==='function'&&showSwapTemplateEditorModal()">✏️ Takas Mail Şablonları</button>
                                 <button class="dropdown-item" style="color:#34d399;" onclick="typeof showStaffEmailManagerModal==='function'&&showStaffEmailManagerModal()">📧 Personel E-posta Adresleri</button>
                             </div>
@@ -1069,7 +1070,7 @@
                                             <th>İsim Soyisim</th>
                                             <th>Sınav Puanı</th>
                                             <th>Görev Sayısı</th>
-                                            <th>Durum</th>
+                                            <th title="Bölüm ortalamasına göre fark">Ortalamadan fark</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1092,7 +1093,7 @@
                                             <th>İsim Soyisim</th>
                                             <th>Sınav Dışı Puan</th>
                                             <th>Görev Sayısı</th>
-                                            <th>Durum</th>
+                                            <th title="Bölüm ortalamasına göre fark">Ortalamadan fark</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1302,7 +1303,7 @@
 
             <!-- Schedule Section -->
             <section id="section-schedule" class="content-section hidden">
-                <div class="section-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;">
+                <div class="section-header program-baslik" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;">
                     <div style="display: flex; align-items: center; gap: 20px;">
                         <h2>Genel Sınav Programı</h2>
                         <div class="view-toggle">
@@ -1312,17 +1313,23 @@
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px; flex: 1; justify-content: flex-end;">
                         <input type="text" id="schedule-search" placeholder="🔍 Programda Ara..." style="max-width:250px; background:rgba(0,0,0,0.2); border:1px solid var(--glass-border); padding:0.6rem 1rem; border-radius:10px; color:white;">
-                        <button id="btn-export-schedule-ical" class="btn-primary" style="background:#0284c7;" onclick="exportAllExamsToICal()">📅 Takvim (.ics)</button>
-                        <button id="btn-export-schedule-excel" class="btn-primary" style="background:#1d6f42;">Excel İndir</button>
-                        <button id="btn-export-schedule" class="btn-primary" style="background:#28a745;">🖼️ Resim</button>
-                        <button id="btn-export-schedule-pdf" class="btn-primary" style="background:#dc2626;">📄 PDF</button>
+                        <details class="disa-aktar-menu" id="program-disa-aktar">
+                            <summary class="btn-secondary" title="Programı dışa aktar">⬇️ Dışa Aktar ▾</summary>
+                            <div class="disa-aktar-liste">
+                                <button id="btn-export-schedule-ical" type="button" onclick="exportAllExamsToICal()">📅 Takvime ekle (.ics)</button>
+                                <button id="btn-export-schedule-excel" type="button">📊 Excel (ekrandaki tablo)</button>
+                                <button id="btn-export-schedule-csv" type="button" onclick="exportScheduleToExcel()" title="Geçmiş dahil tüm sınav kayıtları, filtresiz">🗂️ Tüm sınavlar (CSV)</button>
+                                <button id="btn-export-schedule" type="button">🖼️ Resim (PNG)</button>
+                                <button id="btn-export-schedule-pdf" type="button">📄 PDF</button>
+                            </div>
+                        </details>
                         <button id="btn-share-schedule-email" class="btn-primary admin-only" style="background: linear-gradient(135deg, #6366f1, #4f46e5); font-weight:600; display:inline-flex; align-items:center; gap:6px;" onclick="openShareScheduleEmailModal()" title="Güncel Sınav Programını Gözetmenlere E-posta ile Paylaş">📧 E-Posta ile Paylaş</button>
                     </div>
                 </div>
 
                 <!-- Sınav Programı İçeriği -->
                 <div id="schedule-content">
-                    <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 2rem; gap: 1.5rem;">
+                    <div class="program-filtre-cubugu">
                         <!-- Sınav Türü Filtresi -->
                         <div class="type-filter-bar" id="schedule-type-filter">
                             <button class="type-filter-btn active" data-type="all">Tüm Türler</button>
@@ -1336,33 +1343,36 @@
                         </div>
 
                         <!-- Ders Kategorisi Filtresi (Tümü / Matematik / Ortak & Servis) -->
-                        <div class="category-filter-bar" id="schedule-category-filter" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                        <div class="category-filter-bar" id="schedule-category-filter">
                             <button class="category-filter-btn active" data-category="all" onclick="setScheduleCategoryFilter('all')">Tüm Dersler</button>
                             <button class="category-filter-btn" data-category="math" onclick="setScheduleCategoryFilter('math')">📐 Matematik Dersleri (1-4. Sınıf)</button>
                             <button class="category-filter-btn" data-category="servis" onclick="setScheduleCategoryFilter('servis')">📚 Ortak ve Servis Dersleri</button>
                         </div>
 
                         <!-- Ay Seçici / Navigasyon -->
-                        <div style="display: flex; align-items: center; gap: 20px; background: rgba(255,255,255,0.05); padding: 0.5rem 1.5rem; border-radius: 12px; border: 1px solid var(--glass-border);">
-                            <button onclick="changeScheduleMonth(-1)" style="background:none; border:none; color:white; cursor:pointer; font-size: 1.2rem;">◀</button>
-                            <div id="calendar-month-title" style="font-weight: 700; min-width: 150px; text-align: center; color: var(--primary);">Nisan 2024</div>
-                            <button onclick="changeScheduleMonth(1)" style="background:none; border:none; color:white; cursor:pointer; font-size: 1.2rem;">▶</button>
+                        <div class="program-ay-secici">
+                            <button type="button" onclick="changeScheduleMonth(-1)" title="Önceki iki ay" aria-label="Önceki iki ay">◀</button>
+                            <div id="calendar-month-title">—</div>
+                            <button type="button" onclick="changeScheduleMonth(1)" title="Sonraki iki ay" aria-label="Sonraki iki ay">▶</button>
                         </div>
 
+                        <!-- Sıralama: sınıfa göre (ders numarası) ya da tarihe göre tek liste -->
+                        <label class="program-siralama" title="Liste görünümünde satır sırası">Sırala
+                            <select id="schedule-sort" onchange="setScheduleSort(this.value)">
+                                <option value="sinif">Sınıfa göre</option>
+                                <option value="tarih">Tarihe göre</option>
+                            </select>
+                        </label>
+
                         <!-- Kişiye Özel Takvim Seçeneği -->
-                        <div style="display: flex; align-items: center; gap: 10px; background: rgba(14, 165, 233, 0.1); padding: 0.5rem 1.2rem; border-radius: 20px; border: 1px solid rgba(14, 165, 233, 0.3);">
+                        <div class="program-benim">
                             <label class="switch" style="margin-bottom:0;">
-                                <input type="checkbox" id="toggle-personal-schedule" onchange="renderSchedule()">
+                                <input type="checkbox" id="toggle-personal-schedule" onchange="setPersonalScheduleToggle(this.checked)">
                                 <span class="slider round"></span>
                             </label>
                             <span style="font-weight: 600; color: #38bdf8; font-size: 0.9rem;">Sadece Benim Gözetmenliklerim</span>
                         </div>
 
-                        <!-- Excel Çıktısı Butonu -->
-                        <button onclick="exportScheduleToExcel()" class="btn-primary" style="background: #10b981; border: none; padding: 0.5rem 1.2rem; border-radius: 20px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; color: white;">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                            Programı Excel Olarak İndir
-                        </button>
                     </div>
 
                     <!-- Toplu İşlemler Çubuğu -->
@@ -3443,27 +3453,27 @@
     <script src="bildirim_kurallari.js?v=20261211a"></script>
     <script src="atama_destek.js?v=20261108m"></script>
     <script src="logic.js?v=20261211b"></script>
-    <script src="sinav_duzenleme.js?v=20261207c"></script>
-    <script src="app.js?v=20261211b"></script>
-    <script src="raporlar.js?v=20261207c"></script>
+    <script src="sinav_duzenleme.js?v=20261215a"></script>
+    <script src="app.js?v=20261215b"></script>
+    <script src="raporlar.js?v=20261215a"></script>
     <script src="duyuru_hatirlatma.js?v=20261129m"></script>
     <script src="adalet_simulator.js?v=20261202e"></script>
     <script src="paylasim.js?v=20261202f"></script>
     <script src="auth_google.js?v=20261113g"></script>
     <script src="swap_email.js?v=20261112b"></script>
-    <script src="swap_market.js?v=20261202e"></script>
+    <script src="swap_market.js?v=20261215b"></script>
     <script src="smart_doc_parser.js?v=20261112b"></script>
     <script src="final_forecast_engine.js?v=20261201g"></script>
-    <script src="derslik_planlama.js?v=20261211g"></script>
-    <script src="donem_hazirlik.js?v=20261212d"></script>
+    <script src="derslik_planlama.js?v=20261215b"></script>
+    <script src="donem_hazirlik.js?v=20261215b"></script>
     <script src="ders_programi_okuyucu.js?v=20261212a"></script>
 
     <script src="notification_engine.js?v=20261129e"></script>
 
-    <script src="mobile_app_engine.js?v=20261112b"></script>
+    <script src="mobile_app_engine.js?v=20261215a"></script>
     <script src="sinav_bildirimi.js?v=20261113g"></script>
     <script src="takas_onay.js?v=20261129e"></script>
-    <script src="takilan_isler.js?v=20261204a"></script>
+    <script src="takilan_isler.js?v=20261215b"></script>
     <script src="profil_duzen.js?v=20261113k"></script>
 
     <!-- Kişisel tema seçici (görünüm + renk) -->
@@ -3472,9 +3482,10 @@
     <script src="mobil_tablo.js"></script>
     <script src="mobil_baslik.js?v=20261129b"></script>
     <script src="atama_gerekce.js?v=20261129n"></script>
-    <script src="aktif_kullanicilar.js?v=20261118a"></script>
+    <script src="aktif_kullanicilar.js?v=20261214b"></script>
 
     <script src="veri_koruma.js?v=20261118a"></script>
+    <script src="arayuz_duzen.js?v=20261215b"></script>
 
     <!-- E-posta Taslağı / İstemci Seçimi Modalı (swap_market.js) -->
     <div id="modal-mail-draft" class="modal hidden">

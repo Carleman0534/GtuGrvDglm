@@ -19,7 +19,7 @@
     window.onBeforeInstallPromptReady = function (e) {
         window.deferredInstallPrompt = e;
         const banner = document.getElementById('pwa-install-banner');
-        if (banner && !sessionStorage.getItem('pwa_banner_dismissed')) {
+        if (banner && !pwaSeridiKapali()) {
             banner.classList.remove('hidden');
         }
         const installBtn = document.getElementById('btn-header-pwa-install');
@@ -108,10 +108,19 @@
         }
     };
 
+    /** "Uygulamayı yükle" şeridi kapatıldı mı? (bu oturumda ya da son 30 günde) */
+    function pwaSeridiKapali() {
+        if (sessionStorage.getItem('pwa_banner_dismissed')) return true;
+        try {
+            const t = parseInt(localStorage.getItem('pwa_banner_dismissed_at') || '0', 10);
+            return !!t && Date.now() - t < 30 * 24 * 3600 * 1000;
+        } catch (e) { return false; }
+    }
     window.dismissPwaBanner = function () {
         const banner = document.getElementById('pwa-install-banner');
         if (banner) banner.classList.add('hidden');
         sessionStorage.setItem('pwa_banner_dismissed', '1');
+        try { localStorage.setItem('pwa_banner_dismissed_at', String(Date.now())); } catch (e) { /* yalnızca bu oturum */ }
     };
 
     // Uygulama Kurulduğunda
@@ -124,7 +133,7 @@
         if ('Notification' in window && Notification.permission === 'default') {
             setTimeout(() => {
                 const pBanner = document.getElementById('proactive-notif-banner');
-                if (pBanner) pBanner.classList.remove('hidden');
+                if (pBanner && localStorage.getItem('proactive_notif_banner_dismissed') !== '1') pBanner.classList.remove('hidden');
             }, 1000);
         }
     });
@@ -390,7 +399,7 @@
         setInterval(syncMobileBadges, 2000);
 
         // iOS Safari ise ve henüz standalone kurulmamışsa banner'ı hazırla
-        if (isIosDevice() && !isRunningStandalone() && !sessionStorage.getItem('pwa_banner_dismissed')) {
+        if (isIosDevice() && !isRunningStandalone() && !pwaSeridiKapali()) {
             const banner = document.getElementById('pwa-install-banner');
             if (banner) {
                 const textSpan = banner.querySelector('.pwa-install-text span');

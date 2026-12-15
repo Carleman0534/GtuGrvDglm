@@ -179,7 +179,9 @@
             <summary class="ti-baslik" title="Açmak / kapatmak için tıklayın">🧭 Takılan işler <span class="ti-sayi">${sonListe.length}</span>
                 <span class="ti-ozet">${esc(ozet)}</span><span class="ti-ok" aria-hidden="true">▸</span></summary>
             <div class="ti-icerik">${html}</div>
-        </details>`;
+        </details>
+        <div class="ti-onizleme">${sonListe.slice(0, 3).map(x => `<div class="ti-onizleme-satir">• ${esc(x.metin)}</div>`).join('')}
+            <button type="button" class="ti-tumu" onclick="this.closest('#card-takilan-isler').querySelector('details.ti-kutu').open = true">${sonListe.length > 3 ? `Tümünü gör (${sonListe.length})` : 'Ayrıntıları aç'} ▾</button></div>`;
         const d = c.querySelector('details.ti-kutu');
         if (d) d.addEventListener('toggle', () => acikAyarla(d.open));
     }

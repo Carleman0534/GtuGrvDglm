@@ -41,13 +41,19 @@
 
     const NAV_IDS = ['btn-dashboard', 'btn-schedule', 'btn-exams', 'btn-staff', 'btn-availability', 'btn-requests',
         'btn-profile', 'btn-announcements', 'btn-timeline'];
+    // Düğme metni (sayaç rozetleri hariç): "👤 Profilim 0 0" yerine "👤 Profilim"
+    function duguAdi(b) {
+        const kopya = b.cloneNode(true);
+        kopya.querySelectorAll('.badge-count, .badge, [class*="badge"]').forEach(e => e.remove());
+        return (kopya.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
     function aktifSayfa() {
         for (const id of NAV_IDS) {
             const b = document.getElementById(id);
-            if (b && b.classList.contains('active')) return (b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+            if (b && b.classList.contains('active')) return duguAdi(b);
         }
         const mob = document.querySelector('.mobile-tab.active, .mobile-nav-item.active, [data-mobile-tab].active');
-        return mob ? (mob.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+        return mob ? duguAdi(mob) : '';
     }
 
     function cihaz() {
@@ -69,7 +75,12 @@
             try { ad = localStorage.getItem('myLecturerName') || ''; } catch (e) {}
             return { rol: 'hoca', staffId: null, ad: ad || 'Ders sorumlusu' };
         }
-        return { rol: 'gozetmen', staffId: staff ? staff.id : null, ad: staff ? staff.name : 'Gözetmen (profil seçilmemiş)' };
+        // Personel listesinde olup gözetmen havuzunda olmayan öğretim üyeleri "Gözetmen" değil "Hoca" görünür
+        let rol = 'gozetmen';
+        try {
+            if (staff && typeof getActiveProctorStaff === 'function' && !getActiveProctorStaff(db.staff).some(s => S(s.id) === S(staff.id))) rol = 'hoca';
+        } catch (e) {}
+        return { rol, staffId: staff ? staff.id : null, ad: staff ? staff.name : 'Gözetmen (profil seçilmemiş)' };
     }
 
     const ilkGiris = (() => {

@@ -1708,13 +1708,18 @@ ${signature(claimer)}`
         const s = settings();
         const pending = (DB.requests || []).filter(r => r.status === 'awaiting_admin');
         card.classList.remove('hidden');
+        card.classList.toggle('swap-admin-bos', !pending.length);
+        const ayarOzeti = `Yönetici onayı: ${s.adminApproval ? 'açık' : 'kapalı'} · Pazarda sahibin onayı: ${s.marketplaceOwnerApproval ? 'açık' : 'kapalı'}`;
+        if (!pending.length) {
+            // Bekleyen yokken büyük kart yerine tek satır
+            card.innerHTML = `<div class="swap-admin-satir"><span>🛡️ <b>Görev Takası / Devir Onayları</b> · bekleyen onay yok</span>
+                <button type="button" class="swap-ayar-link" onclick="SwapMarket.openSettingsModal()" title="${esc(ayarOzeti)}">⚙️ Onay ayarları</button></div>`;
+            return;
+        }
         card.innerHTML = `
             <div class="swap-admin-head">
                 <h3>🛡️ Görev Takası / Devir Onayları <span class="requests-count">${pending.length}</span></h3>
-                <div class="swap-admin-settings">
-                    <label><input type="checkbox" ${s.adminApproval ? 'checked' : ''} onchange="SwapMarket.setSetting('adminApproval', this.checked)"> Değişiklikler yönetici onayı gerektirsin</label>
-                    <label><input type="checkbox" ${s.marketplaceOwnerApproval ? 'checked' : ''} onchange="SwapMarket.setSetting('marketplaceOwnerApproval', this.checked)"> Pazardan alımda görev sahibinin onayı gereksin</label>
-                </div>
+                <button type="button" class="swap-ayar-link" onclick="SwapMarket.openSettingsModal()" title="${esc(ayarOzeti)}">⚙️ Onay ayarları</button>
             </div>
             ${pending.length ? pending.map(r => {
                 const v = validateRequest(r);
@@ -1760,6 +1765,30 @@ ${signature(claimer)}`
         if (typeof logAction === 'function') logAction('admin', 'Takas Ayarı', `${key} = ${!!val}`);
         persist();
         toast('Ayar kaydedildi.', 'success');
+        renderAdminPanel();
+    }
+
+    // Takas onay ayarları: Sistem Ayarları menüsünden ve kart üzerindeki bağlantıdan açılır
+    function openSettingsModal() {
+        if (!isAdmin()) return;
+        const s = settings();
+        let m = document.getElementById('modal-swap-settings');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'modal-swap-settings';
+            m.className = 'modal';
+            document.body.appendChild(m);
+            m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+        }
+        m.innerHTML = `<div class="modal-content" style="max-width:520px;">
+            <div class="modal-header"><h3>🔁 Takas / Devir Onay Ayarları</h3><button class="close-modal" onclick="document.getElementById('modal-swap-settings').classList.add('hidden')" aria-label="Kapat">&times;</button></div>
+            <div class="swap-admin-settings" style="gap:12px;font-size:0.9rem;">
+                <label><input type="checkbox" ${s.adminApproval ? 'checked' : ''} onchange="SwapMarket.setSetting('adminApproval', this.checked)"> Değişiklikler yönetici onayı gerektirsin</label>
+                <small style="color:var(--text-muted);margin:-6px 0 0 24px;">Açıksa iki hocanın anlaştığı takas/devir, siz onaylayana kadar uygulanmaz.</small>
+                <label><input type="checkbox" ${s.marketplaceOwnerApproval ? 'checked' : ''} onchange="SwapMarket.setSetting('marketplaceOwnerApproval', this.checked)"> Pazardan alımda görev sahibinin onayı gereksin</label>
+                <small style="color:var(--text-muted);margin:-6px 0 0 24px;">Açıksa pazardaki görevi alan kişi, görevin sahibi onaylayınca görevi devralır.</small>
+            </div></div>`;
+        m.classList.remove('hidden');
     }
 
     function closeModal(id) {
@@ -1773,7 +1802,7 @@ ${signature(claimer)}`
     window.SwapMarket = {
         settings, getTaskStatus, taskActionCell, validateTransfer, validateSwap, validateRequest,
         getMarketRecipients, finalizeRequest, renderMyRequests, openRequestsTab, resendMail,
-        withdrawClaim, adminApprove, adminReject, setSetting, closeModal, renderAdminPanel,
+        withdrawClaim, adminApprove, adminReject, setSetting, openSettingsModal, closeModal, renderAdminPanel,
         confirmDirectSwap, confirmMarketDrop, sendMarketMail, historyLabel, activeRequestsForExam,
         buildSwapMail, buildMarketMail, buildClaimMail, dengeliTakasOnerileri,
         mail: { open: openMailDraft, openWith: openWithClient, copy: copyDraft, sendVia, registerProvider }

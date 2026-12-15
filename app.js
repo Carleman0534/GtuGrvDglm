@@ -479,70 +479,77 @@ async function initApp() {
     }
     
     // Varsayilan/Zorunlu duyurulari kontrol et ve eksikse ekle
+    // Hazır duyurular: sabit tarih + sürüm. Yalnızca hiç düzenlenmemiş eski sürüm bir kez güncellenir;
+    // yöneticinin düzenlediği duyuruya dokunulmaz, sildiği hazır duyuru geri eklenmez.
+    const VARSAYILAN_DUYURU_SURUM = 2;
+    const VARSAYILAN_DUYURU_TARIHI = '2026-12-15T09:00:00.000+03:00';
     const defaultAnnouncements = [
         {
             id: 1,
-            text: "### 📢 Rehber: Kisit Ayarlarim Sistemi Ne Zaman Kullanilmalidir?\n\nYeni eklenen **Kisit Ayarlarim** özelliği ile sinav görevlendirmelerinizi daha düzenli hale getirebilirsiniz. Aşağidaki durumlarda kisit girmeniz önerilir:\n\n1. **Ders Saatleriniz:** Haftalik sabit ders saatlerinizi sisteme girerek sinavlarin derslerinizle çakişmasini engelleyebilirsiniz.\n2. **Toplantilar:** Sabit bölüm toplantilari veya araştirma saatleriniz için haftalik kisit ekleyebilirsiniz.\n3. **Özel Randevular:** Sadece belirli bir tarihte (örn: hastane randevusu) özel bir işiniz varsa o günü kapatabilirsiniz.\n4. **Ulaşim:** Şehir dişina çikacağiniz tarihlerde sistemin size görev verilmesini önlemek için tarih bazli kisit ekleyebilirsiniz.\n\n[Kisit Ayarlarinizi Hemen Güncelleyin]({{AVAIL_LINK}})",
+            text: "### 📢 Rehber: Kısıt Ayarlarım Sistemi Ne Zaman Kullanılmalıdır?\n\nYeni eklenen **Kısıt Ayarlarım** özelliği ile sınav görevlendirmelerinizi daha düzenli hale getirebilirsiniz. Aşağıdaki durumlarda kısıt girmeniz önerilir:\n\n1. **Ders Saatleriniz:** Haftalık sabit ders saatlerinizi sisteme girerek sınavların derslerinizle çakışmasını engelleyebilirsiniz.\n2. **Toplantılar:** Sabit bölüm toplantıları veya araştırma saatleriniz için haftalık kısıt ekleyebilirsiniz.\n3. **Özel Randevular:** Sadece belirli bir tarihte (örn: hastane randevusu) özel bir işiniz varsa o günü kapatabilirsiniz.\n4. **Ulaşım:** Şehir dışına çıkacağınız tarihlerde sistemin size görev verilmesini önlemek için tarih bazlı kısıt ekleyebilirsiniz.\n\n[Kısıt Ayarlarınızı Hemen Güncelleyin]({{AVAIL_LINK}})",
             isImportant: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 2,
-            text: "### 📢 DUYURU 2: Müsaitlik ve Kisit Girişi\n\nSistemin doğru çalişabilmesi için müsait olmadiğiniz gün ve saatleri girmeniz önemlidir.\n\n👉 Kendi müsait olmadiğiniz saatleri sistem üzerinden girebilirsiniz.\n\nBu bilgiler:\n- Size uygun görevlerin belirlenmesinde\n- Yerine geçme önerilerinin doğru yapilmasinda\n\naktif olarak kullanilacaktir.",
+            text: "### 📢 DUYURU 2: Müsaitlik ve Kısıt Girişi\n\nSistemin doğru çalışabilmesi için müsait olmadığınız gün ve saatleri girmeniz önemlidir.\n\n👉 Kendi müsait olmadığınız saatleri sistem üzerinden girebilirsiniz.\n\nBu bilgiler:\n- Size uygun görevlerin belirlenmesinde\n- Yerine geçme önerilerinin doğru yapılmasında\n\naktif olarak kullanılacaktır.",
             isImportant: false,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 3,
-            text: "### 📢 DUYURU 3: Akilli Eşleştirme Sistemi\n\nSistem, yerine geçecek kişileri rastgele değil, belirli kriterlere göre akilli şekilde önerir.\n\nDeğerlendirme kriterleri:\n- Müsaitlik durumu\n- Toplam görev sayisi (adaletli dağilim)\n- Ayni gün içindeki görev yoğunluğu\n\nBu sayede görev dağilimi daha dengeli ve adil hale getirilir.",
+            text: "### 📢 DUYURU 3: Akıllı Eşleştirme Sistemi\n\nSistem, yerine geçecek kişileri rastgele değil, belirli kriterlere göre akıllı şekilde önerir.\n\nDeğerlendirme kriterleri:\n- Müsaitlik durumu\n- Toplam görev sayısı (adaletli dağılım)\n- Aynı gün içindeki görev yoğunluğu\n\nBu sayede görev dağılımı daha dengeli ve adil hale getirilir.",
             isImportant: false,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 4,
-            text: "### 📢 DUYURU 4: Bildirim ve Devralma Süreci\n\nPazar yeri süreci artik daha hizli:\n1. Talep oluşturulur\n2. Uygun kişilere bildirim gider\n3. Bir kullanici talebi kabul eder\n4. İşlem aninda gerçekleşir ve puanlar güncellenir\n\nTüm süreç profilinizden takip edilebilir.",
+            text: "### 📢 DUYURU 4: Bildirim ve Devralma Süreci\n\nPazar yeri süreci artık daha hızlı:\n1. Talep oluşturulur\n2. Uygun kişilere bildirim gider\n3. Bir kullanıcı talebi kabul eder\n4. İşlem anında gerçekleşir ve puanlar güncellenir\n\nTüm süreç profilinizden takip edilebilir.",
             isImportant: false,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 5,
-            text: "### 📢 DUYURU 5: Önemli Bilgilendirme\n\n- Ayni görev için yalnizca bir aktif talep oluşturabilirsiniz\n- Pazar yerinden alinan görevler aninda kesinleşir\n- Kendi oluşturduğunuz talepleri dilediğiniz zaman iptal edebilirsiniz",
+            text: "### 📢 DUYURU 5: Önemli Bilgilendirme\n\n- Aynı görev için yalnızca bir aktif talep oluşturabilirsiniz\n- Pazar yerinden alınan görevler anında kesinleşir\n- Kendi oluşturduğunuz talepleri dilediğiniz zaman iptal edebilirsiniz",
             isImportant: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 6,
-            text: "### 🛒 Pazar Yeri (Açik Görevler) Kullanim Kilavuzu\n\nSinav görevlendirme sisteminde yer alan **Pazar Yeri (Açik Görevler)** sekmesi, hocalarimizin kendi aralarinda görev devri yapmalarini kolaylaştirmak için tasarlanmiştir.\n\n**Pazar Yeri Nasil Çalişir?**\n1. **Görev Paylaşimi:** Bir hoca, \"Yerime Biri Lazim\" butonuna basarak görevini Pazar Yeri'ne birakabilir.\n2. **Görev Almak:** Başka bir hoca, Pazar Yeri'nde listelenen bir görevi \"Görevi Al\" butonuna basarak aninda üstlenebilir.\n3. **Gizleme:** İlgilenmediğiniz görevleri \"Reddet\" butonu ile listenizden gizleyebilirsiniz.\n\n[Açik Görevleri Şimdi İnceleyin]({{MARKET_LINK}})",
+            text: "### 🛒 Pazar Yeri (Açık Görevler) Kullanım Kılavuzu\n\nSınav görevlendirme sisteminde yer alan **Pazar Yeri (Açık Görevler)** sekmesi, hocalarımızın kendi aralarında görev devri yapmalarını kolaylaştırmak için tasarlanmıştır.\n\n**Pazar Yeri Nasıl Çalışır?**\n1. **Görev Paylaşımı:** Bir hoca, \"Yerime Biri Lazım\" butonuna basarak görevini Pazar Yeri'ne bırakabilir.\n2. **Görev Almak:** Başka bir hoca, Pazar Yeri'nde listelenen bir görevi \"Görevi Al\" butonuna basarak anında üstlenebilir.\n3. **Gizleme:** İlgilenmediğiniz görevleri \"Reddet\" butonu ile listenizden gizleyebilirsiniz.\n\n[Açık Görevleri Şimdi İnceleyin]({{MARKET_LINK}})",
             isImportant: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 7,
-            text: "### 📢 Manuel Yerine Atama Hakkinda\n\nSistem üzerinden otomatik talep oluşturmanin yani sira, dilerseniz yerinize geçecek kişiyi manuel olarak da seçebilirsiniz.\n\nBunun için:\n\n**Personel listesi üzerinden**\nveya\n**Sistem içinde ilgili kişinin adina tiklayarak**\n\n“Yerine Ata” seçeneğini kullanabilirsiniz.\n\nSeçtiğiniz kişinin müsait olmasi durumunda atama işlemini başlatabilirsiniz.",
+            text: "### 📢 Manuel Yerine Atama Hakkında\n\nSistem üzerinden otomatik talep oluşturmanın yanı sıra, dilerseniz yerinize geçecek kişiyi manuel olarak da seçebilirsiniz.\n\nBunun için:\n\n**Personel listesi üzerinden**\nveya\n**Sistem içinde ilgili kişinin adına tıklayarak**\n\n“Yerine Ata” seçeneğini kullanabilirsiniz.\n\nSeçtiğiniz kişinin müsait olması durumunda atama işlemini başlatabilirsiniz.",
             isImportant: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 8,
-            text: "### 🛒 Pazar Yeri Süreç Güncellemesi\n\nArtik pazar yerinden (\"Açik Görevler\") bir görev devralmak çok daha kolay! Bir görevi kabul ettiğinizde, devreden kişinin onayina gerek kalmadan işlem aninda gerçekleşecek ve görev profilinize eklenecektir.\n\n[Açik Görevleri Şimdi İnceleyin]({{MARKET_LINK}})",
+            text: "### 🛒 Pazar Yeri Süreç Güncellemesi\n\nArtık pazar yerinden (\"Açık Görevler\") bir görev devralmak çok daha kolay! Bir görevi kabul ettiğinizde, devreden kişinin onayına gerek kalmadan işlem anında gerçekleşecek ve görev profilinize eklenecektir.\n\n[Açık Görevleri Şimdi İnceleyin]({{MARKET_LINK}})",
             isImportant: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         },
         {
             id: 9,
-            text: "### 🔄 Önemli: Takas ve Devir Süreci Güncellendi!\n\nArtik gözetmenler arasindaki görev takaslari ve devirleri için **yönetici onayi gerekmemektedir.**\n\nİşleyiş:\n1. Diğer hoca ile anlaştiğinizda (Direct Swap) veya Pazar Yeri'nden bir görev aldiğinizda işlem **aninda** gerçekleşir.\n2. Puanlar ve görev listeleri otomatik olarak güncellenir.\n3. Süreci hizlandirmak için yönetici bekleme aşamasi tamamen kaldirilmiştir.\n\nİyi görevler dileriz.",
+            text: "### 🔄 Önemli: Takas ve Devir Süreci Güncellendi!\n\nArtık gözetmenler arasındaki görev takasları ve devirleri için **yönetici onayı gerekmemektedir.**\n\nİşleyiş:\n1. Diğer hoca ile anlaştığınızda (Direct Swap) veya Pazar Yeri'nden bir görev aldığınızda işlem **anında** gerçekleşir.\n2. Puanlar ve görev listeleri otomatik olarak güncellenir.\n3. Süreci hızlandırmak için yönetici bekleme aşaması tamamen kaldırılmıştır.\n\nİyi görevler dileriz.",
             isImportant: true,
-            updatedAt: new Date().toISOString()
+            updatedAt: VARSAYILAN_DUYURU_TARIHI, varsayilan: true, surum: VARSAYILAN_DUYURU_SURUM
         }
     ];
 
+    const silinenVarsayilan = (Array.isArray(DB.silinenVarsayilanDuyurular) ? DB.silinenVarsayilanDuyurular : []).map(String);
     defaultAnnouncements.forEach(def => {
+        if (silinenVarsayilan.includes(String(def.id))) return;
         const existingIdx = DB.announcements.findIndex(a => a.id === def.id);
-        if (existingIdx !== -1) {
-            // Mevcut duyuruyu güncelle (Örn: Onay süreci kisimlari değiştiği için)
-            DB.announcements[existingIdx] = def;
-        } else {
+        if (existingIdx === -1) {
             DB.announcements.push(def);
+        } else {
+            const mevcut = DB.announcements[existingIdx];
+            // Düzenlenmemiş (varsayilan !== false) ve eski sürümse güncelle
+            if (mevcut.varsayilan !== false && (Number(mevcut.surum) || 0) < VARSAYILAN_DUYURU_SURUM) DB.announcements[existingIdx] = def;
         }
     });
 
@@ -2650,9 +2657,21 @@ function renderDashboard() {
     const tbodyNonExam = document.querySelector('#table-ranking-non-exam tbody');
     if (tbodyNonExam) tbodyNonExam.innerHTML = '';
 
+    // Ortalamadan fark: puanların ne kadar dengeli olduğunu gösterir (herkes "Görevli" yazmak bilgi taşımıyordu)
+    const benimId = localStorage.getItem('myStaffId');
+    const farkHucresi = (deger, ort, bos) => {
+        if (bos) return '<span class="badge idle">Beklemede</span>';
+        const f = Math.round(deger - ort);
+        const renk = Math.abs(f) < 1 ? 'var(--text-muted)' : (f > 0 ? '#34d399' : '#fbbf24');
+        return `<span class="fark-deger" style="color:${renk};" title="Bölüm ortalamasına göre fark">${f > 0 ? '+' : ''}${f.toLocaleString('tr-TR')}</span>`;
+    };
+    const ortSinav = DB.staff.length ? DB.staff.reduce((a, b) => a + (b.totalScore || 0), 0) / DB.staff.length : 0;
+    const ortDisi = DB.staff.length ? DB.staff.reduce((a, b) => a + (b.nonExamScore || 0), 0) / DB.staff.length : 0;
+
     // 1. Sinav Gözetmenliği Puan Siralamasi (totalScore'a göre azalan)
     sortedStaffExam.forEach((s, idx) => {
         const tr = document.createElement('tr');
+        if (benimId && String(s.id) === String(benimId)) tr.classList.add('benim-satir');
         tr.innerHTML = `
             <td>${idx + 1}</td>
             <td>
@@ -2663,7 +2682,7 @@ function renderDashboard() {
             </td>
             <td>${s.totalScore.toFixed(1)}</td>
             <td>${s.taskCount}</td>
-            <td><span class="badge ${s.totalScore === 0 ? 'idle' : 'active'}">${s.totalScore === 0 ? 'Beklemede' : 'Görevli'}</span></td>
+            <td>${farkHucresi(s.totalScore || 0, ortSinav, s.totalScore === 0)}</td>
         `;
         tbody.appendChild(tr);
     });
@@ -2671,6 +2690,7 @@ function renderDashboard() {
     // 2. Sinav Dişi Görev Siralamasi (nonExamScore'a göre azalan)
     sortedStaffNonExam.forEach((s, idx) => {
         const tr = document.createElement('tr');
+        if (benimId && String(s.id) === String(benimId)) tr.classList.add('benim-satir');
         tr.innerHTML = `
             <td>${idx + 1}</td>
             <td>
@@ -2681,7 +2701,7 @@ function renderDashboard() {
             </td>
             <td>${(s.nonExamScore || 0).toFixed(1)}</td>
             <td>${s.nonExamTaskCount || 0}</td>
-            <td><span class="badge ${!s.nonExamScore ? 'idle' : 'active'}">${!s.nonExamScore ? 'Beklemede' : 'Görevli'}</span></td>
+            <td>${farkHucresi(s.nonExamScore || 0, ortDisi, !s.nonExamScore)}</td>
         `;
         if (tbodyNonExam) tbodyNonExam.appendChild(tr);
 
@@ -2715,7 +2735,7 @@ function renderDashboard() {
     if (totalStaffElem) totalStaffElem.textContent = DB.staff.length;
     
     const avg = DB.staff.length ? DB.staff.reduce((a, b) => a + b.totalScore, 0) / DB.staff.length : 0;
-    if (avgScoreElem) avgScoreElem.textContent = avg.toFixed(1);
+    if (avgScoreElem) avgScoreElem.textContent = String(Math.round(avg));   // ondalıksız; binlik ayırıcı ondalık sanılmasın
 
     // Çakişma sayisi
     const conflictElem = document.getElementById('stat-conflicts');
@@ -2765,7 +2785,7 @@ function renderConstraintsList(staffName) {
         return;
     }
 
-    const dayNames = ["Pazar", "Pazartesi", "Sali", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+    const dayNames = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 
     constraints.forEach((c, idx) => {
         const tr = document.createElement('tr');
@@ -3167,7 +3187,7 @@ function renderExams() {
         const isLocConflict = locConflicts.has(ex.id);
 
         const dateObj = new Date(ex.date.replace(/-/g, "/"));
-        const dayNames = ["Pazar", "Pazartesi", "Sali", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+        const dayNames = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
         const dayName = dayNames[dateObj.getDay()];
         const displayDate = ex.date.split("-").reverse().join(".") + " " + dayName;
 
@@ -3319,7 +3339,7 @@ function renderSchedule() {
     const nextYear = nextMonthDate.getFullYear();
     const nextMonth = nextMonthDate.getMonth();
 
-    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayis", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasim", "Aralik"];
+    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
     if (year === nextYear) {
         title.textContent = `${monthNames[month]} - ${monthNames[nextMonth]} ${year}`;
     } else {
@@ -3338,7 +3358,7 @@ function renderSchedule() {
         // Kişiye özel filtre açiksa ve bu sinav bana atanmamişsa atla
         if (isPersonalOnly && myStaffId) {
             const pIds = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
-            if (!pIds.includes(myStaffId)) return;
+            if (!pIds.map(String).includes(String(myStaffId))) return;
         }
 
         // Tarihi geçmiş sinavlari programda gösterme
@@ -3416,7 +3436,12 @@ function renderSchedule() {
     // 1. Sınıflar (1. SINIF, 2. SINIF, 3. SINIF, 4. SINIF, Yüksek Lisans, Ortak ve Servis Dersleri)
     // 2. MAT/MATH kodlu dersler kendi sınıfı içinde numarasına göre yukarıdan aşağıya (küçükten büyüğe: 111, 113, 115..)
     // 3. Ortak ve Servis dersleri kendi içinde tarih/saate göre
+    const tarihSirasi = typeof getScheduleSort === 'function' && getScheduleSort() === 'tarih';
     filteredSchedule.sort((a, b) => {
+        // "Tarihe göre": sınıf gruplaması olmadan tek liste
+        if (tarihSirasi) {
+            return (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || '') || (a.name || '').localeCompare(b.name || '', 'tr');
+        }
         const grpA = getCourseGroup(a.name, a.code);
         const grpB = getCourseGroup(b.name, b.code);
 
@@ -3448,7 +3473,7 @@ function renderSchedule() {
     filteredSchedule.forEach(ex => {
         const grp = getCourseGroup(ex.name, ex.code);
 
-        if (grp.key !== curGroupKey) {
+        if (!tarihSirasi && grp.key !== curGroupKey) {
             curGroupKey = grp.key;
             const countInGroup = filteredSchedule.filter(e => getCourseGroup(e.name, e.code).key === grp.key).length;
             
@@ -3478,11 +3503,16 @@ function renderSchedule() {
         if (ex.isDraft) tr.classList.add('exam-row-draft');
         const isConflict = DB.exams.some(e => e.name === ex.name && e.date === ex.date && e.time === ex.time && conflicts.has(e.id));
         if (isConflict) tr.classList.add('conflict-row');
+        // Kendi gözetmenliğiniz: satır vurgulanır, gözetmen sütununda "Siz" rozeti
+        const benimGorevim = !!myStaffId && DB.exams.some(e => e.name === ex.name && e.date === ex.date && e.time === ex.time &&
+            (e.location || '-') === ex.location && (e.proctorIds || (e.proctorId ? [e.proctorId] : [])).map(String).includes(String(myStaffId)));
+        if (benimGorevim) tr.classList.add('benim-satir');
+        const konumYazisi = (!ex.location || ex.location === '-' || /^belirtilmedi$/i.test(String(ex.location).trim())) ? '—' : ex.location;
 
         const isLocConflict = DB.exams.some(e => e.name === ex.name && e.date === ex.date && e.time === ex.time && locConflicts.has(e.id));
 
         const dateObj = new Date(ex.date.replace(/-/g, "/"));
-        const dayNames = ["Pazar", "Pazartesi", "Sali", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+        const dayNames = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
         const dayName = dayNames[dateObj.getDay()];
         const formatString = ex.date.split("-").reverse().join(".") + " " + dayName; 
         
@@ -3515,13 +3545,13 @@ function renderSchedule() {
             <td${programHucreAttr('lecturer', examGroupKey)}>${ex.lecturer}</td>
             <td${programHucreAttr('capacity', examGroupKey)}>${ex.capacity}</td>
             <td class="${isLocConflict ? 'location-conflict' : ''}"${programHucreAttr('location', examGroupKey)}>
-                ${ex.location}
+                ${konumYazisi}
                 ${isLocConflict ? '<span class="location-warning" style="display:block; font-size:0.7rem; color:#f59e0b;">⚠️ Derslik Çakişmasi!</span>' : ''}
             </td>
             <td${programHucreAttr('date', examGroupKey)}>${formatString}</td>
             <td${programHucreAttr('time', examGroupKey)}>${ex.time}</td>
             <td${programHucreAttr('duration', examGroupKey)}>${ex.duration} dk${oncekiSureHtml(ex, true)}${sureUygulaButonu(ex)}</td>
-            <td class="proctor-list">${ex.proctors.join(', ')}</td>
+            <td class="proctor-list">${benimGorevim ? '<span class="siz-rozet" title="Bu sınavda gözetmensiniz">Siz</span> ' : ''}${ex.proctors.join(', ')}</td>
             <td class="admin-only">
                  <button class="btn-secondary" onclick="showEditScheduleModal('${ex.name.replace(/'/g, "\\'")}', '${ex.date}', '${ex.time}', '${ex.location.replace(/'/g, "\\'")}') " style="padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8rem; border-color: var(--primary); color: var(--primary);">Düzenle</button>
                  <button class="btn-secondary" onclick="sendScheduleMailViaOutlook('${ex.name.replace(/'/g, "\\'")}','${ex.date}','${ex.time}','${ex.location.replace(/'/g, "\\'")}')" title="Gözetmenlere Mail Gönder" style="padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8rem; background: rgba(14,165,233,0.15); border-color: #0ea5e9; color: #38bdf8;">📧 Mail</button>
@@ -3549,7 +3579,7 @@ function renderCalendarGrid(exams, year, month) {
     mainGrid.style.gap = '2.5rem';
     mainGrid.className = ''; // calendar-grid CSS izgara sinifini iptal edip iç bloklara veriyoruz
 
-    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayis", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasim", "Aralik"];
+    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
     // İki aylik döngü (seçilen ay ve hemen sonraki ay)
     for (let offset = 0; offset <= 1; offset++) {
@@ -5661,20 +5691,21 @@ function getStaffConstraintsSummaryHtml(staffName, staffId) {
     }
 
     let pills = [];
+    const kisitYazisi = (c) => {
+        const saat = c.start ? (c.end ? `${c.start}–${c.end}` : c.start) : 'tüm gün';
+        if (c.day !== undefined) return `${TurkishDayShort[c.day]} ${saat}`;
+        if (c.startDate && c.endDate) return `${formatTarihKisa(c.startDate)}–${formatTarihKisa(c.endDate)}`;
+        if (c.date) return `${formatTarihKisa(c.date)} ${saat}`;
+        return '';
+    };
+    const tamListe = constraints.map(kisitYazisi).filter(Boolean).join('\n');
     constraints.slice(0, 2).forEach(c => {
-        let text = "";
-        if (c.day !== undefined) {
-            text = `${TurkishDayShort[c.day]} ${c.start}-${c.end}`;
-        } else if (c.startDate && c.endDate) {
-            text = `${formatTarihKisa(c.startDate)}-${formatTarihKisa(c.endDate)}`;
-        } else if (c.date) {
-            text = `${formatTarih(c.date)} ${c.start}`;
-        }
-        pills.push(`<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; white-space: nowrap;">🚫 ${text}</span>`);
+        const text = kisitYazisi(c);
+        pills.push(`<span class="badge kisit-rozet" title="${tamListe.replace(/"/g, '&quot;')}" style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; white-space: nowrap;">🚫 ${text}</span>`);
     });
 
     if (constraints.length > 2) {
-        pills.push(`<span class="badge" style="background: rgba(255, 255, 255, 0.1); color: #cbd5e1; font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; cursor: pointer;" onclick="showStaffConstraintsModal(${staffId})" title="Tüm kisitlari görüntüle">+${constraints.length - 2} daha</span>`);
+        pills.push(`<span class="badge kisit-rozet kisit-daha" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; cursor: pointer;" onclick="showStaffConstraintsModal(${staffId})" title="${('Tüm kısıtlar:\n' + tamListe).replace(/"/g, '&quot;')}">+${constraints.length - 2} daha</span>`);
     }
 
     return `<div style="display: flex; gap: 4px; flex-wrap: wrap; align-items: center;">${pills.join('')}</div>`;
@@ -5687,6 +5718,7 @@ function renderStaff() {
 
     const searchTerm = document.getElementById('staff-search')?.value.toLowerCase() || '';
     const filteredStaff = DB.staff.filter(s => s.name.toLowerCase().includes(searchTerm));
+    if (typeof personelSirala === 'function') personelSirala(filteredStaff);
 
     filteredStaff.forEach(s => {
         const tr = document.createElement('tr');
@@ -5700,21 +5732,26 @@ function renderStaff() {
             <td><span class="email-text">${s.email || '-'}</span></td>
             <td>${s.totalScore.toFixed(1)}</td>
             <td>${s.taskCount}</td>
-            <td>
-                <div class="flex-score-container" title="Esneklik Puani: %${calculateAvailabilityScore(s.id)}">
-                    <div class="flex-score-bar" style="width: ${calculateAvailabilityScore(s.id)}%; background: ${getScoreColor(calculateAvailabilityScore(s.id))}"></div>
-                    <span class="flex-score-text">%${calculateAvailabilityScore(s.id)}</span>
-                </div>
+            <td>${(() => { const esn = calculateAvailabilityScore(s.id); return `
+                <div class="esneklik-hucre" title="Esneklik puanı: %${esn}">
+                    <div class="flex-score-container"><div class="flex-score-bar" style="width: ${esn}%; background: ${getScoreColor(esn)}"></div></div>
+                    <span class="esneklik-yuzde">%${esn}</span>
+                </div>`; })()}
             </td>
             <td>
                 ${getStaffConstraintsSummaryHtml(s.name, s.id)}
             </td>
-            <td class="admin-only" style="white-space: nowrap; text-align: right;">
-                <button class="btn-primary" style="background:#ef4444; padding:0.25rem 0.55rem; font-size:0.8rem; margin-right:4px;" onclick="showStaffConstraintsModal(${s.id})" title="Kisit zamanlarini görüntüle ve düzenle">🚫 Kisitlar</button>
-                <button class="btn-primary" style="background:#10b981; padding:0.25rem 0.5rem; font-size:0.8rem; margin-right:4px;" onclick="adminGoToStaffProfile(${s.id})" title="Bu personelin profiline doğrudan geçiş yap">👤 Profil</button>
-                <button class="btn-primary" style="background:#6366f1; padding:0.25rem 0.5rem; font-size:0.8rem;" onclick="showStaffReportModal(${s.id})">🔍 Karne</button>
-                <button class="btn-edit" style="margin-left:4px;" onclick="showEditStaffModal(${s.id})">Düzenle</button>
-                <button class="btn-delete" style="margin-left:4px;" onclick="deleteStaff(${s.id})">Sil</button>
+            <td class="admin-only personel-islem">
+                <button class="pi-btn pi-kisit" onclick="showStaffConstraintsModal(${s.id})" title="Kısıt zamanlarını görüntüle ve düzenle" aria-label="Kısıtlar">🚫 Kısıtlar</button>
+                <button class="pi-btn pi-profil" onclick="adminGoToStaffProfile(${s.id})" title="Bu personelin profiline geç" aria-label="Profil">👤 Profil</button>
+                <button class="pi-btn pi-karne" onclick="showStaffReportModal(${s.id})" title="Görev karnesi" aria-label="Karne">🔍 Karne</button>
+                <details class="satir-menu">
+                    <summary class="pi-btn pi-daha" title="Diğer işlemler" aria-label="Diğer işlemler">⋮</summary>
+                    <div class="satir-menu-liste">
+                        <button type="button" onclick="this.closest('details').open=false; showEditStaffModal(${s.id})">✏️ Düzenle</button>
+                        <button type="button" class="tehlikeli" onclick="this.closest('details').open=false; deleteStaff(${s.id})">🗑️ Sil…</button>
+                    </div>
+                </details>
             </td>
         `;
         tbody.appendChild(tr);
@@ -5846,7 +5883,7 @@ window.renderStaffConstraintsModalTable = function(staffName) {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    const TurkishDays = ["Pazar", "Pazartesi", "Sali", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+    const TurkishDays = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
     const constraints = (typeof getConstraintsForStaff === 'function') ? getConstraintsForStaff(staffName) : ((DB.constraints && DB.constraints[staffName]) || []);
 
     if (constraints.length === 0) {
@@ -11321,6 +11358,7 @@ async function handleAnnouncementSubmit(e) {
             ann.text = text;
             ann.isImportant = isImportant;
             ann.updatedAt = new Date().toISOString();
+            if (ann.varsayilan) ann.varsayilan = false;   // yöneticinin düzenlediği hazır duyuru korunur
         }
     } else {
         // Yeni Ekle
@@ -11341,6 +11379,11 @@ async function handleAnnouncementSubmit(e) {
 
 window.deleteAnnouncement = function(id) {
     if (confirm("Bu duyuruyu silmek istediğinize emin misiniz?")) {
+        const silinen = DB.announcements.find(a => String(a.id) === String(id));
+        if (silinen && silinen.varsayilan) {
+            // Hazır duyuru silindi: bir sonraki açılışta geri eklenmesin
+            DB.silinenVarsayilanDuyurular = [...new Set([...(DB.silinenVarsayilanDuyurular || []), String(id)])];
+        }
         DB.announcements = DB.announcements.filter(a => String(a.id) !== String(id));
         saveToLocalStorage();
         renderAnnouncements();
@@ -11394,7 +11437,7 @@ function renderProfileConstraints() {
     if (userConstraints.length === 0) {
         container.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--text-muted); padding:2rem;">Henüz bir kisit girmediniz.</td></tr>';
     } else {
-        const TurkishDays = ["Pazar", "Pazartesi", "Sali", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+        const TurkishDays = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
         userConstraints.forEach((c, idx) => {
             let label = "";
             if (c.day !== undefined) {
@@ -13379,7 +13422,7 @@ function renderMonthlyCalendar() {
     const year = d.getFullYear();
     const month = d.getMonth();
 
-    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayis", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasim", "Aralik"];
+    const monthNames = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
     label.textContent = `${monthNames[month]} ${year}`;
     if (subLabel) subLabel.textContent = `${monthNames[month]} ayi genel sinav dağilimi`;
 
