@@ -9,7 +9,7 @@ const oku = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 test('Sınav Programı: dışa aktarma tek menüde; "Tüm sınavlar (CSV)" korunur, ayrı düğme yok', () => {
     const html = oku('index.html');
-    const menu = html.slice(html.indexOf('<details class="disa-aktar-menu"'), html.indexOf('</details>', html.indexOf('<details class="disa-aktar-menu"')));
+    const menu = html.slice(html.indexOf('id="program-disa-aktar"'), html.indexOf('</details>', html.indexOf('id="program-disa-aktar"')));
     ['btn-export-schedule-ical', 'btn-export-schedule-excel', 'btn-export-schedule-csv', 'id="btn-export-schedule"', 'btn-export-schedule-pdf'].forEach(id => assert.ok(menu.includes(id), id));
     assert.match(menu, /onclick="exportScheduleToExcel\(\)"/, 'tüm sınavlar CSV menüde');
     assert.doesNotMatch(html, /Programı Excel Olarak İndir/, 'ayrı düğme kaldırıldı');

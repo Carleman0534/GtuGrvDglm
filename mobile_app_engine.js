@@ -666,7 +666,9 @@
         const bar = document.createElement('div');
         bar.id = 'app-update-banner';
         bar.setAttribute('role', 'status');
-        bar.style.cssText = 'position:fixed; left:50%; transform:translateX(-50%); top:calc(10px + env(safe-area-inset-top, 0px)); z-index:10100;' +
+        // Altta küçük şerit: tablo başlıklarını örtmesin (konum style.css → #app-update-banner)
+        bar.className = 'guncelleme-seridi';
+        bar.style.cssText = 'position:fixed; z-index:10100;' +
             'display:flex; align-items:center; gap:10px; max-width:calc(100vw - 20px); padding:10px 12px 10px 14px;' +
             'background:#0f172a; color:#f8fafc; border:1px solid rgba(56,189,248,0.5); border-radius:12px;' +
             'box-shadow:0 10px 30px rgba(0,0,0,0.45); font-size:0.88rem;';

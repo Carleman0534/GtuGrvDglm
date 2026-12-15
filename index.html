@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261215b">
+    <link rel="stylesheet" href="style.css?v=20261215c">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1242,17 +1242,20 @@
             <section id="section-exams" class="content-section hidden">
                 <div class="section-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;">
                     <h2>Sınav Listesi</h2>
-                    <div style="display: flex; align-items: center; gap: 12px; flex: 1; justify-content: flex-end;">
-                        <input type="text" id="exam-search" placeholder="🔍 Sınav veya Gözetmen Ara..." style="max-width:300px; background:rgba(0,0,0,0.2); border:1px solid var(--glass-border); padding:0.6rem 1rem; border-radius:10px; color:white;">
-                        <button id="btn-batch-assign" class="btn-primary admin-only" style="background:#6366f1;">🤖 Tümünü Ata</button>
-                        <button type="button" class="btn-primary admin-only" onclick="openBatchExamPlanner()" style="background: linear-gradient(135deg, #7c3aed, #5b21b6); border: 1px solid #6d28d9; box-shadow: 0 0 12px rgba(124,58,237,0.35);" title="Katalogdan toplu sınav dönemi planla">⚡ Vize / Final Sihirbazı</button>
-                        <button type="button" class="btn-primary" onclick="openCourseCatalogPicker('exam-name', 'exam-lecturer')" style="background:#0284c7; border: 1px solid #0369a1;" title="Tüm Lisans ve Servis Müfredat Kataloğunu Görüntüle">📚 Ders Kataloğu (127)</button>
-                        <button id="btn-smart-pdf-import" type="button" class="btn-primary admin-only" onclick="openSmartDocImportModal()" style="background: linear-gradient(135deg, #0284c7, #0369a1); border: 1px solid #38bdf8; box-shadow: 0 0 12px rgba(56,189,248,0.35);" title="PDF, Metin veya Tablodan Akıllı Sınav ve Gözetmen Talebi Çek">📑 PDF / Belgeden Çek</button>
-
-                        <button id="btn-import-exams-excel" class="btn-primary admin-only" style="background:#1d6f42;">📂 Excel’den Aktar</button>
-                        <button id="btn-add-exam" class="btn-primary admin-only">+ Yeni Sınav</button>
+                    <div class="sinav-arac-cubugu" style="display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; flex-wrap: wrap;">
+                        <input type="text" id="exam-search" placeholder="🔍 Sınav veya Gözetmen Ara..." style="min-width:220px; flex:1 1 220px; max-width:340px; background:rgba(0,0,0,0.2); border:1px solid var(--glass-border); padding:0.6rem 1rem; border-radius:10px; color:white;">
+                        <button id="btn-add-exam" class="btn-primary admin-only sinav-arac-birincil">+ Yeni Sınav</button>
+                        <details class="disa-aktar-menu" id="sinav-ice-aktar">
+                            <summary class="btn-secondary" title="Sınavları dışarıdan ekle">📥 İçe Aktar ▾</summary>
+                            <div class="disa-aktar-liste">
+                                <button id="btn-import-exams-excel" class="admin-only">📂 Excel’den Aktar</button>
+                                <button id="btn-smart-pdf-import" type="button" class="admin-only" onclick="openSmartDocImportModal()" title="PDF, Metin veya Tablodan Akıllı Sınav ve Gözetmen Talebi Çek">📑 PDF / Belgeden Çek</button>
+                                <button type="button" class="" onclick="openCourseCatalogPicker('exam-name', 'exam-lecturer')" title="Tüm Lisans ve Servis Müfredat Kataloğunu Görüntüle">📚 Ders Kataloğu (127)</button>
+                                <button type="button" class="admin-only" onclick="openBatchExamPlanner()" title="Katalogdan toplu sınav dönemi planla">⚡ Vize / Final Sihirbazı</button>
+                            </div>
+                        </details>
                         <div class="dropdown admin-only">
-                            <button class="btn-primary" style="background:#0f172a; border: 1px solid var(--glass-border);">🛠️ Taslak İşlemleri</button>
+                            <button class="btn-secondary sinav-arac-kucuk">🛠️ Taslak ▾</button>
                             <div class="dropdown-content">
                                 <button id="btn-donemlik-taslak" class="dropdown-item">📅 Dönemlik Taslak Oluştur</button>
                                 <div style="display:flex; align-items:center; padding:0.75rem 1rem; gap:10px; border-top: 1px solid rgba(255,255,255,0.05);">
@@ -1265,12 +1268,13 @@
                             </div>
                         </div>
                         <div class="dropdown">
-                            <button class="btn-primary" style="background:#28a745;">📥 Dışa Aktar</button>
+                            <button class="btn-secondary sinav-arac-kucuk">⬇️ Dışa Aktar ▾</button>
                             <div class="dropdown-content">
                                 <button id="btn-export-exams" class="dropdown-item">🖼️ Resim Olarak Kaydet</button>
                                 <button id="btn-export-exams-pdf" class="dropdown-item">📄 PDF Olarak Kaydet</button>
                             </div>
                         </div>
+                        <button id="btn-batch-assign" class="btn-secondary admin-only sinav-arac-ata" title="Gözetmeni olmayan tüm sınavlara otomatik atama yapar (onay ister)">🤖 Tümünü Ata</button>
                 </div>
                 </div>
 
@@ -1493,7 +1497,9 @@
                             </div>
                             <div style="background: rgba(56,189,248,0.05); padding: 12px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.2);">
                                 <strong style="color: #38bdf8; display: block; margin-bottom: 5px;">🕌 Cuma Katsayısı</strong>
-                                7 Aralık 2026'dan itibaren Cuma günü 13:30'a kadar normal; 13:30'dan itibaren 30 dakikalık dilimlerle <b>1.25x</b>'ten başlayıp eşit adımlarla artar, 19:30–20:00 diliminde <b>2.00x</b> olur; 20:00 sonrası en az <b>2.00x</b>.
+                                <div class="cuma-ozet">7 Aralık 2026'dan itibaren. Cuma 13:30'a kadar normal katsayı; sonrası 30 dakikalık dilimlerle artar:</div>
+                                <div class="cuma-cizelge" title="Her kutu 30 dakikalık dilimin başlangıç saati ve katsayısıdır"><span class="cuma-dilim" style="--k:0.000"><b>13:30</b>×1.25</span><span class="cuma-dilim" style="--k:0.083"><b>14:00</b>×1.31</span><span class="cuma-dilim" style="--k:0.167"><b>14:30</b>×1.38</span><span class="cuma-dilim" style="--k:0.250"><b>15:00</b>×1.44</span><span class="cuma-dilim" style="--k:0.333"><b>15:30</b>×1.50</span><span class="cuma-dilim" style="--k:0.417"><b>16:00</b>×1.56</span><span class="cuma-dilim" style="--k:0.500"><b>16:30</b>×1.63</span><span class="cuma-dilim" style="--k:0.583"><b>17:00</b>×1.69</span><span class="cuma-dilim" style="--k:0.667"><b>17:30</b>×1.75</span><span class="cuma-dilim" style="--k:0.750"><b>18:00</b>×1.81</span><span class="cuma-dilim" style="--k:0.833"><b>18:30</b>×1.88</span><span class="cuma-dilim" style="--k:0.917"><b>19:00</b>×1.94</span><span class="cuma-dilim" style="--k:1.000"><b>19:30</b>×2.00</span></div>
+                                <div class="cuma-ozet">20:00 sonrası en az <b>×2.00</b>. Resmî tatile denk gelen Cuma hafta sonu katsayısı alır.</div>
                             </div>
 
                             <!-- Marketplace & Taban Puan -->
@@ -1510,8 +1516,9 @@
                 <!-- Puan Dağılım Grafiği -->
                 <div class="card-large" style="margin-bottom: 2rem;">
                     <h3 style="font-size: 1.1rem; margin-bottom: 1.5rem; color: #818cf8; display: flex; align-items: center; gap: 10px;">
-                        <span>📈</span> Puan Dağılım Grafiği
+                        <span>📈</span> Puan Dağılımı: Ortalamadan Fark
                     </h3>
+                    <p id="score-chart-ozet" class="grafik-ozet"></p>
                     <div style="height: 350px; position: relative;">
                         <canvas id="score-distribution-chart"></canvas>
                     </div>
@@ -3454,7 +3461,7 @@
     <script src="atama_destek.js?v=20261108m"></script>
     <script src="logic.js?v=20261211b"></script>
     <script src="sinav_duzenleme.js?v=20261215a"></script>
-    <script src="app.js?v=20261215b"></script>
+    <script src="app.js?v=20261215c"></script>
     <script src="raporlar.js?v=20261215a"></script>
     <script src="duyuru_hatirlatma.js?v=20261129m"></script>
     <script src="adalet_simulator.js?v=20261202e"></script>
@@ -3470,7 +3477,7 @@
 
     <script src="notification_engine.js?v=20261129e"></script>
 
-    <script src="mobile_app_engine.js?v=20261215a"></script>
+    <script src="mobile_app_engine.js?v=20261215c"></script>
     <script src="sinav_bildirimi.js?v=20261113g"></script>
     <script src="takas_onay.js?v=20261129e"></script>
     <script src="takilan_isler.js?v=20261215b"></script>

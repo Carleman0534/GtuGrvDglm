@@ -3211,16 +3211,16 @@ function renderExams() {
             </td>
             <td>${ex.lecturer || '-'}</td>
             <td class="${isLocConflict ? 'location-conflict' : ''}">
-                ${ex.location || '-'}
+                ${ex.location ? derslikYazisi(ex.location) : '-'}
                 ${isLocConflict ? '<span class="location-warning">⚠️ Derslik Dolu!</span>' : ''}
             </td>
             <td>${displayDate}</td>
             <td>${ex.time}</td>
-            <td>${ex.duration}${oncekiSureHtml(ex, true)}${sureUygulaButonu(ex)}</td>
+            <td>${ex.duration}${(() => { const alt = oncekiSureHtml(ex, true) + sureUygulaButonu(ex); return alt ? `<div class="sure-alt">${alt}</div>` : ''; })()}</td>
             <td>x${ex.katsayi.toFixed(1)}</td>
             <td>${ex.score.toFixed(1)}</td>
             <td>${pNamesHTML}</td>
-            <td style="display: flex; gap: 8px; justify-content: flex-end;">
+            <td class="sinav-islem">
                  ${conflicts.has(ex.id) ? `<button class="btn-primary" onclick="quickFixConflict(${ex.id})" title="Otomatik Çöz" style="padding: 0.45rem; background: var(--accent-orange); border-radius: 6px;"><span class="icon" style="margin:0; font-size: 0.9rem;">🧙‍♂️</span></button>` : ''}
                  ${(() => {
                      const myStaffId = localStorage.getItem('myStaffId');
@@ -3241,9 +3241,9 @@ function renderExams() {
                      }
                      return '';
                  })()}
-                 <button class="btn-secondary admin-only" onclick="showEditExamModal('${ex.id}')" style="padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8rem; border-color: var(--primary); color: var(--primary);">Düzenle</button>
-                 <button class="btn-delete admin-only" onclick="deleteExam('${ex.id}')">Sil</button>
-                 <button class="btn-secondary admin-only" onclick="sendExamMailViaOutlook(${ex.id})" title="Gözetmenlere Mail Gönder" style="padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8rem; background: rgba(14,165,233,0.15); border-color: #0ea5e9; color: #38bdf8;">📧 Mail</button>
+                 <button type="button" class="ikon-btn admin-only" onclick="showEditExamModal('${ex.id}')" title="Sınavı düzenle" aria-label="Düzenle">✏️</button>
+                 <button type="button" class="ikon-btn ikon-mail admin-only" onclick="sendExamMailViaOutlook(${ex.id})" title="Gözetmenlere e-posta gönder" aria-label="E-posta">📧</button>
+                 <button type="button" class="ikon-btn ikon-sil admin-only" onclick="deleteExam('${ex.id}')" title="Sınavı sil (onay ister)" aria-label="Sil">🗑️</button>
             </td>
         `;
         tbody.appendChild(tr);
@@ -5573,6 +5573,7 @@ window.renderTimeScoreDraft = function() {
             <tbody>${kisiler.map(k => `<tr><td><b>${esc(k.name)}</b></td>${kol.map(c => `<td class="${c.cls || ''}">${c.hucre(k)}</td>`).join('')}</tr>`).join('')}</tbody>
             <tfoot><tr><td><b>Bölüm toplamı</b></td>${kol.map(c => `<td class="${c.cls || ''}">${c.alt()}</td>`).join('')}</tr></tfoot>
         </table></div>
+        <details class="tsd-aciklama"><summary>ⓘ Bu tablo nasıl hesaplanır?</summary>
         <p class="tsd-note">Kapsam: <b>${esc(kapsamAdi)}</b>, ${planDahil ? 'yapılan + <b>planlanan</b> görevler' : '<b>şu ana kadar yapılan</b> görevler'}.
         ${ayModu ? 'Ay seçiminde görevler Puan Karnem ile aynı şekilde <b>sınav tarihinin ayına</b> göre gruplanır.' : ''}
         ${!planDahil && st.planGorev ? `Henüz yapılmamış ${st.planGorev} görev (${n(st.planSaat)} saat) dahil değildir.` : ''}
@@ -5585,7 +5586,7 @@ window.renderTimeScoreDraft = function() {
             "Sıralamada" satırı, "Sınav Gözetmenliği Puan Sıralaması"ndaki puanı ve farkın nereden geldiğini gösterir: sıralama henüz yapılmamış (planlanan) sınavları ve 20.06.2026 öncesi sınav dışı görevleri de sayar.` : ''}` : ''}
         ${goster.includes('sinav') ? `<br><b>Mesai dışı + h.sonu:</b> kişinin sınav gözetmenliği <b>süresinin</b> ve <b>puanının</b> hafta içi mesai dışı ve hafta sonu görevlerinden gelen oranı (iki ayrı sütun). Bölüm ortalamasından ${TSD_DENGE_ESIK} puan ve daha fazla yüksek olanlar <span class="tsd-denge tsd-denge-yuksek">turuncu</span>, düşük olanlar <span class="tsd-denge tsd-denge-dusuk">mavi</span> işaretlenir.` : ''}
         <br>Sütun başlıklarına tıklayarak sıralayabilirsiniz (ikinci tıklama yönü değiştirir).
-        <br>Süre ve puan, gözetmenin kendi girdiği süreden hesaplanır (yoksa planlanan süre).</p>`;
+        <br>Süre ve puan, gözetmenin kendi girdiği süreden hesaplanır (yoksa planlanan süre).</p></details>`;
     body.querySelectorAll('th[data-sira]').forEach(th => th.addEventListener('click', () => {
         const a = th.dataset.sira;
         tsdYaz('tsd_sira', { a, y: siraDurum.a === a ? -siraDurum.y : (a === 'ad' ? 1 : -1) });
@@ -7872,7 +7873,7 @@ window.renderProfile = function() {
                     `<option value="${s.id}" ${String(s.id) === String(staff.id) ? 'selected' : ''}>👑 ${s.name}</option>`
                 ).join('');
                 switcher.innerHTML = `
-                    <span style="font-size: 0.75rem; font-weight: 700; color: #818cf8; white-space: nowrap;">👑 Profil Değiştir:</span>
+                    <span class="yonetici-etiket" title="Yalnızca yönetici görür: seçtiğiniz kişinin profilini onun gözünden görüntülersiniz">YÖNETİCİ</span><span style="font-size: 0.75rem; font-weight: 700; color: #818cf8; white-space: nowrap;">Kullanıcı olarak görüntüle:</span>
                     <select style="background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2); color: white; border-radius: 6px; padding: 4px 8px; font-size: 0.8rem; cursor: pointer;" onchange="adminGoToStaffProfile(this.value)">
                         ${staffOptions}
                     </select>
@@ -8035,28 +8036,32 @@ window.renderProfile = function() {
                             ${ex.durationConfirmed ? `<div style="font-size: 0.65rem; color: #34d399; font-weight: 600;" title="${ex.durationConfirmedBy ? ex.durationConfirmedBy + ' tarafından teyit edildi' : 'Teyit edildi'}">✓ ${ex.durationConfirmedBy ? ex.durationConfirmedBy.split(' ')[0] + ' teyit etti' : 'Teyitli'}</div>` : ''}
                             ${ex.durationNote ? `<div style="font-size: 0.65rem; color: var(--text-muted); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${ex.durationNote.replace(/"/g, '&quot;')}">📝 ${ex.durationNote}</div>` : ''}
                         </td>
-                        <td><span class="score-tag">+${ex.score}</span></td>
-                        <td>${statusBadge || '<span style="color:var(--text-muted);font-size:0.7rem;">Normal</span>'}</td>
-                        <td style="display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap;">
-                            <button class="btn-secondary atama-gerekce-btn" onclick="showAtamaGerekcesi('${ex.id}', '${myStaffId}')" title="Bu görev neden bana geldi?">ℹ️ Neden ben?</button>
-                            <button class="btn-secondary" onclick="exportSingleExamToICal('${ex.id}')" title="Bu Sınavı Takvime (.ics) Ekle" style="padding: 0.3rem 0.6rem; border-radius: 6px; background: rgba(2, 132, 199, 0.15); color: #38bdf8; border-color: rgba(2, 132, 199, 0.3); display: inline-flex; align-items: center; justify-content: center; gap: 4px;"><span class="icon" style="margin:0;">📅</span><span class="btn-cal-text">Takvim</span></button>
-                            <button class="btn-secondary" onclick="openUpdateDurationModal('${ex.id}')" title="Sınavın başlangıç saatini ve süresini gir / güncelle" style="padding: 0.3rem 0.55rem; border-radius: 6px; background: rgba(249, 115, 22, 0.15); border: 1px solid rgba(249, 115, 22, 0.35); color: #fb923c; cursor:pointer; font-size:0.72rem; font-weight:600;">⏱️ Saat / Süre</button>
-                            ${(() => {
-                                const hasRequest = (DB.requests || []).find(r => 
-                                    (String(r.examId) === String(ex.id) || String(r.initiatorExamId) === String(ex.id)) && 
-                                    String(r.initiatorId) === String(myStaffId) && 
-                                    ['pending', 'pending_peer'].includes(r.status)
-                                );
-                                if (hasRequest) {
-                                    return `<button class="btn-delete" onclick="cancelSwapRequest('${hasRequest.id}')" title="Talebi İptal Et" style="padding: 0.3rem 0.6rem; border-radius: 6px;"><span class="icon" style="margin:0;">🚫</span></button>`;
-                                }
-                                return `
-                                    <button onclick="initiateDirectSwap('${ex.id}')" title="Hoca ile Takas Et (Sistem İçi Onay)" style="padding: 0.3rem 0.55rem; border-radius: 6px; background: rgba(99,102,241,0.15); border: 1px solid rgba(99,102,241,0.35); color: #a78bfa; cursor:pointer; font-size:0.72rem; font-weight:600;">🔄 Takas</button>
-                                    <button onclick="typeof openSwapEmailModal==='function' && openSwapEmailModal('${ex.id}')" title="Takas Maili Oluştur" style="padding: 0.3rem 0.55rem; border-radius: 6px; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.35); color: #fbbf24; cursor:pointer; font-size:0.72rem; font-weight:600;">✉️ Takas Mail</button>
-                                    <button onclick="initiateOpenSwap('${ex.id}')" title="Pazar Yerine Bırak & Hocalara Mail Gönder" style="padding: 0.3rem 0.55rem; border-radius: 6px; background: rgba(14,165,233,0.15); border: 1px solid rgba(14,165,233,0.35); color: #38bdf8; cursor:pointer; font-size:0.72rem; font-weight:600;">📢 Pazara Bırak</button>
-                                    <button onclick="typeof openMarketEmailModal==='function' && openMarketEmailModal('${ex.id}')" title="Hocalara E-posta ile Bildir" style="padding: 0.3rem 0.55rem; border-radius: 6px; background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.35); color: #34d399; cursor:pointer; font-size:0.72rem; font-weight:600;">📤 Bildir</button>
-                                `;
-                            })()}
+                        <td><span class="score-tag">+${(Number(ex.score) || 0).toFixed(1)}</span></td>
+                        <td>${statusBadge || ''}</td>
+                        <td class="profil-islem">${(() => {
+                            const hasRequest = (DB.requests || []).find(r =>
+                                (String(r.examId) === String(ex.id) || String(r.initiatorExamId) === String(ex.id)) &&
+                                String(r.initiatorId) === String(myStaffId) &&
+                                ['pending', 'pending_peer'].includes(r.status)
+                            );
+                            const takas = hasRequest
+                                ? `<button type="button" class="pi-btn pi-iptal" onclick="cancelSwapRequest('${hasRequest.id}')" title="Bekleyen takas / pazar talebinizi iptal edin">🚫 Talebi iptal</button>`
+                                : `<button type="button" class="pi-btn pi-takas" onclick="initiateDirectSwap('${ex.id}')" title="Takas: belirli bir hocayla bu görevi karşılıklı değiştirin. Karşı taraf sistemde onaylar.">🔄 Takas</button>`;
+                            const pazar = hasRequest ? '' : `
+                                        <button type="button" onclick="this.closest('details').open=false; typeof openSwapEmailModal==='function' && openSwapEmailModal('${ex.id}')" title="Takas teklifini e-posta taslağı olarak hazırlar (sistem dışında, kendi e-postanızdan gider)">✉️ Takas teklifini e-postayla gönder</button>
+                                        <button type="button" onclick="this.closest('details').open=false; initiateOpenSwap('${ex.id}')" title="Görevi Pazar Yeri'ne koyar; uygun herhangi bir hoca alabilir">📢 Pazara bırak (herkes alabilir)</button>
+                                        <button type="button" onclick="this.closest('details').open=false; typeof openMarketEmailModal==='function' && openMarketEmailModal('${ex.id}')" title="Pazardaki görevinizi hocalara e-postayla duyurur">📤 Pazardaki görevi e-postayla duyur</button>`;
+                            return `
+                                <button type="button" class="pi-btn pi-takvim" onclick="exportSingleExamToICal('${ex.id}')" title="Bu sınavı takviminize (.ics) ekleyin" aria-label="Takvime ekle">📅 Takvim</button>
+                                ${takas}
+                                <details class="satir-menu">
+                                    <summary class="pi-btn pi-daha" title="Diğer işlemler" aria-label="Diğer işlemler">⋯</summary>
+                                    <div class="satir-menu-liste">
+                                        <button type="button" onclick="this.closest('details').open=false; showAtamaGerekcesi('${ex.id}', '${myStaffId}')" title="Bu görevin size neden atandığını gösterir">ℹ️ Neden ben?</button>
+                                        <button type="button" onclick="this.closest('details').open=false; openUpdateDurationModal('${ex.id}')" title="Sınavın başlangıç saatini ve süresini girin / güncelleyin">⏱️ Saat / süre bildir</button>${pazar}
+                                    </div>
+                                </details>`;
+                        })()}
                         </td>
                     </tr>
                 `;
@@ -9275,11 +9280,17 @@ function myRoomText(ex, pid) {
 }
 window.myRoomText = myRoomText;
 
+/** Derslik adını görüntüde kelime başı büyük harfle yazar ("derslik 1+amfi 2" → "Derslik 1+Amfi 2"); veri değişmez */
+function derslikYazisi(t) {
+    return String(t == null ? '' : t).replace(/(^|[\s+/,-])(\p{Ll})/gu, (m, a, h) => a + h.toLocaleUpperCase('tr-TR'));
+}
+window.derslikYazisi = derslikYazisi;
+
 function myRoomCellHtml(ex, pid) {
     const BK = window.BildirimKurallari;
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const multi = BK && pid != null && BK.derslikler(ex).length > 1;
-    if (!multi) return `<span style="font-weight:600; color:#e2e8f0; font-size:0.8rem;">📍 ${esc(ex.location || '-')}</span>`;
+    if (!multi) return `<span style="font-weight:600; color:#e2e8f0; font-size:0.8rem;">📍 ${esc(ex.location ? derslikYazisi(ex.location) : '-')}</span>`;
     const oda = BK.gozetmenDersligi(ex, pid);
     return oda
         ? `<div style="display:inline-flex; align-items:center; gap:5px; background:rgba(14,165,233,0.18); border:1.5px solid #38bdf8; border-radius:6px; padding:3px 9px; font-weight:800; color:#38bdf8; font-size:0.82rem;" title="Size Atanan Derslik">🚪 ${esc(oda)}</div><div style="font-size:0.68rem; color:#94a3b8; margin-top:2px;" title="Sınavın tüm derslikleri">Tüm: ${esc(ex.location)}</div>`
@@ -12544,41 +12555,81 @@ window.renderScoreChart = function() {
 
     if (window.myScoreChart) window.myScoreChart.destroy();
 
+    // Adalet için asıl bilgi farklar: her kişinin puanı bölüm ortalamasından ne kadar sapıyor (±)
     const sortedStaff = [...DB.staff].sort((a,b) => b.totalScore - a.totalScore);
+    const n = sortedStaff.length || 1;
+    const ort = sortedStaff.reduce((t, s) => t + (Number(s.totalScore) || 0), 0) / n;
+    const benimId = String(localStorage.getItem('myStaffId') || '');
     const labels = sortedStaff.map(s => s.name);
-    const scores = sortedStaff.map(s => s.totalScore);
+    const farklar = sortedStaff.map(s => Math.round((Number(s.totalScore) || 0) - ort));
+    const benimMi = sortedStaff.map(s => String(s.id) === benimId);
+    const koyu = document.body.classList.contains('dark-theme');
+    const yaziRengi = koyu ? '#cbd5e1' : '#334155';
+    const renk = (v, i) => benimMi[i] ? 'rgba(250, 204, 21, 0.9)' : (v >= 0 ? 'rgba(249, 115, 22, 0.75)' : 'rgba(20, 184, 166, 0.75)');
+    const baslik = document.getElementById('score-chart-ozet');
+    if (baslik) baslik.textContent = `Bölüm ortalaması: ${ort.toFixed(1)} puan. Turuncu: ortalamanın üstünde (daha fazla yük), yeşil: altında. Sarı çubuk sizsiniz.`;
+
+    const degerEtiketi = {
+        id: 'farkEtiketi',
+        afterDatasetsDraw(chart) {
+            const c = chart.ctx;
+            const meta = chart.getDatasetMeta(0);
+            c.save();
+            c.font = '600 11px sans-serif';
+            c.fillStyle = yaziRengi;
+            c.textAlign = 'center';
+            meta.data.forEach((bar, i) => {
+                const v = farklar[i];
+                c.textBaseline = v >= 0 ? 'bottom' : 'top';
+                c.fillText((v > 0 ? '+' : '') + v, bar.x, v >= 0 ? bar.y - 3 : bar.y + 3);
+            });
+            c.restore();
+        }
+    };
 
     window.myScoreChart = new Chart(ctx, {
         type: 'bar',
         data: {
             labels: labels,
             datasets: [{
-                label: 'Toplam Puan',
-                data: scores,
-                backgroundColor: 'rgba(99, 102, 241, 0.6)',
-                borderColor: '#6366f1',
-                borderWidth: 1,
+                label: 'Ortalamadan fark',
+                data: farklar,
+                backgroundColor: farklar.map(renk),
+                borderColor: farklar.map((v, i) => benimMi[i] ? '#ca8a04' : 'transparent'),
+                borderWidth: benimMi.map(b => b ? 2 : 0),
                 borderRadius: 5
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            layout: { padding: { top: 18, bottom: 4 } },
             scales: {
                 y: {
-                    beginAtZero: true,
-                    grid: { color: 'rgba(255,255,255,0.05)' },
-                    ticks: { color: '#94a3b8' }
+                    grace: '12%',
+                    grid: { color: (c) => c.tick && c.tick.value === 0 ? (koyu ? 'rgba(255,255,255,0.45)' : 'rgba(15,23,42,0.45)') : (koyu ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)') },
+                    ticks: { color: '#94a3b8', callback: (v) => (v > 0 ? '+' : '') + v },
+                    title: { display: true, text: 'Ortalamadan fark (puan)', color: '#94a3b8' }
                 },
                 x: {
                     grid: { display: false },
-                    ticks: { color: '#94a3b8', font: { size: 10 } }
+                    ticks: { color: (c) => benimMi[c.index] ? '#ca8a04' : '#94a3b8', font: { size: 10 } }
                 }
             },
             plugins: {
-                legend: { display: false }
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (c) => {
+                            const s = sortedStaff[c.dataIndex];
+                            const v = farklar[c.dataIndex];
+                            return `Puan: ${(Number(s.totalScore) || 0).toFixed(1)} · Ortalamadan ${v > 0 ? '+' : ''}${v}`;
+                        }
+                    }
+                }
             }
-        }
+        },
+        plugins: [degerEtiketi]
     });
 };
 

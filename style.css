@@ -7201,3 +7201,54 @@ th.siralanabilir:hover { text-decoration: underline; }
 #table-ranking th, #table-ranking td, #table-ranking-non-exam th, #table-ranking-non-exam td { padding: 0.55rem 0.45rem !important; }
 #table-ranking th, #table-ranking-non-exam th { white-space: normal; font-size: 0.68rem; }
 #table-staff .clickable-name { white-space: nowrap; }
+
+/* ===================== 🧭 ARAYÜZ DÜZENİ — 3. tur (Sınavlar, Profilim, İstatistikler) ===================== */
+/* Sitenin her yerindeki Düzenle / Sil düğmeleri: tarayıcı varsayılanı yerine tutarlı stil */
+.btn-edit, .btn-delete {
+    display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 0.3rem 0.7rem;
+    font-size: 0.8rem; font-weight: 600; cursor: pointer; line-height: 1.2; font-family: inherit;
+    border: 1px solid; transition: background 0.15s ease;
+}
+.btn-edit { background: rgba(99, 102, 241, 0.12); border-color: rgba(99, 102, 241, 0.45); color: #6366f1; }
+.btn-edit:hover { background: rgba(99, 102, 241, 0.22); }
+.btn-delete { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.45); color: #ef4444; }
+.btn-delete:hover { background: rgba(239, 68, 68, 0.2); }
+body.dark-theme .btn-edit { color: #a5b4fc; }
+body.dark-theme .btn-delete { color: #fca5a5; }
+
+/* Yeni sürüm şeridi: altta, içerik başlıklarını örtmez */
+#app-update-banner.guncelleme-seridi { left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 768px) { #app-update-banner.guncelleme-seridi { left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); } }
+
+/* Sınavlar araç çubuğu: küçük, tek satır düğmeler; sığmazsa alta geçer */
+.sinav-arac-cubugu .btn-primary, .sinav-arac-cubugu .btn-secondary, .sinav-arac-cubugu > details > summary { padding: 0.55rem 1rem; font-size: 0.88rem; white-space: nowrap; border-radius: 10px; }
+.sinav-arac-cubugu .sinav-arac-ata { border-style: dashed; }
+.sinav-arac-cubugu .disa-aktar-liste { right: 0; left: auto; min-width: 230px; }
+
+/* Satır işlemleri: yan yana simge düğmeleri */
+td.sinav-islem, td.profil-islem { white-space: nowrap; text-align: right; vertical-align: middle; }
+td.sinav-islem > *, td.profil-islem > * { vertical-align: middle; }
+.ikon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: 4px; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.1); cursor: pointer; font-size: 0.95rem; padding: 0; }
+.ikon-btn:hover { background: rgba(100, 116, 139, 0.22); }
+.ikon-btn.ikon-sil { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.08); }
+.ikon-btn.ikon-sil:hover { background: rgba(239, 68, 68, 0.2); }
+.sure-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+.sure-alt .onceki-sure, .sure-alt button { margin-top: 0 !important; }
+.pi-takvim { background: rgba(2, 132, 199, 0.15); color: #0284c7; border-color: rgba(2, 132, 199, 0.35); }
+.pi-takas { background: rgba(99, 102, 241, 0.15); color: #6366f1; border-color: rgba(99, 102, 241, 0.4); }
+.pi-iptal { background: rgba(239, 68, 68, 0.12); color: #ef4444; border-color: rgba(239, 68, 68, 0.4); }
+body.dark-theme .pi-takvim { color: #7dd3fc; } body.dark-theme .pi-takas { color: #c4b5fd; }
+.satir-menu-liste { min-width: 240px; }
+.yonetici-etiket { background: #7c3aed; color: #fff; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 999px; margin-right: 6px; }
+
+/* İstatistikler */
+#section-stats .stats-grid { align-items: start; }
+.grafik-ozet { margin: -0.9rem 0 0.8rem; font-size: 0.82rem; color: var(--text-muted); }
+#stats-time-score-draft .tsd-table th:first-child, #stats-time-score-draft .tsd-table td:first-child { position: sticky; left: 0; z-index: 2; background: var(--ad-panel, #1e2430); box-shadow: 1px 0 0 var(--glass-border); }
+.tsd-aciklama { margin-top: 0.8rem; }
+.tsd-aciklama > summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); list-style: none; }
+.tsd-aciklama > summary::-webkit-details-marker { display: none; }
+.cuma-ozet { font-size: 0.85rem; margin: 2px 0; }
+.cuma-cizelge { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; margin: 6px 0; }
+.cuma-dilim { display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 6px; font-size: 0.72rem; background: rgba(56, 189, 248, calc(0.12 + var(--k) * 0.45)); }
+.cuma-dilim b { font-size: 0.7rem; opacity: 0.85; }
