@@ -155,3 +155,40 @@ test('Geçmiş sekmesi: özel tarihler (etkin + arşiv) ve değişiklik kaydı, 
     assert.match(govde.innerHTML, /kısıt geçmişi/);
     assert.doesNotMatch(govde.innerHTML, /Her Perşembe 13:30–20:30/, 'başka kişinin kaydı süzülür');
 });
+
+test('Kişi bazında istatistik: haftalık saat, özel tarih sayısı / günü, kaç kez girdi; sıralama ve vurgu', () => {
+    const { app, fx, ad } = kur(fx => {
+        fx.kisitGecmisi = [
+            { t: '2026-12-02T09:00:00Z', ad: fx.staff[1].name, islem: 'ekleme', kim: fx.staff[1].name, eklenen: [{ date: '2026-12-10' }, { date: '2026-12-11' }], cikarilan: [] },
+            { t: '2026-12-05T09:00:00Z', ad: fx.staff[1].name, islem: 'ekleme', kim: fx.staff[1].name, eklenen: [{ date: '2026-12-15' }], cikarilan: [] },
+            { t: '2026-12-06T09:00:00Z', ad: fx.staff[1].name, islem: 'silme', kim: fx.staff[1].name, eklenen: [], cikarilan: [{ date: '2026-12-15' }] },
+            { t: '2026-12-07T09:00:00Z', ad: fx.staff[0].name, islem: 'ekleme', kim: 'Yönetici', eklenen: [{ day: 4, start: '13:00', end: '18:00' }], cikarilan: [] }
+        ];
+    });
+    const l = app.run('KisitTakvimi.kisiIstatistikleri()');
+    const b = (i) => l.find(x => x.ad === ad(i));
+    assert.equal(l.length, fx.staff.length);
+    assert.equal(b(0).haftalikSaat, 4, 'Perşembe 13–18 → mesai içinde 4 saat');
+    assert.equal(b(0).haftalikAdet, 1);
+    assert.equal(b(3).haftalikSaat, 0, 'akşam kısıtı mesaiye değmez');
+    assert.equal(b(2).ozelAdet, 1);
+    assert.equal(b(2).ozelGun, 3, '9–11 Aralık: 3 hafta içi gün');
+    assert.equal(b(4).ozelGun, 1, 'arşivdeki de sayılır');
+    assert.deepEqual([b(1).girisSayisi, b(1).eklenen, b(1).cikarilan], [2, 3, 1]);
+    assert.deepEqual([b(0).girisSayisi, b(0).eklenen], [1, 1]);
+    assert.equal(b(5).girisSayisi, 0);
+
+    app.addElement('modal-kisit-takvimi');
+    const govde = app.addElement('kt-govde');
+    app.raw(`sessionStorage.setItem('isAdmin', 'true'); openKisitTakvimi(); KisitTakvimi.gorunum('gecmis');`);
+    const h = () => govde.innerHTML;
+    assert.match(h(), /📊 Kişi bazında kısıtlar/);
+    const ilkSatir = () => (h().match(/<tbody>\s*<tr[^>]*><td><button[^>]*>([^<]+)</) || [])[1];
+    assert.equal(ilkSatir(), ad(0), 'varsayılan: haftalık saate göre en çok olan üstte');
+    app.raw(`KisitTakvimi.sirala('girisSayisi');`);
+    assert.equal(ilkSatir(), ad(1), 'kaç kez girdi sütununa göre');
+    assert.match(h(), /Kaç kez kısıt girdi ▼/);
+    assert.match(h(), /kt-en-cok">2</, 'en yüksek değer vurgulanır');
+    app.raw(`KisitTakvimi.sirala('girisSayisi');`);
+    assert.match(h(), /Kaç kez kısıt girdi ▲/, 'ikinci tık ters çevirir');
+});

@@ -168,13 +168,96 @@
         csvIndir(`kisit_degisiklik_kaydi${D.kisi ? '_' + D.kisi.replace(/\s+/g, '_') : ''}.csv`, satirlar);
     }
 
+    /**
+     * Kişi başı kısıt istatistiği (yalnızca kadrodakiler):
+     *   haftalikSaat: bugünkü haftalık kısıtların mesai içi (09–17) etkin saati (kota hesabıyla aynı)
+     *   haftalikAdet: haftalık kısıt sayısı · ozelAdet: özel tarih kısıt sayısı (etkin + arşiv)
+     *   ozelGun: özel tarihlerle kapanan farklı gün sayısı (hafta içi) · donemGun: bu dönemde (Güz/Bahar)
+     *   girisSayisi: kaç ayrı kez kısıt ekledi (kayıt) · eklenen / cikarilan: toplam eklenen / kaldırılan kısıt
+     */
+    function kisiIstatistikleri(db) {
+        db = db || getDB() || {};
+        const kayit = Array.isArray(db.kisitGecmisi) ? db.kisitGecmisi : [];
+        const haftalikMi = (c) => c && c.day !== undefined && c.day !== null && c.day !== '';
+        return (db.staff || []).filter(s => s && s.name).map(s => {
+            const ad = s.name;
+            const etkin = ((db.constraints || {})[ad]) || [];
+            const arsiv = ((db.kisitArsivi || {})[ad]) || [];
+            const haftalik = etkin.filter(haftalikMi);
+            const ozel = [].concat(etkin, arsiv).filter(c => c && !haftalikMi(c) && (c.date || c.startDate));
+            const gunler = new Set();
+            ozel.forEach(c => {
+                const bas = String(c.startDate || c.date), bit = String(c.endDate || c.date || bas);
+                if (bas.length !== 10) return;
+                const d = new Date(bas + 'T12:00:00'), son = new Date((bit.length === 10 ? bit : bas) + 'T12:00:00');
+                for (let i = 0; d <= son && i < 400; i++, d.setDate(d.getDate() + 1)) if (d.getDay() !== 0 && d.getDay() !== 6) gunler.add(ymd(d));
+            });
+            const dk = typeof mesaiEtkinKisitDakika === 'function' ? mesaiEtkinKisitDakika(haftalik) : 0;
+            const donem = typeof ozelGunDonemDurumu === 'function' ? ozelGunDonemDurumu(ad, new Date()) : null;
+            const benim = kayit.filter(k => k && k.ad === ad);
+            return {
+                ad,
+                haftalikSaat: Math.round(dk / 6) / 10,
+                haftalikAdet: haftalik.length,
+                ozelAdet: ozel.length,
+                ozelGun: gunler.size,
+                donemGun: donem ? donem.kullanilan : null,
+                donemAd: donem ? donem.ad : '',
+                girisSayisi: benim.filter(k => (k.eklenen || []).length).length,
+                eklenen: benim.reduce((t, k) => t + (k.eklenen || []).length, 0),
+                cikarilan: benim.reduce((t, k) => t + (k.cikarilan || []).length, 0)
+            };
+        });
+    }
+
+    const SUTUNLAR = [
+        ['ad', 'Kişi'], ['haftalikSaat', 'Haftalık mesai içi kısıt'], ['haftalikAdet', 'Haftalık kısıt sayısı'],
+        ['ozelAdet', 'Özel tarih kısıt sayısı'], ['ozelGun', 'Özel tarihle kapanan gün'], ['donemGun', 'Bu dönem (gün)'],
+        ['girisSayisi', 'Kaç kez kısıt girdi'], ['eklenen', 'Eklenen kısıt'], ['cikarilan', 'Kaldırılan kısıt']
+    ];
+    function istatistikSirala(liste) {
+        const k = D.sirala || 'haftalikSaat', yon = D.siralaYon || -1;
+        return liste.slice().sort((a, b) => {
+            if (k === 'ad') return yon * -1 * a.ad.localeCompare(b.ad, 'tr');
+            return yon * ((a[k] || 0) - (b[k] || 0)) || a.ad.localeCompare(b.ad, 'tr');
+        });
+    }
+    function sirala(k) {
+        if (D.sirala === k) D.siralaYon = -(D.siralaYon || -1);
+        else { D.sirala = k; D.siralaYon = k === 'ad' ? 1 : -1; }
+        ciz();
+    }
+    function istatistikCsv() {
+        const l = istatistikSirala(kisiIstatistikleri(getDB()));
+        csvIndir('kisi_bazli_kisit_istatistigi.csv', [SUTUNLAR.map(x => x[1]), ...l.map(x => SUTUNLAR.map(([k]) => k === 'haftalikSaat' ? String(x[k]).replace('.', ',') : x[k] == null ? '' : x[k]))]);
+    }
+    function istatistikHtml(db) {
+        const l = istatistikSirala(kisiIstatistikleri(db));
+        const enCok = {};
+        SUTUNLAR.slice(1).forEach(([k]) => { const m = Math.max(0, ...l.map(x => x[k] || 0)); enCok[k] = m > 0 ? m : null; });
+        const ok = (k) => D.sirala === k || (!D.sirala && k === 'haftalikSaat') ? ((D.siralaYon || -1) < 0 ? ' ▼' : ' ▲') : '';
+        const ilk = Array.isArray(db.kisitGecmisi) && db.kisitGecmisi.length ? db.kisitGecmisi.reduce((m, k) => (k && k.t < m ? k.t : m), db.kisitGecmisi[0].t) : null;
+        const hucre = (x, k) => {
+            const v = x[k];
+            const metin = v == null ? '–' : k === 'haftalikSaat' ? `${String(v).replace('.', ',')} sa` : v;
+            return `<td class="kt-sayi${enCok[k] !== null && v === enCok[k] ? ' kt-en-cok' : ''}">${metin}</td>`;
+        };
+        const donemAd = (l.find(x => x.donemAd) || {}).donemAd;
+        return `<div class="kt-gecmis-bas"><h4>📊 Kişi bazında kısıtlar</h4><button type="button" class="btn-secondary kt-csv" onclick="KisitTakvimi.istatistikCsv()">⬇️ CSV</button></div>
+            <p class="kt-alt">Sütun başlığına tıklayarak sıralayın; her sütunda en yüksek değer vurgulanır. Haftalık saat, bugünkü haftalık kısıtların 09:00–17:00 içinde kapattığı süredir (40 saat üzerinden).${donemAd ? ` "Bu dönem": ${esc(donemAd)} içindeki hafta içi özel tarih günleri.` : ''} "Kaç kez kısıt girdi" ve eklenen / kaldırılan sayıları değişiklik kaydından sayılır${ilk ? ` (kayıt ${esc(tYaz(String(ilk).slice(0, 10)))} tarihinde başladı; öncesi sayılmaz)` : ''}.</p>
+            <div class="kt-tablo-kap"><table class="kt-tablo kt-istatistik"><thead><tr>${SUTUNLAR.map(([k, b]) => `<th${k === 'ad' ? '' : ' class="kt-sayi"'}><button type="button" class="kt-sirala" onclick="KisitTakvimi.sirala('${k}')">${esc(b)}${ok(k)}</button></th>`).join('')}</tr></thead><tbody>
+            ${l.map(x => `<tr class="${x.ad === D.kisi ? 'kt-secili-satir' : ''}"><td><button type="button" class="kt-kisi-link" onclick="KisitTakvimi.kisiSec(${esc(JSON.stringify(x.ad))})" title="Yalnızca bu kişinin geçmişini göster">${esc(x.ad)}</button></td>${SUTUNLAR.slice(1).map(([k]) => hucre(x, k)).join('')}</tr>`).join('') || '<tr><td colspan="9" class="kt-alt">Kayıt yok.</td></tr>'}
+            </tbody></table></div>`;
+    }
+
     function gecmisHtml(db) {
         const oz = ozelTarihKayitlari(db, D.kisi);
         const kayit = degisiklikKaydi(db, D.kisi);
         const zaman = (t) => { const d = new Date(t); return isNaN(d) ? esc(t) : `${tYaz(ymd(d))} ${saat(d.getHours() * 60 + d.getMinutes())}`; };
         const ilkKayit = kayit.length ? kayit[kayit.length - 1].t : null;
         return `<div class="kt-gecmis">
-            <div class="kt-gecmis-bas"><h4>📅 Özel tarih kısıtları (${oz.length})</h4><button type="button" class="btn-secondary kt-csv" onclick="KisitTakvimi.ozelCsv()">⬇️ CSV</button></div>
+            ${istatistikHtml(db)}
+            <div class="kt-gecmis-bas" style="margin-top:1.1rem;"><h4>📅 Özel tarih kısıtları (${oz.length})</h4><button type="button" class="btn-secondary kt-csv" onclick="KisitTakvimi.ozelCsv()">⬇️ CSV</button></div>
             <p class="kt-alt">Zamanı geçen özel tarihler silinmez, arşivde kalıcı olarak durur.</p>
             <div class="kt-tablo-kap"><table class="kt-tablo"><thead><tr><th>Kişi</th><th>Tarih</th><th>Saat</th><th>Neden</th><th>Durum</th></tr></thead><tbody>
             ${oz.map(x => `<tr><td>${esc(x.ad)}</td><td>${esc(tYaz(x.bas))}${x.bit !== x.bas ? ` – ${esc(tYaz(x.bit))}` : ''}</td><td>${esc(x.saat)}</td><td>${esc(x.neden)}</td><td><span class="kt-durum kt-d-${x.durum === 'geçmiş' ? 'gecmis' : x.durum === 'sürüyor' ? 'suruyor' : 'gelecek'}">${esc(x.durum)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="kt-alt">Kayıt yok.</td></tr>'}
@@ -340,7 +423,7 @@
 
     if (typeof window !== 'undefined') {
         window.KisitTakvimi = {
-            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ozelTarihKayitlari, degisiklikKaydi, ozelCsv, gecmisCsv, ac, ciz, git, gunSec,
+            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ozelTarihKayitlari, degisiklikKaydi, kisiIstatistikleri, sirala, istatistikCsv, ozelCsv, gecmisCsv, ac, ciz, git, gunSec,
             bugun: () => { D.odak = bugun(); D.secili = bugun(); ciz(); },
             gorunum: (g) => { D.gorunum = g; ciz(); },
             kisiSec: (a) => { D.kisi = a; ciz(); },

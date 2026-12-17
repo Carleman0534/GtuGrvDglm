@@ -7420,3 +7420,11 @@ body:not(.dark-theme) .kt-tablo th { background: #f1f5f9; }
 .kt-d-gelecek { background: rgba(99, 102, 241, 0.2); }
 .kt-ekle { color: #16a34a; }
 .kt-cikar { color: #ef4444; }
+/* Kısıt Takvimi: kişi bazında istatistik */
+.kt-istatistik .kt-sayi { text-align: right; white-space: nowrap; }
+.kt-sirala { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0; text-align: inherit; }
+.kt-sirala:hover { text-decoration: underline; }
+.kt-kisi-link { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.kt-kisi-link:hover { text-decoration: underline; color: #818cf8; }
+.kt-en-cok { color: #f97316; font-weight: 800; }
+.kt-secili-satir td { background: rgba(99, 102, 241, 0.12); }
