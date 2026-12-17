@@ -8,6 +8,8 @@
  * Eşleşme kuralı atamadaki isAvailable ile aynıdır (haftalık gün, tek tarih, tarih aralığı; tüm gün).
  * Zamanı geçip arşive taşınan özel tarihler (DB.kisitArsivi) geçmiş günlerde gösterilir.
  * Haftalık kısıtlar bugünkü haliyle gösterilir (geçmiş haftalarda o gün farklı olabilir; bkz. Kısıt Geçmişi).
+ *   - Geçmiş sekmesi: tüm özel tarih kısıtları (etkin + arşiv, kalıcı) ve kısıt değişiklik kaydı (DB.kisitGecmisi:
+ *     kim, ne zaman, ne ekledi / kaldırdı); kişiye göre süzülür, CSV olarak indirilir.
  */
 (function () {
     'use strict';
@@ -98,6 +100,92 @@
             else musait.push({ ad: s.name, gorevli });
         });
         return { kisitli, musait };
+    }
+
+    // ------------------------------------------------------------------ Geçmiş (kalıcı kayıtlar)
+    const GUN_ADI = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+    const tYaz = (s) => { const p = String(s || '').split('-'); return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : String(s || ''); };
+    function kisitMetni(c) {
+        const sa = (c.allDay || (!c.start && !c.end)) ? 'tüm gün' : `${c.start || '00:00'}–${c.end || '23:59'}`;
+        if (c.day !== undefined && c.day !== null && c.day !== '') return `Her ${GUN_ADI[parseInt(c.day, 10)] || '?'} ${sa}`;
+        if (c.startDate) return `${tYaz(c.startDate)} – ${tYaz(c.endDate)} ${sa}`;
+        if (c.date) return `${tYaz(c.date)} ${sa}`;
+        return sa;
+    }
+
+    /** Tüm özel tarih kısıtları (etkin + arşiv), en yeni tarih önce: [{ ad, bas, bit, saat, neden, durum }] */
+    function ozelTarihKayitlari(db, ad) {
+        db = db || getDB() || {};
+        const bugunS = bugun();
+        const adlar = new Set([...Object.keys(db.constraints || {}), ...Object.keys(db.kisitArsivi || {})]);
+        const liste = [];
+        adlar.forEach(n => {
+            if (ad && n !== ad) return;
+            [['etkin', (db.constraints || {})[n]], ['arsiv', (db.kisitArsivi || {})[n]]].forEach(([kaynak, l]) => (l || []).forEach(c => {
+                if (!c || (c.day !== undefined && c.day !== null && c.day !== '')) return;
+                const bas = String(c.startDate || c.date || ''), bit = String(c.endDate || c.date || '');
+                if (!bas) return;
+                liste.push({ ad: n, bas, bit, saat: (c.allDay || (!c.start && !c.end)) ? 'tüm gün' : `${c.start || '00:00'}–${c.end || '23:59'}`,
+                    neden: c.reason || c.neden || '', durum: kaynak === 'arsiv' || bit < bugunS ? 'geçmiş' : (bas <= bugunS ? 'sürüyor' : 'gelecek') });
+            }));
+        });
+        // Aynı kayıt hem etkin hem arşivde olabilir (taşıma sırasında): bir kez göster
+        const gorulen = new Set();
+        return liste.filter(x => { const k = [x.ad, x.bas, x.bit, x.saat].join('|'); if (gorulen.has(k)) return false; gorulen.add(k); return true; })
+            .sort((a, b) => b.bas.localeCompare(a.bas) || a.ad.localeCompare(b.ad, 'tr'));
+    }
+
+    /** Kısıt değişiklik kaydı (en yeni önce) */
+    function degisiklikKaydi(db, ad) {
+        db = db || getDB() || {};
+        return (Array.isArray(db.kisitGecmisi) ? db.kisitGecmisi : []).filter(k => k && (!ad || k.ad === ad))
+            .slice().sort((a, b) => String(b.t).localeCompare(String(a.t)));
+    }
+
+    function csvIndir(dosya, satirlar) {
+        const hucre = (v) => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+        const metin = '\ufeff' + satirlar.map(r => r.map(hucre).join(';')).join('\r\n');   // Excel (Türkçe) için ; ve BOM
+        const blob = new Blob([metin], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = dosya;
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+    function ozelCsv() {
+        const l = ozelTarihKayitlari(getDB(), D.kisi);
+        csvIndir(`ozel_tarih_kisitlari${D.kisi ? '_' + D.kisi.replace(/\s+/g, '_') : ''}.csv`,
+            [['Kişi', 'Başlangıç', 'Bitiş', 'Saat', 'Neden', 'Durum'], ...l.map(x => [x.ad, tYaz(x.bas), tYaz(x.bit), x.saat, x.neden, x.durum])]);
+    }
+    function gecmisCsv() {
+        const l = degisiklikKaydi(getDB(), D.kisi);
+        const zaman = (t) => { const d = new Date(t); return isNaN(d) ? t : `${tYaz(ymd(d))} ${saat(d.getHours() * 60 + d.getMinutes())}`; };
+        const satirlar = [['Zaman', 'Kişi', 'İşlem', 'Yapan', 'Değişiklik', 'Kısıt', 'Neden']];
+        l.forEach(k => {
+            (k.eklenen || []).forEach(c => satirlar.push([zaman(k.t), k.ad, k.islem, k.kim, 'eklendi', kisitMetni(c), c.reason || '']));
+            (k.cikarilan || []).forEach(c => satirlar.push([zaman(k.t), k.ad, k.islem, k.kim, 'kaldırıldı', kisitMetni(c), c.reason || '']));
+        });
+        csvIndir(`kisit_degisiklik_kaydi${D.kisi ? '_' + D.kisi.replace(/\s+/g, '_') : ''}.csv`, satirlar);
+    }
+
+    function gecmisHtml(db) {
+        const oz = ozelTarihKayitlari(db, D.kisi);
+        const kayit = degisiklikKaydi(db, D.kisi);
+        const zaman = (t) => { const d = new Date(t); return isNaN(d) ? esc(t) : `${tYaz(ymd(d))} ${saat(d.getHours() * 60 + d.getMinutes())}`; };
+        const ilkKayit = kayit.length ? kayit[kayit.length - 1].t : null;
+        return `<div class="kt-gecmis">
+            <div class="kt-gecmis-bas"><h4>📅 Özel tarih kısıtları (${oz.length})</h4><button type="button" class="btn-secondary kt-csv" onclick="KisitTakvimi.ozelCsv()">⬇️ CSV</button></div>
+            <p class="kt-alt">Zamanı geçen özel tarihler silinmez, arşivde kalıcı olarak durur.</p>
+            <div class="kt-tablo-kap"><table class="kt-tablo"><thead><tr><th>Kişi</th><th>Tarih</th><th>Saat</th><th>Neden</th><th>Durum</th></tr></thead><tbody>
+            ${oz.map(x => `<tr><td>${esc(x.ad)}</td><td>${esc(tYaz(x.bas))}${x.bit !== x.bas ? ` – ${esc(tYaz(x.bit))}` : ''}</td><td>${esc(x.saat)}</td><td>${esc(x.neden)}</td><td><span class="kt-durum kt-d-${x.durum === 'geçmiş' ? 'gecmis' : x.durum === 'sürüyor' ? 'suruyor' : 'gelecek'}">${esc(x.durum)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="kt-alt">Kayıt yok.</td></tr>'}
+            </tbody></table></div>
+            <div class="kt-gecmis-bas" style="margin-top:1.1rem;"><h4>📜 Değişiklik kaydı (${kayit.length})</h4><button type="button" class="btn-secondary kt-csv" onclick="KisitTakvimi.gecmisCsv()">⬇️ CSV</button></div>
+            <p class="kt-alt">Her ekleme, silme ve düzenleme kimin yaptığıyla birlikte kalıcı olarak saklanır${ilkKayit ? ` (ilk kayıt: ${zaman(ilkKayit)})` : ''}. Silinen ya da iptal edilen kısıtlar burada görünür.</p>
+            <div class="kt-tablo-kap"><table class="kt-tablo"><thead><tr><th>Zaman</th><th>Kişi</th><th>İşlem</th><th>Değişiklik</th></tr></thead><tbody>
+            ${kayit.map(k => `<tr><td style="white-space:nowrap;">${zaman(k.t)}</td><td>${esc(k.ad)}</td><td>${esc(k.islem)}${k.kim && k.kim !== k.ad ? ` <span class="kt-alt">(${esc(k.kim)})</span>` : ''}</td><td>
+                ${(k.eklenen || []).map(c => `<div class="kt-ekle">＋ ${esc(kisitMetni(c))}${c.reason ? ` · ${esc(c.reason)}` : ''}</div>`).join('')}
+                ${(k.cikarilan || []).map(c => `<div class="kt-cikar">− ${esc(kisitMetni(c))}${c.reason ? ` · ${esc(c.reason)}` : ''}</div>`).join('')}</td></tr>`).join('') || '<tr><td colspan="4" class="kt-alt">Kayıt yok.</td></tr>'}
+            </tbody></table></div></div>`;
     }
 
     // ------------------------------------------------------------------ Durum
@@ -202,6 +290,7 @@
         const o = tarihten(D.odak);
         let baslik;
         if (D.gorunum === 'ay') baslik = `${AY[o.getMonth()]} ${o.getFullYear()}`;
+        else if (D.gorunum === 'gecmis') baslik = D.kisi ? `${D.kisi}: kısıt geçmişi` : 'Herkesin kısıt geçmişi';
         else {
             const p = pazartesi(D.odak), pz = new Date(p); pz.setDate(p.getDate() + 6);
             baslik = `${p.getDate()} ${AY[p.getMonth()]} – ${pz.getDate()} ${AY[pz.getMonth()]} ${pz.getFullYear()}`;
@@ -209,13 +298,13 @@
         const kisiSec = `<select id="kt-kisi" onchange="KisitTakvimi.kisiSec(this.value)" aria-label="Kişi"><option value="">👥 Herkes</option>${(db.staff || []).filter(s => s && s.name).map(s => s.name).sort((a, b) => a.localeCompare(b, 'tr')).map(a => `<option value="${esc(a)}" ${a === D.kisi ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
         govde.innerHTML = `
             <div class="kt-arac">
-                <div class="kt-gezinti"><button type="button" class="btn-secondary" onclick="KisitTakvimi.git(-1)" aria-label="Önceki">◀</button><button type="button" class="btn-secondary" onclick="KisitTakvimi.bugun()">Bugün</button><button type="button" class="btn-secondary" onclick="KisitTakvimi.git(1)" aria-label="Sonraki">▶</button><strong class="kt-baslik">${esc(baslik)}</strong></div>
-                <div class="kt-secim"><div class="kt-sekme" role="tablist"><button type="button" role="tab" class="${D.gorunum === 'ay' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('ay')">Ay</button><button type="button" role="tab" class="${D.gorunum === 'hafta' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('hafta')">Hafta</button></div>${kisiSec}</div>
+                <div class="kt-gezinti">${D.gorunum === 'gecmis' ? '' : `<button type="button" class="btn-secondary" onclick="KisitTakvimi.git(-1)" aria-label="Önceki">◀</button><button type="button" class="btn-secondary" onclick="KisitTakvimi.bugun()">Bugün</button><button type="button" class="btn-secondary" onclick="KisitTakvimi.git(1)" aria-label="Sonraki">▶</button>`}<strong class="kt-baslik">${esc(baslik)}</strong></div>
+                <div class="kt-secim"><div class="kt-sekme" role="tablist"><button type="button" role="tab" class="${D.gorunum === 'ay' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('ay')">Ay</button><button type="button" role="tab" class="${D.gorunum === 'hafta' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('hafta')">Hafta</button><button type="button" role="tab" class="${D.gorunum === 'gecmis' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('gecmis')">📜 Geçmiş</button></div>${kisiSec}</div>
             </div>
-            <div class="kt-lejant"><span><i class="kt-l kt-haftalik"></i>Haftalık kısıt</span><span><i class="kt-l kt-tarih"></i>Özel tarih</span><span><i class="kt-l kt-tarih kt-arsiv"></i>Geçmiş (arşiv)</span><span><i class="kt-l kt-sinav-l"></i>Sınav saati</span>${D.gorunum === 'ay' && !D.kisi ? '<span>Renk koyulaştıkça mesai içinde (09–17) kısıtlı kişi artar</span>' : ''}</div>
+            ${D.gorunum === 'gecmis' ? gecmisHtml(db) : `<div class="kt-lejant"><span><i class="kt-l kt-haftalik"></i>Haftalık kısıt</span><span><i class="kt-l kt-tarih"></i>Özel tarih</span><span><i class="kt-l kt-tarih kt-arsiv"></i>Geçmiş (arşiv)</span><span><i class="kt-l kt-sinav-l"></i>Sınav saati</span>${D.gorunum === 'ay' && !D.kisi ? '<span>Renk koyulaştıkça mesai içinde (09–17) kısıtlı kişi artar</span>' : ''}</div>
             ${D.gorunum === 'ay' ? ayHtml(db) : haftaHtml(db)}
             <div id="kt-ayrinti-kap">${gunAyrintiHtml(db)}</div>
-            <p class="kt-not">Haftalık kısıtlar bugünkü haliyle gösterilir; geçmiş bir haftada farklı olabilir (kişinin Kısıt Geçmişi'ne bakın). Atama, sınavın kaydına o anki gerekçeyi ayrıca yazar.</p>`;
+            <p class="kt-not">Haftalık kısıtlar bugünkü haliyle gösterilir; geçmiş bir haftada farklı olabilir (📜 Geçmiş sekmesine bakın). Atama, sınavın kaydına o anki gerekçeyi ayrıca yazar.</p>`}`;
     }
 
     function ac(tarih) {
@@ -251,7 +340,7 @@
 
     if (typeof window !== 'undefined') {
         window.KisitTakvimi = {
-            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ac, ciz, git, gunSec,
+            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ozelTarihKayitlari, degisiklikKaydi, ozelCsv, gecmisCsv, ac, ciz, git, gunSec,
             bugun: () => { D.odak = bugun(); D.secili = bugun(); ciz(); },
             gorunum: (g) => { D.gorunum = g; ciz(); },
             kisiSec: (a) => { D.kisi = a; ciz(); },

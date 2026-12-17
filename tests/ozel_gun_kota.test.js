@@ -60,13 +60,13 @@ test('Zamanı geçen özel tarih silinmez, arşive taşınır ve kotada sayılı
     assert.equal(app.run(`isAvailable(${JSON.stringify(ad)}, '2026-03-04', '10:00', 60)`), true);
 });
 
-test('Arşivde yalnızca bu yıl ve geçen yıl tutulur', () => {
+test('Arşiv kalıcıdır: eski yılların kayıtları da silinmez', () => {
     const { app, ad } = app0(fx => {
         fx.kisitArsivi = { [fx.staff[0].name]: [{ date: '2024-05-06', allDay: true }, { date: '2025-05-06', allDay: true }] };
         fx.constraints = { [fx.staff[0].name]: [{ date: '2026-11-30', allDay: true }] };
     });
     app.run('zamaniGecmisKisitlariSil(new Date())');
-    assert.deepEqual(app.run(`DB.kisitArsivi[${JSON.stringify(ad)}].map(c => c.date)`), ['2025-05-06', '2026-11-30']);
+    assert.deepEqual(app.run(`DB.kisitArsivi[${JSON.stringify(ad)}].map(c => c.date)`), ['2024-05-06', '2025-05-06', '2026-11-30']);
 });
 
 test('Kota kontrolü: kota yokken hiçbir özel tarih onay istemez; kota açılırsa 30 günü aşan ister', () => {

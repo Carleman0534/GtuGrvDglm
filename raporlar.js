@@ -269,13 +269,13 @@ window.ozelGunTalebiniReddet = function (id) {
 // ----- 📜 Kısıt değişiklik geçmişi (kişi başına) -----
 window.kisitGecmisiGoster = function (ad) {
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const kayitlar = kisitGecmisi(ad).slice(0, 100);
+    const kayitlar = kisitGecmisi(ad);   // hepsi (geçmiş kalıcıdır)
     const tarihSaat = (t) => { const d = new Date(t); return `${formatTarih(d.toISOString().slice(0, 10))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     const satir = kayitlar.map(k => `
         <div class="ky-talep">
             <div><strong>${esc(tarihSaat(k.t))}</strong> · ${esc(k.islem)} <span class="ky-alt">(${esc(k.kim)})</span></div>
-            ${k.eklenen.map(c => `<div class="ky-alt" style="color:#34d399;">＋ ${esc(kisitOkunur(c))}</div>`).join('')}
-            ${k.cikarilan.map(c => `<div class="ky-alt" style="color:#f87171;">− ${esc(kisitOkunur(c))}</div>`).join('')}
+            ${k.eklenen.map(c => `<div class="ky-alt" style="color:#34d399;">＋ ${esc(kisitOkunur(c))}${c.reason ? ` · ${esc(c.reason)}` : ''}</div>`).join('')}
+            ${k.cikarilan.map(c => `<div class="ky-alt" style="color:#f87171;">− ${esc(kisitOkunur(c))}${c.reason ? ` · ${esc(c.reason)}` : ''}</div>`).join('')}
         </div>`).join('');
     let modal = document.getElementById('modal-kisit-gecmisi');
     if (!modal) {

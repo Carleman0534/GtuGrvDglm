@@ -6483,8 +6483,9 @@ window.deleteStaff = async (id) => {
         // Personel listesinden çikar
         DB.staff = DB.staff.filter(s => String(s.id) !== String(id));
 
-        // Personelin kisitlarini temizle
+        // Personelin kisitlarini temizle (önce kısıt geçmişine yazılır; arşivdeki geçmiş kısıtları korunur)
         if (DB.constraints && DB.constraints[staff.name]) {
+            if (typeof kisitDegisikligiKaydet === 'function') kisitDegisikligiKaydet(staff.name, DB.constraints[staff.name], [], 'Personel silindi', 'Yönetici');
             delete DB.constraints[staff.name];
         }
         if (DB.kisitGerekceleri) delete DB.kisitGerekceleri[staff.name];

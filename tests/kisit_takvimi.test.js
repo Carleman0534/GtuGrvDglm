@@ -104,3 +104,54 @@ test('Bağlantılar: yönetici araçlarında Kısıtlar grubunda, betik ve önbe
     assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), /'\.\/kisit_takvimi\.js'/);
     assert.match(fs.readFileSync(path.join(ROOT, 'arayuz_duzen.js'), 'utf8'), /'btn-nav-kisit-takvimi'/);
 });
+
+test('Kalıcılık: arşiv yıl sınırıyla budanmaz; geçmiş kayıt sınırı yok ve neden saklanır', () => {
+    const { app, fx, ad } = kur(fx => {
+        fx.kisitArsivi = { [fx.staff[0].name]: [{ date: '2023-03-01', allDay: true, reason: 'Eski izin' }] };
+        fx.constraints[fx.staff[0].name].push({ date: '2026-12-01', allDay: true, reason: 'Rapor' });
+    });
+    app.raw('zamaniGecmisKisitlariSil(new Date(2026, 11, 17, 10, 0));');
+    const arsiv = app.run(`DB.kisitArsivi[${J(ad(0))}]`);
+    assert.ok(arsiv.some(c => c.date === '2023-03-01'), '3 yıl önceki arşiv kaydı silinmez');
+    assert.ok(arsiv.some(c => c.date === '2026-12-01' && c.reason === 'Rapor'), 'zamanı geçen arşive taşınır');
+    assert.equal(app.run('KISIT_GECMIS_SINIRI'), null);
+    app.raw(`DB.kisitGecmisi = []; for (let i = 0; i < 3005; i++) DB.kisitGecmisi.push({ t: '2026-01-01T00:00:00Z', ad: 'x', islem: 'eski', eklenen: [], cikarilan: [] });`);
+    const k = app.run(`kisitDegisikligiKaydet(${J(ad(0))}, [], [{ date: '2026-12-24', allDay: true, reason: 'Yıllık izin' }], 'Kısıt Ayarlarım: özel tarih ekleme')`);
+    assert.equal(app.run('DB.kisitGecmisi.length'), 3006, '3000 sınırında kesilmez');
+    assert.deepEqual(k.eklenen, [{ date: '2026-12-24', allDay: true, reason: 'Yıllık izin' }], 'neden saklanır');
+});
+
+test('Personel silinince kısıtları geçmişe yazılır; arşivi korunur', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const i = src.indexOf('// Personelin kisitlarini temizle');
+    assert.ok(i > 0);
+    const blok = src.slice(i, i + 600);
+    assert.ok(blok.indexOf("kisitDegisikligiKaydet(staff.name, DB.constraints[staff.name], [], 'Personel silindi'") < blok.indexOf('delete DB.constraints[staff.name]'));
+    assert.doesNotMatch(blok, /kisitArsivi/, 'arşive dokunulmaz');
+});
+
+test('Geçmiş sekmesi: özel tarihler (etkin + arşiv) ve değişiklik kaydı, kişiye göre süzülür', () => {
+    const { app, fx, ad } = kur(fx => {
+        fx.kisitGecmisi = [
+            { t: '2026-12-01T09:00:00Z', ad: fx.staff[1].name, islem: 'Kısıt Ayarlarım: özel tarih ekleme', kim: fx.staff[1].name, eklenen: [{ date: '2026-12-10', start: '08:30', end: '17:30', reason: 'Doktor' }], cikarilan: [] },
+            { t: '2026-12-14T09:00:00Z', ad: fx.staff[0].name, islem: 'Yönetici: kısıt silme', kim: 'Yönetici', eklenen: [], cikarilan: [{ day: 4, start: '13:30', end: '20:30' }] }
+        ];
+    });
+    const oz = app.run('KisitTakvimi.ozelTarihKayitlari()');
+    assert.ok(oz.some(x => x.ad === ad(4) && x.bas === '2026-12-10' && x.durum === 'geçmiş'), 'arşivdeki');
+    assert.ok(oz.some(x => x.ad === ad(2) && x.bas === '2026-12-09' && x.bit === '2026-12-11' && x.neden === 'Konferans'));
+    assert.ok(oz.every(x => x.bas), 'haftalıklar yok');
+    assert.deepEqual(app.run(`KisitTakvimi.ozelTarihKayitlari(null, ${J(ad(1))}).map(x => x.ad)`), [ad(1)]);
+    const kayit = app.run('KisitTakvimi.degisiklikKaydi()');
+    assert.equal(kayit[0].ad, ad(0), 'en yeni önce');
+    app.addElement('modal-kisit-takvimi');
+    const govde = app.addElement('kt-govde');
+    app.raw(`sessionStorage.setItem('isAdmin', 'true'); openKisitTakvimi(); KisitTakvimi.gorunum('gecmis');`);
+    assert.match(govde.innerHTML, /📅 Özel tarih kısıtları/);
+    assert.match(govde.innerHTML, /＋ 10\.12\.2026 08:30–17:30 · Doktor/);
+    assert.match(govde.innerHTML, /− Her Perşembe 13:30–20:30/);
+    assert.match(govde.innerHTML, /\(Yönetici\)/);
+    app.raw(`KisitTakvimi.kisiSec(${J(ad(1))});`);
+    assert.match(govde.innerHTML, /kısıt geçmişi/);
+    assert.doesNotMatch(govde.innerHTML, /Her Perşembe 13:30–20:30/, 'başka kişinin kaydı süzülür');
+});

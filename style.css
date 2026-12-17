@@ -7405,3 +7405,18 @@ label.anket-secenek:has(input:checked) { background: rgba(99, 102, 241, 0.35); b
   .kt-cizelge-ozet { grid-column: 1 / -1; }
   .kt-sinav-govde { grid-template-columns: 1fr; }
 }
+/* Kısıt Takvimi: Geçmiş sekmesi */
+.kt-gecmis-bas { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.kt-gecmis-bas h4 { margin: 0; }
+.kt-csv { padding: 4px 12px; font-size: 0.8rem; }
+.kt-tablo-kap { max-height: 40vh; overflow: auto; border: 1px solid var(--glass-border); border-radius: 10px; margin-top: 0.4rem; }
+.kt-tablo { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.kt-tablo th { position: sticky; top: 0; background: var(--card-bg, #1e293b); text-align: left; padding: 6px 8px; font-weight: 700; z-index: 1; }
+body:not(.dark-theme) .kt-tablo th { background: #f1f5f9; }
+.kt-tablo td { padding: 5px 8px; border-top: 1px solid var(--glass-border); vertical-align: top; }
+.kt-durum { font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; }
+.kt-d-gecmis { background: rgba(100, 116, 139, 0.2); }
+.kt-d-suruyor { background: rgba(249, 115, 22, 0.25); }
+.kt-d-gelecek { background: rgba(99, 102, 241, 0.2); }
+.kt-ekle { color: #16a34a; }
+.kt-cikar { color: #ef4444; }

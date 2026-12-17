@@ -1855,8 +1855,9 @@ if (typeof window !== 'undefined') {
 // 📜 KISIT DEĞİŞİKLİK GEÇMİŞİ
 // Her kısıt değişikliği (kişinin kaydı, ekleme/silme, yönetici düzenlemesi, onay) farkıyla saklanır:
 // DB.kisitGecmisi = [{ t, ad, islem, kim, eklenen: [...], cikarilan: [...] }] (en yeni sonda)
+// Kalıcıdır: kayıt sayısı sınırı yoktur, hiçbir kayıt silinmez (kim hangi tarihte ne girdi / kaldırdı, sonradan bakılabilsin).
 // =====================================================================
-const KISIT_GECMIS_SINIRI = 3000;
+const KISIT_GECMIS_SINIRI = null;   // null = sınırsız (eskiden 3000'de kesiliyordu)
 const _kisitAnahtari = (c) => JSON.stringify(['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay']
     .map(k => (c && c[k] !== undefined && c[k] !== null && c[k] !== '') ? c[k] : null));
 
@@ -1867,7 +1868,8 @@ function kisitFarki(once, sonra) {
     const eklenen = [], cikarilan = [];
     b.forEach((liste, k) => { const fazla = liste.length - ((a.get(k) || []).length); for (let i = 0; i < fazla; i++) eklenen.push(liste[i]); });
     a.forEach((liste, k) => { const fazla = liste.length - ((b.get(k) || []).length); for (let i = 0; i < fazla; i++) cikarilan.push(liste[i]); });
-    const sade = (c) => { const o = {}; ['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay'].forEach(k => { if (c[k] !== undefined && c[k] !== null && c[k] !== '') o[k] = c[k]; }); return o; };
+    // Neden (izin, rapor, ders...) de saklanır; eşleştirme anahtarı yalnızca tarih / saat alanlarıdır
+    const sade = (c) => { const o = {}; ['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay', 'reason'].forEach(k => { if (c[k] !== undefined && c[k] !== null && c[k] !== '') o[k] = c[k]; }); return o; };
     return { eklenen: eklenen.map(sade), cikarilan: cikarilan.map(sade) };
 }
 
@@ -1879,7 +1881,7 @@ function kisitDegisikligiKaydet(ad, once, sonra, islem, kim) {
     if (!Array.isArray(db.kisitGecmisi)) db.kisitGecmisi = [];
     const kayit = { t: new Date().toISOString(), ad, islem, kim: kim || ad, eklenen: f.eklenen, cikarilan: f.cikarilan };
     db.kisitGecmisi.push(kayit);
-    if (db.kisitGecmisi.length > KISIT_GECMIS_SINIRI) db.kisitGecmisi.splice(0, db.kisitGecmisi.length - KISIT_GECMIS_SINIRI);
+    if (KISIT_GECMIS_SINIRI && db.kisitGecmisi.length > KISIT_GECMIS_SINIRI) db.kisitGecmisi.splice(0, db.kisitGecmisi.length - KISIT_GECMIS_SINIRI);
     return kayit;
 }
 
@@ -2083,7 +2085,6 @@ function zamaniGecmisKisitlariSil(now) {
     if (!db || !db.constraints) return 0;
     let deletedCount = 0;
     const nowMs = now instanceof Date ? now.getTime() : (typeof now === 'number' ? now : Date.now());
-    const enEskiYil = new Date(nowMs).getFullYear() - 1;   // arşivde bu yıl ve geçen yıl tutulur
     for (const staffName in db.constraints) {
         const list = db.constraints[staffName];
         if (!Array.isArray(list)) continue;
@@ -2091,15 +2092,12 @@ function zamaniGecmisKisitlariSil(now) {
         if (!gecen.length) continue;
         deletedCount += gecen.length;
         db.constraints[staffName] = list.filter(c => !kisitSuresiGectiMi(c, now));
-        // Silinmez, arşive taşınır: atamayı ve ekranları etkilemez; yıllık özel gün kotasında sayılır
+        // Silinmez, arşive taşınır ve arşivde KALICI olarak durur (yıl sınırı yok): atamayı etkilemez,
+        // Kısıt Takvimi'nde geçmiş günlerde görünür, dönem kotasında sayılır
         if (!db.kisitArsivi || typeof db.kisitArsivi !== 'object') db.kisitArsivi = {};
         const arsiv = Array.isArray(db.kisitArsivi[staffName]) ? db.kisitArsivi[staffName] : [];
         gecen.forEach(c => arsiv.push(Object.assign({}, c, { arsivT: new Date(nowMs).toISOString() })));
-        db.kisitArsivi[staffName] = arsiv.filter(c => {
-            const son = String(c.endDate || c.date || '');
-            const yil = son.length === 10 ? parseInt(son.slice(0, 4), 10) : new Date(nowMs).getFullYear();
-            return yil >= enEskiYil;
-        });
+        db.kisitArsivi[staffName] = arsiv;
     }
     return deletedCount;
 }
