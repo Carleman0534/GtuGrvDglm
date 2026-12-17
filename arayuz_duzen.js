@@ -95,7 +95,7 @@
 
     // ------------------------------------------------------------------ Yönetici & AI araçları: gruplar
     const GRUPLAR = [
-        { ad: 'Kısıtlar', sinif: 'grup-kisit', ids: ['btn-nav-constraints', 'btn-nav-bulk-constraint-email', 'btn-nav-kisit-yogunluk', 'btn-nav-kisit-kotalari', 'btn-nav-resmi-tatiller'] },
+        { ad: 'Kısıtlar', sinif: 'grup-kisit', ids: ['btn-nav-constraints', 'btn-nav-bulk-constraint-email', 'btn-nav-kisit-takvimi', 'btn-nav-kisit-yogunluk', 'btn-nav-kisit-kotalari', 'btn-nav-resmi-tatiller'] },
         { ad: 'Planlama', sinif: 'grup-plan', ids: ['btn-nav-fairness-sim', 'btn-nav-batch-balance', 'btn-nav-classroom-planner', 'btn-nav-final-forecast'] },
         { ad: 'Bildirim & Rapor', sinif: 'grup-bildirim', ids: ['btn-nav-reminder-tomorrow', 'btn-nav-dekanlik-report'] },
         { ad: 'Sistem', sinif: 'grup-sistem', ids: ['btn-aktif-kullanicilar', 'btn-audit', 'btn-header-vault', 'btn-data-health'] }

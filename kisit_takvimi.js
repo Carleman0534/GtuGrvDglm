@@ -1,0 +1,262 @@
+/**
+ * 📆 KISIT TAKVİMİ (kisit_takvimi.js) — yönetici
+ * Kısıtları takvim üzerinde gösterir:
+ *   - Ay görünümü: her gün mesai içinde (09:00–17:00) kısıtlı kişi sayısı, özel tarih (izin / rapor) girenler,
+ *     o günün sınavları ve resmî tatiller. Güne tıklanınca gün ayrıntısı açılır.
+ *   - Hafta görünümü: kişiler × günler; her hücrede kişinin 08:00–20:00 arasındaki kısıt blokları.
+ *   - Gün ayrıntısı: kişi kişi zaman çizelgesi, sınav saatleri ve her sınav için o saatte kısıtlı / müsait olanlar.
+ * Eşleşme kuralı atamadaki isAvailable ile aynıdır (haftalık gün, tek tarih, tarih aralığı; tüm gün).
+ * Zamanı geçip arşive taşınan özel tarihler (DB.kisitArsivi) geçmiş günlerde gösterilir.
+ * Haftalık kısıtlar bugünkü haliyle gösterilir (geçmiş haftalarda o gün farklı olabilir; bkz. Kısıt Geçmişi).
+ */
+(function () {
+    'use strict';
+
+    const GUN_KISA = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+    const GUN_UZUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+    const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    const CIZ_BAS = 8 * 60, CIZ_BIT = 20 * 60;        // çizelge 08:00–20:00
+    const MESAI_BAS = 9 * 60, MESAI_BIT = 17 * 60;
+
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const getDB = () => (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
+    const yonetici = () => { try { return sessionStorage.getItem('isAdmin') === 'true'; } catch (e) { return false; } };
+    const dk = (t) => { const p = String(t || '').split(':').map(Number); return (p[0] || 0) * 60 + (p[1] || 0); };
+    const saat = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const tarihten = (s) => { const p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+    const tarihYaz = (s) => { const d = tarihten(s); return `${d.getDate()} ${AY[d.getMonth()]} ${d.getFullYear()} ${GUN_UZUN[d.getDay()]}`; };
+
+    function kisiKisitlari(ad, db) {
+        const etkin = (typeof window.getConstraintsForStaff === 'function' ? window.getConstraintsForStaff(ad) : ((db.constraints || {})[ad])) || [];
+        const arsiv = ((db.kisitArsivi || {})[ad]) || [];
+        return [...etkin.map(c => ({ c, arsiv: false })), ...arsiv.map(c => ({ c, arsiv: true }))];
+    }
+
+    /** Kısıt o güne uyuyor mu? (isAvailable ile aynı kural) */
+    function gunUyar(c, tarih) {
+        if (!c) return false;
+        const d = tarihten(tarih);
+        if (c.day !== undefined && c.day !== null && c.day !== '') return parseInt(c.day, 10) === d.getDay();
+        if (c.date) {
+            const s = String(c.date).trim();
+            return s === tarih || (s.length === 5 && s === tarih.slice(5));
+        }
+        if (c.startDate && c.endDate) return String(c.startDate) <= tarih && tarih <= String(c.endDate);
+        return false;
+    }
+    function aralik(c) {
+        const tumGun = c.allDay || (!c.start && !c.end) || (c.start === '00:00' && ['23:59', '24:00', '23:30'].includes(c.end));
+        if (tumGun) return { bas: 0, bit: 1440, tumGun: true };
+        return { bas: c.start ? dk(c.start) : 0, bit: c.end ? (c.end === '24:00' ? 1440 : dk(c.end)) : 1440, tumGun: false };
+    }
+
+    /**
+     * Bir günün kısıtları: [{ ad, staffId, parcalar: [{ bas, bit, tumGun, tur: 'haftalik'|'tarih', neden, arsiv }] }]
+     * (yalnızca o gün kısıtı olan kişiler, ada göre sıralı)
+     */
+    function gunKisitlari(tarih, db) {
+        db = db || getDB() || {};
+        return (db.staff || []).filter(s => s && s.name).map(s => {
+            const parcalar = kisiKisitlari(s.name, db).filter(x => gunUyar(x.c, tarih)).map(({ c, arsiv }) => Object.assign(aralik(c), {
+                tur: (c.day !== undefined && c.day !== null && c.day !== '') ? 'haftalik' : 'tarih',
+                neden: c.reason || c.neden || '', arsiv
+            })).sort((a, b) => a.bas - b.bas);
+            return { ad: s.name, staffId: s.id, parcalar };
+        }).filter(k => k.parcalar.length).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+    }
+
+    function gununSinavlari(tarih, db) {
+        db = db || getDB() || {};
+        return (db.exams || []).filter(e => e && String(e.date || '').slice(0, 10) === tarih && e.time).map(e => {
+            const bas = dk(e.time);
+            const sure = parseInt(e.actualDuration || e.duration || e.scheduledDuration, 10) || 60;
+            return { id: e.id, ad: e.name || e.courseName || 'Sınav', bas, bit: bas + sure, sure, yer: e.location || e.room || '', taslak: !!e.isDraft, gozetmenler: (e.proctorIds || (e.proctorId != null ? [e.proctorId] : [])).map(String) };
+        }).sort((a, b) => a.bas - b.bas);
+    }
+
+    /** Gün özeti (ay görünümü için) */
+    function gunOzeti(tarih, db) {
+        db = db || getDB() || {};
+        const k = gunKisitlari(tarih, db);
+        const mesaide = k.filter(x => x.parcalar.some(p => p.bit > MESAI_BAS && p.bas < MESAI_BIT));
+        const ozel = k.filter(x => x.parcalar.some(p => p.tur === 'tarih')).map(x => x.ad);
+        const tatil = typeof window.resmiTatilMi === 'function' ? window.resmiTatilMi(tarihten(tarih)) : null;
+        return { tarih, mesaideKisitli: mesaide.length, kisiSayisi: (db.staff || []).length, ozelTarih: ozel, sinavlar: gununSinavlari(tarih, db), tatil: tatil ? (tatil.ad || 'Resmî tatil') : '' };
+    }
+
+    /** Bir sınav saatinde kim kısıtlı, kim müsait */
+    function sinavDurumu(tarih, sinav, db) {
+        db = db || getDB() || {};
+        const k = gunKisitlari(tarih, db);
+        const kisitli = [], musait = [];
+        (db.staff || []).filter(s => s && s.name).forEach(s => {
+            const kk = k.find(x => x.ad === s.name);
+            const cakisan = kk ? kk.parcalar.filter(p => p.bas < sinav.bit && p.bit > sinav.bas) : [];
+            const gorevli = sinav.gozetmenler.includes(String(s.id));
+            if (cakisan.length) kisitli.push({ ad: s.name, gorevli, metin: cakisan.map(p => (p.tumGun ? 'tüm gün' : `${saat(p.bas)}–${saat(Math.min(p.bit, 1439))}`) + (p.tur === 'haftalik' ? ' (haftalık)' : ' (özel tarih)')).join(', ') });
+            else musait.push({ ad: s.name, gorevli });
+        });
+        return { kisitli, musait };
+    }
+
+    // ------------------------------------------------------------------ Durum
+    const D = { gorunum: 'ay', odak: null, secili: null, kisi: '' };
+
+    function bugun() { return ymd(new Date()); }
+    function pazartesi(tarih) { const d = tarihten(tarih); const g = (d.getDay() + 6) % 7; d.setDate(d.getDate() - g); return d; }
+
+    // ------------------------------------------------------------------ Çizim
+    function blokHtml(p, sinif) {
+        const bas = Math.max(CIZ_BAS, p.bas), bit = Math.min(CIZ_BIT, p.bit);
+        if (bit <= bas) return '';
+        const sol = (bas - CIZ_BAS) / (CIZ_BIT - CIZ_BAS) * 100, gen = (bit - bas) / (CIZ_BIT - CIZ_BAS) * 100;
+        const baslik = `${p.tumGun ? 'Tüm gün' : `${saat(p.bas)}–${saat(Math.min(p.bit, 1439))}`} · ${p.tur === 'haftalik' ? 'haftalık' : 'özel tarih'}${p.arsiv ? ' (arşiv)' : ''}${p.neden ? ' · ' + p.neden : ''}`;
+        return `<span class="kt-blok ${sinif || ''} kt-${p.tur}${p.arsiv ? ' kt-arsiv' : ''}" style="left:${sol}%;width:${gen}%" title="${esc(baslik)}"></span>`;
+    }
+    function sinavBantHtml(s) {
+        const bas = Math.max(CIZ_BAS, s.bas), bit = Math.min(CIZ_BIT, s.bit);
+        if (bit <= bas) return '';
+        return `<span class="kt-sinav-bant${s.taslak ? ' taslak' : ''}" style="left:${(bas - CIZ_BAS) / (CIZ_BIT - CIZ_BAS) * 100}%;width:${(bit - bas) / (CIZ_BIT - CIZ_BAS) * 100}%" title="${esc(`${saat(s.bas)}–${saat(s.bit)} ${s.ad}`)}"></span>`;
+    }
+    function eksenHtml() {
+        let h = '';
+        for (let m = CIZ_BAS; m <= CIZ_BIT; m += 120) h += `<span style="left:${(m - CIZ_BAS) / (CIZ_BIT - CIZ_BAS) * 100}%">${saat(m)}</span>`;
+        return `<div class="kt-eksen">${h}</div>`;
+    }
+
+    function ayHtml(db) {
+        const o = tarihten(D.odak);
+        const ilk = new Date(o.getFullYear(), o.getMonth(), 1);
+        const bas = pazartesi(ymd(ilk));
+        const hucreler = [];
+        for (let i = 0; i < 42; i++) {
+            const d = new Date(bas); d.setDate(bas.getDate() + i);
+            if (i >= 35 && d.getMonth() !== o.getMonth()) break;
+            const t = ymd(d);
+            const oz = gunOzeti(t, db);
+            const kisiFiltre = D.kisi ? gunKisitlari(t, db).find(x => x.ad === D.kisi) : null;
+            const oran = oz.kisiSayisi ? oz.mesaideKisitli / oz.kisiSayisi : 0;
+            const hs = d.getDay() === 0 || d.getDay() === 6;
+            const ozel = oz.ozelTarih.slice(0, 3).map(a => `<span class="kt-cip">${esc(a.split(' ')[0])}</span>`).join('') + (oz.ozelTarih.length > 3 ? `<span class="kt-cip">+${oz.ozelTarih.length - 3}</span>` : '');
+            hucreler.push(`<button type="button" class="kt-gun${d.getMonth() !== o.getMonth() ? ' disari' : ''}${t === bugun() ? ' bugun' : ''}${t === D.secili ? ' secili' : ''}${hs ? ' haftasonu' : ''}${oz.tatil ? ' tatil' : ''}" style="--yogun:${hs ? 0 : oran.toFixed(2)}" onclick="KisitTakvimi.gunSec('${t}')" title="${esc(`${tarihYaz(t)} · mesaide kısıtlı ${oz.mesaideKisitli}/${oz.kisiSayisi}`)}">
+                <span class="kt-gun-no">${d.getDate()}</span>
+                ${oz.tatil ? `<span class="kt-tatil">🎌 ${esc(oz.tatil)}</span>` : ''}
+                ${D.kisi
+                    ? (kisiFiltre ? `<span class="kt-kisi-satir">${kisiFiltre.parcalar.map(p => p.tumGun ? 'tüm gün' : `${saat(p.bas)}–${saat(Math.min(p.bit, 1439))}`).join(', ')}</span>` : '')
+                    : (!hs && oz.mesaideKisitli ? `<span class="kt-sayi">👥 ${oz.mesaideKisitli}/${oz.kisiSayisi} kısıtlı</span>` : '')}
+                ${!D.kisi && ozel ? `<span class="kt-cipler" title="${esc('Özel tarih: ' + oz.ozelTarih.join(', '))}">📅 ${ozel}</span>` : ''}
+                ${oz.sinavlar.length ? `<span class="kt-sinav-sayi">📝 ${oz.sinavlar.length} sınav</span>` : ''}
+            </button>`);
+        }
+        return `<div class="kt-ay"><div class="kt-ay-bas">${[1, 2, 3, 4, 5, 6, 0].map(g => `<span>${GUN_KISA[g]}</span>`).join('')}</div><div class="kt-ay-izgara">${hucreler.join('')}</div></div>`;
+    }
+
+    function haftaHtml(db) {
+        const pzt = pazartesi(D.odak);
+        const gunler = [...Array(7)].map((_, i) => { const d = new Date(pzt); d.setDate(pzt.getDate() + i); return ymd(d); });
+        const gunKisit = gunler.map(t => gunKisitlari(t, db));
+        const sinavlar = gunler.map(t => gununSinavlari(t, db));
+        const kisiler = (db.staff || []).filter(s => s && s.name && (!D.kisi || s.name === D.kisi)).map(s => s.name).sort((a, b) => a.localeCompare(b, 'tr'));
+        const bas = `<div class="kt-hafta-satir kt-hafta-bas"><span class="kt-hafta-ad">Kişi</span>${gunler.map((t, i) => {
+            const d = tarihten(t);
+            return `<button type="button" class="kt-hafta-gun${t === bugun() ? ' bugun' : ''}" onclick="KisitTakvimi.gunSec('${t}')">${GUN_KISA[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}<span class="kt-hafta-zaman">${sinavlar[i].map(sinavBantHtml).join('')}</span></button>`;
+        }).join('')}</div>`;
+        const satirlar = kisiler.map(ad => `<div class="kt-hafta-satir"><span class="kt-hafta-ad" title="${esc(ad)}">${esc(ad)}</span>${gunler.map((t, i) => {
+            const k = gunKisit[i].find(x => x.ad === ad);
+            return `<span class="kt-hafta-hucre">${sinavlar[i].map(sinavBantHtml).join('')}${k ? k.parcalar.map(p => blokHtml(p)).join('') : ''}</span>`;
+        }).join('')}</div>`).join('');
+        return `<div class="kt-hafta"><div class="kt-hafta-eksen"><span class="kt-hafta-ad"></span>${gunler.map(() => `<span class="kt-hafta-hucre kt-eksen-kap">${eksenHtml()}</span>`).join('')}</div>${bas}${satirlar}</div>`;
+    }
+
+    function gunAyrintiHtml(db) {
+        if (!D.secili) return `<p class="kt-ipucu">Ayrıntı için bir güne tıklayın: kimin hangi saatte kısıtlı olduğu, o günün sınavları ve her sınav için müsait olanlar.</p>`;
+        const t = D.secili;
+        const k = gunKisitlari(t, db);
+        const sinavlar = gununSinavlari(t, db);
+        const oz = gunOzeti(t, db);
+        const kisiler = (db.staff || []).filter(s => s && s.name && (!D.kisi || s.name === D.kisi)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+        const satirlar = kisiler.map(s => {
+            const kk = k.find(x => x.ad === s.name);
+            const ozet = kk ? kk.parcalar.map(p => `${p.tumGun ? 'tüm gün' : `${saat(p.bas)}–${saat(Math.min(p.bit, 1439))}`}${p.tur === 'tarih' ? ' 📅' : ''}${p.neden ? ` (${esc(p.neden)})` : ''}`).join(', ') : '<span class="kt-serbest">kısıt yok</span>';
+            return `<div class="kt-cizelge-satir"><span class="kt-cizelge-ad">${esc(s.name)}</span><span class="kt-cizelge-zaman">${sinavlar.map(sinavBantHtml).join('')}${kk ? kk.parcalar.map(p => blokHtml(p)).join('') : ''}</span><span class="kt-cizelge-ozet">${ozet}</span></div>`;
+        }).join('');
+        const sinavListe = sinavlar.length ? sinavlar.map(s => {
+            const d = sinavDurumu(t, s, db);
+            const ad = (x) => `${esc(x.ad)}${x.gorevli ? ' <b title="Bu sınavda görevli">★</b>' : ''}`;
+            return `<details class="kt-sinav" ${sinavlar.length <= 3 ? 'open' : ''}><summary><b>${saat(s.bas)}–${saat(s.bit)}</b> ${esc(s.ad)}${s.yer ? ` · ${esc(s.yer)}` : ''}${s.taslak ? ' <span class="kt-taslak">taslak</span>' : ''} <span class="kt-alt">· kısıtlı ${d.kisitli.length}, müsait ${d.musait.length}</span></summary>
+                <div class="kt-sinav-govde"><div><h5>⛔ O saatte kısıtlı (${d.kisitli.length})</h5><ul>${d.kisitli.map(x => `<li>${ad(x)} <span class="kt-alt">${esc(x.metin)}</span></li>`).join('') || '<li class="kt-alt">yok</li>'}</ul></div>
+                <div><h5>✅ Müsait (${d.musait.length})</h5><ul>${d.musait.map(x => `<li>${ad(x)}</li>`).join('') || '<li class="kt-alt">yok</li>'}</ul></div></div></details>`;
+        }).join('') : '<p class="kt-alt">Bu gün sınav yok.</p>';
+        return `<div class="kt-ayrinti">
+            <h4>${esc(tarihYaz(t))}${oz.tatil ? ` · 🎌 ${esc(oz.tatil)}` : ''} <span class="kt-alt">· mesaide kısıtlı ${oz.mesaideKisitli} / ${oz.kisiSayisi}</span></h4>
+            <div class="kt-cizelge">${`<div class="kt-cizelge-satir kt-cizelge-eksen"><span class="kt-cizelge-ad"></span><span class="kt-cizelge-zaman kt-eksen-kap">${eksenHtml()}</span><span class="kt-cizelge-ozet"></span></div>`}${satirlar}</div>
+            <h4 style="margin-top:1rem;">📝 Sınavlar</h4>${sinavListe}
+        </div>`;
+    }
+
+    function ciz() {
+        const govde = document.getElementById('kt-govde');
+        const db = getDB();
+        if (!govde || !db) return;
+        const o = tarihten(D.odak);
+        let baslik;
+        if (D.gorunum === 'ay') baslik = `${AY[o.getMonth()]} ${o.getFullYear()}`;
+        else {
+            const p = pazartesi(D.odak), pz = new Date(p); pz.setDate(p.getDate() + 6);
+            baslik = `${p.getDate()} ${AY[p.getMonth()]} – ${pz.getDate()} ${AY[pz.getMonth()]} ${pz.getFullYear()}`;
+        }
+        const kisiSec = `<select id="kt-kisi" onchange="KisitTakvimi.kisiSec(this.value)" aria-label="Kişi"><option value="">👥 Herkes</option>${(db.staff || []).filter(s => s && s.name).map(s => s.name).sort((a, b) => a.localeCompare(b, 'tr')).map(a => `<option value="${esc(a)}" ${a === D.kisi ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
+        govde.innerHTML = `
+            <div class="kt-arac">
+                <div class="kt-gezinti"><button type="button" class="btn-secondary" onclick="KisitTakvimi.git(-1)" aria-label="Önceki">◀</button><button type="button" class="btn-secondary" onclick="KisitTakvimi.bugun()">Bugün</button><button type="button" class="btn-secondary" onclick="KisitTakvimi.git(1)" aria-label="Sonraki">▶</button><strong class="kt-baslik">${esc(baslik)}</strong></div>
+                <div class="kt-secim"><div class="kt-sekme" role="tablist"><button type="button" role="tab" class="${D.gorunum === 'ay' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('ay')">Ay</button><button type="button" role="tab" class="${D.gorunum === 'hafta' ? 'aktif' : ''}" onclick="KisitTakvimi.gorunum('hafta')">Hafta</button></div>${kisiSec}</div>
+            </div>
+            <div class="kt-lejant"><span><i class="kt-l kt-haftalik"></i>Haftalık kısıt</span><span><i class="kt-l kt-tarih"></i>Özel tarih</span><span><i class="kt-l kt-tarih kt-arsiv"></i>Geçmiş (arşiv)</span><span><i class="kt-l kt-sinav-l"></i>Sınav saati</span>${D.gorunum === 'ay' && !D.kisi ? '<span>Renk koyulaştıkça mesai içinde (09–17) kısıtlı kişi artar</span>' : ''}</div>
+            ${D.gorunum === 'ay' ? ayHtml(db) : haftaHtml(db)}
+            <div id="kt-ayrinti-kap">${gunAyrintiHtml(db)}</div>
+            <p class="kt-not">Haftalık kısıtlar bugünkü haliyle gösterilir; geçmiş bir haftada farklı olabilir (kişinin Kısıt Geçmişi'ne bakın). Atama, sınavın kaydına o anki gerekçeyi ayrıca yazar.</p>`;
+    }
+
+    function ac(tarih) {
+        if (!yonetici()) return;
+        D.odak = tarih || D.odak || bugun();
+        if (tarih) D.secili = tarih;
+        let m = document.getElementById('modal-kisit-takvimi');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'modal-kisit-takvimi';
+            m.className = 'modal';
+            m.innerHTML = `<div class="modal-content kt-pencere"><div class="modal-header"><h3>📆 Kısıt Takvimi</h3><button class="close-modal" aria-label="Kapat" onclick="document.getElementById('modal-kisit-takvimi').classList.add('hidden')">&times;</button></div><div class="kt-govde" id="kt-govde"></div></div>`;
+            document.body.appendChild(m);
+            m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+        }
+        ciz();
+        m.classList.remove('hidden');
+    }
+
+    function git(yon) {
+        const d = tarihten(D.odak);
+        if (D.gorunum === 'ay') { d.setDate(1); d.setMonth(d.getMonth() + yon); } else d.setDate(d.getDate() + 7 * yon);
+        D.odak = ymd(d);
+        ciz();
+    }
+    function gunSec(t) {
+        D.secili = t;
+        D.odak = t;
+        ciz();
+        const k = document.getElementById('kt-ayrinti-kap');
+        if (k && k.scrollIntoView) k.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    if (typeof window !== 'undefined') {
+        window.KisitTakvimi = {
+            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ac, ciz, git, gunSec,
+            bugun: () => { D.odak = bugun(); D.secili = bugun(); ciz(); },
+            gorunum: (g) => { D.gorunum = g; ciz(); },
+            kisiSec: (a) => { D.kisi = a; ciz(); },
+            _durum: D
+        };
+        window.openKisitTakvimi = ac;
+    }
+})();

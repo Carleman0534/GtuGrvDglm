@@ -7332,3 +7332,76 @@ label.anket-secenek:has(input:checked) { background: rgba(99, 102, 241, 0.35); b
 .anket-form-satir { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 @media (max-width: 560px) { .anket-form-satir { grid-template-columns: 1fr; } }
 .kota-giris input::placeholder { font-size: 0.72rem; font-weight: 400; }
+
+/* 📆 Kısıt Takvimi */
+.kt-pencere { max-width: 1240px !important; width: 96vw; max-height: 92vh; overflow-y: auto; padding: 1.4rem 1.6rem !important; }
+.kt-arac { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.kt-gezinti, .kt-secim { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kt-gezinti .btn-secondary { padding: 5px 12px; font-size: 0.85rem; }
+.kt-baslik { font-size: 1.1rem; margin-left: 8px; }
+.kt-sekme { display: inline-flex; border: 1px solid var(--glass-border); border-radius: 10px; overflow: hidden; }
+.kt-sekme button { background: none; border: none; color: inherit; padding: 6px 14px; cursor: pointer; font-size: 0.85rem; }
+.kt-sekme button.aktif { background: #6366f1; color: #fff; }
+.kt-secim select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; max-width: 220px; }
+.kt-lejant { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.6rem; align-items: center; }
+.kt-lejant span { display: inline-flex; align-items: center; gap: 5px; }
+.kt-l { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.kt-haftalik { background: #6366f1; }
+.kt-tarih { background: #f97316; }
+.kt-arsiv { opacity: 0.45; }
+.kt-sinav-l { background: rgba(34, 197, 94, 0.35); border: 1px solid #22c55e; }
+.kt-ay-bas, .kt-ay-izgara { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.kt-ay-bas span { text-align: center; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); padding: 2px 0; }
+.kt-gun { position: relative; min-height: 92px; text-align: left; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--glass-border); color: inherit; cursor: pointer; font: inherit; font-size: 0.72rem; background: rgba(239, 68, 68, calc(var(--yogun, 0) * 0.45)); }
+.kt-gun:hover { outline: 2px solid rgba(99, 102, 241, 0.6); }
+.kt-gun.disari { opacity: 0.4; }
+.kt-gun.haftasonu { background: rgba(100, 116, 139, 0.10); }
+.kt-gun.tatil { background: rgba(234, 179, 8, 0.15); }
+.kt-gun.bugun { border: 2px solid #6366f1; }
+.kt-gun.secili { outline: 3px solid #6366f1; }
+.kt-gun-no { font-weight: 800; font-size: 0.9rem; }
+.kt-sayi { font-weight: 700; }
+.kt-tatil { color: #ca8a04; font-weight: 600; }
+.kt-cipler { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.kt-cip { background: rgba(249, 115, 22, 0.2); color: inherit; border-radius: 999px; padding: 0 6px; font-size: 0.68rem; }
+.kt-sinav-sayi { color: #16a34a; font-weight: 600; }
+.kt-kisi-satir { font-weight: 600; color: #f97316; }
+.kt-hafta { display: grid; gap: 3px; overflow-x: auto; }
+.kt-hafta-satir, .kt-hafta-eksen { display: grid; grid-template-columns: 150px repeat(7, minmax(90px, 1fr)); gap: 4px; align-items: center; }
+.kt-hafta-ad { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-hafta-gun { background: none; border: 1px solid var(--glass-border); border-radius: 6px; color: inherit; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; padding: 3px 4px 0; text-align: center; }
+.kt-hafta-gun.bugun { border-color: #6366f1; }
+.kt-hafta-zaman { position: relative; display: block; height: 6px; margin-top: 3px; }
+.kt-hafta-hucre, .kt-cizelge-zaman { position: relative; display: block; height: 18px; border-radius: 4px; background: rgba(100, 116, 139, 0.10); overflow: hidden; }
+.kt-eksen-kap { background: none !important; height: 14px; overflow: visible; }
+.kt-eksen { position: relative; height: 14px; }
+.kt-eksen span { position: absolute; transform: translateX(-50%); font-size: 0.62rem; color: var(--text-muted); }
+.kt-eksen span:first-child { transform: none; }
+.kt-eksen span:last-child { transform: translateX(-100%); }
+.kt-blok { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; }
+.kt-blok.kt-haftalik { background: #6366f1; }
+.kt-blok.kt-tarih { background: #f97316; }
+.kt-sinav-bant { position: absolute; top: 0; bottom: 0; background: rgba(34, 197, 94, 0.28); border-left: 1px solid #22c55e; border-right: 1px solid #22c55e; }
+.kt-sinav-bant.taslak { background: repeating-linear-gradient(45deg, rgba(34, 197, 94, 0.25) 0 4px, transparent 4px 8px); }
+.kt-ipucu, .kt-not { font-size: 0.78rem; color: var(--text-muted); margin: 0.8rem 0 0; }
+.kt-ayrinti { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--glass-border); }
+.kt-ayrinti h4 { margin: 0 0 0.5rem; }
+.kt-alt { color: var(--text-muted); font-size: 0.78rem; font-weight: 400; }
+.kt-cizelge { display: grid; gap: 3px; }
+.kt-cizelge-satir { display: grid; grid-template-columns: 160px minmax(260px, 2fr) minmax(180px, 1.3fr); gap: 8px; align-items: center; font-size: 0.8rem; }
+.kt-cizelge-ad { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.kt-cizelge-ozet { font-size: 0.74rem; color: var(--text-secondary); }
+.kt-serbest { color: #16a34a; }
+.kt-sinav { border: 1px solid var(--glass-border); border-radius: 10px; padding: 0.5rem 0.7rem; margin-top: 0.5rem; font-size: 0.84rem; }
+.kt-sinav summary { cursor: pointer; }
+.kt-sinav-govde { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.5rem; }
+.kt-sinav-govde h5 { margin: 0 0 0.3rem; font-size: 0.82rem; }
+.kt-sinav-govde ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 2px; }
+.kt-taslak { font-size: 0.68rem; background: rgba(234, 179, 8, 0.25); border-radius: 999px; padding: 0 6px; }
+@media (max-width: 760px) {
+  .kt-gun { min-height: 64px; font-size: 0.62rem; }
+  .kt-cipler { display: none; }
+  .kt-cizelge-satir { grid-template-columns: 110px 1fr; }
+  .kt-cizelge-ozet { grid-column: 1 / -1; }
+  .kt-sinav-govde { grid-template-columns: 1fr; }
+}

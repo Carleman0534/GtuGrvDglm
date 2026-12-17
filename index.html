@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261215g">
+    <link rel="stylesheet" href="style.css?v=20261217a">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -283,6 +283,9 @@
                     </button>
                     <button id="btn-nav-kisit-yogunluk" class="admin-tool-pill tool-fairness" onclick="openKisitYogunlukRaporu()" title="Kim ne kadar kısıtlı, dönem sonu puanına etkisi ne?">
                         <span class="icon" style="margin:0; margin-right:4px;">📊</span>Kısıt Yoğunluğu
+                    </button>
+                    <button id="btn-nav-kisit-takvimi" class="admin-tool-pill tool-fairness" onclick="openKisitTakvimi()" title="Kısıtları takvim üzerinde gör: gün gün kim, hangi saatte kısıtlı; sınav saatlerinde kim müsait">
+                        <span class="icon" style="margin:0; margin-right:4px;">📆</span>Kısıt Takvimi
                     </button>
                     <button id="btn-nav-kisit-kotalari" class="admin-tool-pill tool-fairness" onclick="openKisitKotalari()" title="Haftalık kısıt sınırı ve dönemlik özel tarih kotası">
                         <span class="icon" style="margin:0; margin-right:4px;">⚖️</span>Kısıt Kotaları
@@ -3499,7 +3502,8 @@
     <script src="veri_koruma.js?v=20261118a"></script>
     <script src="kisit_kota.js?v=20261215g"></script>
     <script src="anket.js?v=20261215f"></script>
-    <script src="arayuz_duzen.js?v=20261215d"></script>
+    <script src="kisit_takvimi.js?v=20261217a"></script>
+    <script src="arayuz_duzen.js?v=20261217a"></script>
 
     <!-- E-posta Taslağı / İstemci Seçimi Modalı (swap_market.js) -->
     <div id="modal-mail-draft" class="modal hidden">
