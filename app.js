@@ -2820,6 +2820,7 @@ function addConstraint() {
     const end = document.getElementById('constraint-end').value;
 
     let newConstraint = { start, end };
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'constraint-neden');
 
     if (type === 'day') {
         newConstraint.day = parseInt(document.getElementById('constraint-day').value);
@@ -5950,6 +5951,7 @@ window.saveStaffConstraintAdmin = async function() {
     if (!DB.constraints[staffName]) DB.constraints[staffName] = [];
 
     let newConstraint = { start: startTime, end: endTime };
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'admin-constraint-neden');
 
     if (type === 'weekly') {
         const day = parseInt(document.getElementById('admin-constraint-day')?.value || 1, 10);
@@ -11769,7 +11771,8 @@ window.vcgSaveAll = async function() {
     const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
     // Haftalık kısıtlar kaydedildikleri dönemle damgalanır (dönem değişince "yenileyin" uyarısı için)
     const donem = simdikiDonem().key;
-    const haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()].map(c => Object.assign({}, c, { donem }));
+    let haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()].map(c => Object.assign({}, c, { donem }));
+    if (window.KisitNeden) haftalik = KisitNeden.haftalikUygula(oldConstraints, haftalik, 'vcg-neden');   // neden: eskisi korunur, yeniye seçim
 
     // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT.SINIR_SAAT, varsayılan 25 / 40 sa, etkin saat):
     // sınırı aşan kayıt engellenir. Zaten aşmış kişi yalnızca azaltarak kaydedebilir.
@@ -11921,6 +11924,7 @@ async function handleProfileConstraintAdd() {
     const end = document.getElementById('profile-constraint-end').value;
 
     const newConstraint = { start, end };
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'profile-constraint-neden');
     if (type === 'day') {
         const dayEl = document.getElementById('profile-constraint-day');
         if (dayEl) newConstraint.day = parseInt(dayEl.value);

@@ -267,7 +267,7 @@ test('Izgaradan kaydedince 08:00–18:30 dışındaki haftalık kısıtlar korun
 
     const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     const f = src.match(/window\.vcgSaveAll = async function\(\) \{[\s\S]*?\n\};/)[0];
-    assert.match(f, /const haftalik = \[\.\.\.izgaraDisi, \.\.\.vcgHaftalikKisitlar\(\)\]/, 'kayıt ve onay talebi ızgara dışını da içerir');
+    assert.match(f, /(?:const|let) haftalik = \[\.\.\.izgaraDisi, \.\.\.vcgHaftalikKisitlar\(\)\]/, 'kayıt ve onay talebi ızgara dışını da içerir');
     const t = src.match(/window\.vcgClearAll = function\(\) \{[\s\S]*?\n\};/)[0];
     assert.match(t, /\.\.\.izgaraDisi\]/, '"Tümünü Temizle" ızgarada görünmeyenleri silmez');
 });

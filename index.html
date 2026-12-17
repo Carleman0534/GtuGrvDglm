@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261217c">
+    <link rel="stylesheet" href="style.css?v=20261217d">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -665,6 +665,7 @@
                                             </div>
                                             <div id="kisit-mesai-ozet" class="kisit-mesai-ozet" aria-live="polite"></div>
                                             <details id="kisit-yuzde-tablosu" class="kisit-yuzde-tablosu hidden"></details>
+                                            <div class="kisit-neden-satir"><label for="vcg-neden">🏷️ Yeni eklediğiniz haftalık kısıtların nedeni</label><select id="vcg-neden" class="kisit-neden-sec" data-varsayilan="ders"></select></div>
                                             <div style="display:flex; gap:10px; margin-top:1rem; flex-wrap:wrap;">
                                                 <button onclick="vcgSaveAll()" class="btn-primary" style="padding:0.5rem 1.2rem; font-size:0.85rem;">💾 Kısıtları Kaydet</button>
                                                 <button onclick="vcgClearAll()" class="btn-secondary" style="padding:0.5rem 1rem; font-size:0.85rem; background:rgba(239,68,68,0.15); color:#f87171;">🗑️ Tümünü Temizle</button>
@@ -693,6 +694,7 @@
                                                 <div id="kisit-hizli-ozet" class="kisit-hizli-ozet" aria-live="polite">İsterseniz hızlı seçimle doldurun ya da aşağıdan elle girin.</div>
                                             </div>
                                             <div id="ozel-gun-kota" class="kisit-mesai-ozet" style="margin:0 0 1rem;" aria-live="polite"></div>
+                                            <div class="kisit-neden-satir"><label for="profile-constraint-neden">🏷️ Kısıtın nedeni</label><select id="profile-constraint-neden" class="kisit-neden-sec"></select></div>
                                             <div class="constraint-form-grid" style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:10px; align-items:end; flex-wrap:wrap;">
                                                 <div>
                                                     <label style="font-size:0.75rem; color:var(--text-muted);">Tip</label>
@@ -1758,6 +1760,7 @@
                                 <label>Tarih</label>
                                 <input type="date" id="constraint-date" style="width: 100%; background: rgba(15, 23, 42, 0.5); border: 1px solid var(--card-border); padding: 0.75rem; border-radius: 8px; color: white;">
                             </div>
+                            <div class="form-group"><div class="kisit-neden-satir"><label for="constraint-neden">🏷️ Neden</label><select id="constraint-neden" class="kisit-neden-sec"></select></div></div>
                             <div class="grid-2" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                 <div class="form-group">
                                     <label>Başlangıç</label>
@@ -3001,6 +3004,7 @@
                             <input type="time" id="admin-constraint-end-time" value="12:30" style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border); padding: 0.5rem; border-radius: 6px; color: white; font-size: 0.85rem;">
                         </div>
                     </div>
+                    <div class="kisit-neden-satir"><label for="admin-constraint-neden">🏷️ Neden</label><select id="admin-constraint-neden" class="kisit-neden-sec"></select></div>
                     <div style="display: flex; justify-content: flex-end;">
                         <button type="button" class="btn-primary" style="background: linear-gradient(135deg, #ef4444, #dc2626); padding: 0.5rem 1.25rem; font-size: 0.85rem;" onclick="saveStaffConstraintAdmin()">+ Kısıtı Kaydet</button>
                     </div>
@@ -3467,9 +3471,9 @@
 
     <script src="bildirim_kurallari.js?v=20261211a"></script>
     <script src="atama_destek.js?v=20261108m"></script>
-    <script src="logic.js?v=20261217b"></script>
+    <script src="logic.js?v=20261217d"></script>
     <script src="sinav_duzenleme.js?v=20261215d"></script>
-    <script src="app.js?v=20261217b"></script>
+    <script src="app.js?v=20261217d"></script>
     <script src="raporlar.js?v=20261217b"></script>
     <script src="duyuru_hatirlatma.js?v=20261129m"></script>
     <script src="adalet_simulator.js?v=20261202e"></script>
@@ -3502,7 +3506,8 @@
     <script src="veri_koruma.js?v=20261118a"></script>
     <script src="kisit_kota.js?v=20261215g"></script>
     <script src="anket.js?v=20261215f"></script>
-    <script src="kisit_takvimi.js?v=20261217c"></script>
+    <script src="kisit_neden.js?v=20261217d"></script>
+    <script src="kisit_takvimi.js?v=20261217d"></script>
     <script src="arayuz_duzen.js?v=20261217a"></script>
 
     <!-- E-posta Taslağı / İstemci Seçimi Modalı (swap_market.js) -->

@@ -1869,7 +1869,7 @@ function kisitFarki(once, sonra) {
     b.forEach((liste, k) => { const fazla = liste.length - ((a.get(k) || []).length); for (let i = 0; i < fazla; i++) eklenen.push(liste[i]); });
     a.forEach((liste, k) => { const fazla = liste.length - ((b.get(k) || []).length); for (let i = 0; i < fazla; i++) cikarilan.push(liste[i]); });
     // Neden (izin, rapor, ders...) de saklanır; eşleştirme anahtarı yalnızca tarih / saat alanlarıdır
-    const sade = (c) => { const o = {}; ['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay', 'reason'].forEach(k => { if (c[k] !== undefined && c[k] !== null && c[k] !== '') o[k] = c[k]; }); return o; };
+    const sade = (c) => { const o = {}; ['day', 'date', 'startDate', 'endDate', 'start', 'end', 'allDay', 'reason', 'neden'].forEach(k => { if (c[k] !== undefined && c[k] !== null && c[k] !== '') o[k] = c[k]; }); return o; };
     return { eklenen: eklenen.map(sade), cikarilan: cikarilan.map(sade) };
 }
 

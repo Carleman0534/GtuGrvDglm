@@ -11,7 +11,7 @@ const { createApp, ROOT } = require('./harness');
 const { buildFixture } = require('./fixture');
 
 const NOW = new Date(2026, 11, 17, 10, 0);
-const DOSYALAR = ['bildirim_kurallari.js', 'atama_destek.js', 'logic.js', 'final_forecast_engine.js', 'kisit_takvimi.js'];
+const DOSYALAR = ['bildirim_kurallari.js', 'atama_destek.js', 'logic.js', 'final_forecast_engine.js', 'kisit_neden.js', 'kisit_takvimi.js'];
 const J = JSON.stringify;
 
 function kur(mutate) {
@@ -191,4 +191,135 @@ test('Kişi bazında istatistik: haftalık saat, özel tarih sayısı / günü, 
     assert.match(h(), /kt-en-cok">2</, 'en yüksek değer vurgulanır');
     app.raw(`KisitTakvimi.sirala('girisSayisi');`);
     assert.match(h(), /Kaç kez kısıt girdi ▲/, 'ikinci tık ters çevirir');
+});
+
+// ---------------------------------------------------------------- Riskler / müsaitlik
+function riskKur() {
+    return kur(fx => {
+        const id = (i) => fx.staff[i].id;
+        fx.constraints[fx.staff[6].name] = [{ date: '2026-12-24', start: '13:00', end: '16:00', neden: 'rapor' }];   // atandıktan sonra girilmiş
+        fx.exams.push(
+            { id: 10, name: 'MATH 301', date: '2026-12-24', time: '14:00', duration: 90, proctorIds: [id(5), id(6)] },
+            { id: 11, name: 'MATH 101', date: '2026-12-24', time: '09:00', duration: 60, proctorIds: [id(7)] },
+            { id: 12, name: 'Taslak', date: '2026-12-24', time: '09:00', duration: 60, isDraft: true, proctorIds: [] }
+        );
+    });
+}
+
+test('Bu saatte sınav olsa: müsait / kısıtlı / başka görevde (isAvailable ve 15 dk ara payıyla)', () => {
+    const { app, fx, ad } = riskKur();
+    const d = app.run(`KisitTakvimi.saatDurumu('2026-12-24', '13:30', 120)`);
+    const adlar = (l) => l.map(x => x.ad);
+    assert.ok(adlar(d.kisitli).includes(ad(0)), 'Perşembe 13–18 haftalık');
+    assert.ok(adlar(d.kisitli).includes(ad(6)), 'özel tarih');
+    assert.ok(!adlar(d.kisitli).includes(ad(3)), 'akşam kısıtı değmez');
+    assert.deepEqual(d.mesgul.map(x => [x.ad, x.sinav]), [[ad(5), 'MATH 301 14:00']], 'aynı saatte başka görev');
+    const havuz = app.run('getActiveProctorStaff(DB.staff).map(s => s.name)');
+    assert.equal(d.musait.length + d.kisitli.length + d.mesgul.length, havuz.length, 'yalnızca aktif gözetmenler');
+    fx.staff.filter(s => havuz.includes(s.name)).forEach(s => {
+        if (adlar(d.mesgul).includes(s.name)) return;
+        assert.equal(adlar(d.musait).includes(s.name), app.run(`isAvailable(${J(s.name)}, '2026-12-24', '13:30', 120)`), s.name);
+    });
+    assert.match(d.kisitli.find(x => x.ad === ad(6)).metin, /13:00–16:00 \(özel tarih\) 🩺 Rapor/);
+    // 10:00 başlayan 60 dk: 09:00–10:00 sınavının görevlisi 15 dk ara payı yüzünden meşgul
+    assert.ok(app.run(`KisitTakvimi.saatDurumu('2026-12-24', '10:00', 60)`).mesgul.some(x => x.ad === ad(7)));
+    assert.ok(!app.run(`KisitTakvimi.saatDurumu('2026-12-24', '10:30', 60)`).mesgul.some(x => x.ad === ad(7)));
+    const saatler = app.run(`KisitTakvimi.gunSaatleri('2026-12-24', 120)`);
+    assert.equal(saatler.length, 18);
+    assert.equal(saatler.find(x => x.saat === '13:30').musait, d.musait.length);
+});
+
+test('Sınav riski: görevli sonradan kısıtlıysa ⛔; yaklaşan riskler önce; taslak sayılmaz; ay ve gün görünümünde işaret', () => {
+    const { app, ad } = riskKur();
+    const r = app.run(`KisitTakvimi.sinavRiski(DB.exams.find(e => e.id === 10))`);
+    assert.equal(r.seviye, 'cakisma');
+    assert.equal(r.gereken, 2);
+    assert.deepEqual(r.gorevliKisitli.map(x => x.ad), [ad(6)]);
+    const y = app.run('KisitTakvimi.yaklasanRiskler()');
+    assert.deepEqual(y.map(x => x.id), [10, 11], 'geçmiş ve taslak sınav yok; riskli önce');
+    assert.equal(y[1].seviye, 'iyi');
+    assert.ok(y[1].yedek >= 2);
+    app.addElement('modal-kisit-takvimi');
+    const govde = app.addElement('kt-govde');
+    app.raw(`sessionStorage.setItem('isAdmin', 'true'); openKisitTakvimi('2026-12-24');`);
+    assert.match(govde.innerHTML, /⚠️ 1<\/b>/, 'ay hücresinde riskli sınav sayısı');
+    assert.match(govde.innerHTML, /⛔ Görevli artık kısıtlı/, 'gün ayrıntısında rozet');
+    app.raw(`KisitTakvimi.riskSinav('2026-12-24', '13:30', 120);`);
+    assert.match(govde.innerHTML, /Bu saatte sınav olsa kim müsait/);
+    assert.match(govde.innerHTML, /1 riskli \/ 2 sınav/);
+    assert.match(govde.innerHTML, /MATH 301/);
+    assert.doesNotMatch(govde.innerHTML, /<td>MATH 101/, 'riskli olmayan varsayılan olarak gizli');
+    app.raw(`KisitTakvimi.riskTum(true);`);
+    assert.match(govde.innerHTML, /<td>MATH 101/);
+    app.raw(`KisitTakvimi.riskAyar('saat', '10:30'); KisitTakvimi.riskAyar('sure', '60');`);
+    assert.equal(app.run('KisitTakvimi._durum.risk.saat'), '10:30');
+    assert.equal(app.run('KisitTakvimi._durum.risk.sure'), 60);
+});
+
+// ---------------------------------------------------------------- Kısıt yüzünden kayan görevler
+test('Kayan görevler: atama gerekçesinde atanandan önde olup kısıtlı olanlar; kişi istatistiğine yansır', () => {
+    const { app, ad, fx } = kur(fx => {
+        const id = (i) => fx.staff[i].id;
+        fx.exams[0].score = 12.5;
+        fx.exams[0].atamaGerekce = {
+            [id(5)]: { y: 'otomatik', sk: 100, l: [[id(0), 'k', 90, 80, 'Per (her hafta) 13:00–18:00'], [id(1), 'k', 120, 110, '10.12 08:30–17:30'], [id(2), 'u', 95, 90], [id(6), 'b', 99, 90]] },
+            [id(6)]: { y: 'otomatik', sk: 105, l: [[id(0), 'k', 90, 80, 'Per (her hafta) 13:00–18:00'], [id(3), 'k', 101, 95]] },
+            '999': null
+        };
+    });
+    const k = app.run('KisitTakvimi.kayanGorevler()');
+    assert.equal(k.length, 1);
+    assert.deepEqual(k[0].atlananlar.map(a => a.ad), [ad(0), ad(3)], 'aynı sınavda bir kez; sıralamada geride olan (120) sayılmaz');
+    assert.deepEqual(k[0].alanlar.sort(), [ad(5), ad(6)].sort());
+    assert.equal(k[0].atlananlar[0].metin, 'Per (her hafta) 13:00–18:00');
+    const st = app.run('KisitTakvimi.kisiIstatistikleri()');
+    const b = (i) => st.find(x => x.ad === ad(i));
+    assert.deepEqual([b(0).kayanGorev, b(0).kayanPuan, b(0).devralinan], [1, app.run('Number(DB.exams[0].score)'), 0]);
+    assert.deepEqual([b(5).kayanGorev, b(5).devralinan], [0, 1]);
+    assert.equal(b(1).kayanGorev, 0);
+    app.addElement('modal-kisit-takvimi');
+    const govde = app.addElement('kt-govde');
+    app.raw(`sessionStorage.setItem('isAdmin', 'true'); openKisitTakvimi(); KisitTakvimi.gorunum('gecmis');`);
+    assert.match(govde.innerHTML, /🔀 Kısıt yüzünden kaçan görevler \(1 sınav\)/);
+    assert.match(govde.innerHTML, /Kısıtı yüzünden kaçan görev/);
+    app.raw(`KisitTakvimi.kisiSec(${J(fx.staff[8].name)});`);
+    assert.match(govde.innerHTML, /kaçan görevler \(0 sınav\)/, 'kişiye göre süzülür');
+});
+
+// ---------------------------------------------------------------- Neden kategorileri
+test('Neden kategorileri: formdan kısıta yazılır, haftalık ızgarada korunur, dağılım ve geçmişte görünür', () => {
+    const { app, fx, ad } = kur(fx => {
+        fx.constraints[fx.staff[0].name][0].neden = 'ders';
+        fx.constraints[fx.staff[1].name][0].neden = 'rapor';
+    });
+    assert.equal(app.run(`KisitNeden.etiket('rapor')`), '🩺 Rapor / sağlık');
+    assert.equal(app.run(`KisitNeden.etiket('yok')`), '');
+    const sec = app.addElement('profile-constraint-neden');
+    sec.value = 'izin';
+    assert.deepEqual(app.run(`KisitNeden.uygula({ date: '2026-12-30' }, 'profile-constraint-neden')`), { date: '2026-12-30', neden: 'izin' });
+    sec.value = 'uydurma';
+    assert.deepEqual(app.run(`KisitNeden.uygula({ date: '2026-12-30' }, 'profile-constraint-neden')`), { date: '2026-12-30' }, 'geçersiz seçim yazılmaz');
+    const vcg = app.addElement('vcg-neden');
+    vcg.value = 'egitim';
+    const h = app.run(`KisitNeden.haftalikUygula([{ day: 1, start: '09:00', end: '11:00', neden: 'ders' }], [{ day: 1, start: '09:00', end: '11:00' }, { day: 2, start: '09:00', end: '10:00' }], 'vcg-neden')`);
+    assert.deepEqual(h.map(c => c.neden), ['ders', 'egitim'], 'eski korunur, yeniye seçim');
+    const dag = app.run(`KisitNeden.dagilim(DB.constraints)`);
+    assert.deepEqual(dag.map(x => [x.k, x.adet]), [['ders', 1], ['rapor', 1], ['', 2]].sort((a, b) => (a[0] === '') - (b[0] === '')));
+    assert.equal(dag[dag.length - 1].ad, 'Belirtilmemiş');
+    // Takvim ve geçmiş kaydı
+    assert.equal(app.run(`KisitTakvimi.gunKisitlari('2026-12-10').find(x => x.ad === ${J(ad(1))}).parcalar[0].neden`), '🩺 Rapor / sağlık');
+    assert.equal(app.run(`KisitTakvimi.gunKisitlari('2026-12-10').find(x => x.ad === ${J(ad(2))}).parcalar[0].neden`), 'Konferans', 'eski serbest metin de gösterilir');
+    const k = app.run(`kisitDegisikligiKaydet(${J(ad(0))}, [], [{ date: '2026-12-31', allDay: true, neden: 'izin' }], 'test')`);
+    assert.equal(k.eklenen[0].neden, 'izin');
+});
+
+test('Neden seçimi bağlantıları: dört form, kaydetme yolları, betik ve önbellek', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    ['profile-constraint-neden', 'vcg-neden', 'constraint-neden', 'admin-constraint-neden'].forEach(id =>
+        assert.match(html, new RegExp(`<select id="${id}" class="kisit-neden-sec"`), id));
+    assert.ok(html.indexOf('kisit_neden.js') < html.indexOf('kisit_takvimi.js'));
+    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    ['constraint-neden', 'admin-constraint-neden', 'profile-constraint-neden'].forEach(id => assert.match(app, new RegExp(`KisitNeden\\.uygula\\(newConstraint, '${id}'\\)`), id));
+    assert.match(app, /KisitNeden\.haftalikUygula\(oldConstraints, haftalik, 'vcg-neden'\)/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), /'\.\/kisit_neden\.js'/);
 });
