@@ -7456,3 +7456,21 @@ body:not(.dark-theme) .kt-tablo th { background: #f1f5f9; }
 .kt-neden-dag { display: flex; flex-direction: column; gap: 5px; max-width: 620px; }
 .kt-neden-dag .kt-neden-satir { display: grid; grid-template-columns: 190px 1fr 34px 60px; align-items: center; gap: 8px; font-size: 0.82rem; }
 .kt-neden-dag .kt-saat-bar i { background: #818cf8; }
+/* Kısıt Takvimi: planlama haritası */
+.kt-plan-kap { max-height: 52vh; }
+.kt-plan { border-collapse: separate; border-spacing: 2px; font-size: 0.74rem; width: 100%; }
+.kt-plan th { font-weight: 700; padding: 2px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; background: var(--card-bg, #1e293b); z-index: 1; }
+body:not(.dark-theme) .kt-plan th { background: #f1f5f9; }
+.kt-plan tbody th { text-align: left; position: sticky; left: 0; z-index: 1; }
+.kt-plan td { padding: 0; }
+.kt-plan-h { width: 100%; min-width: 30px; border: 0; border-radius: 5px; padding: 4px 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+.kt-plan-h:hover { outline: 2px solid #818cf8; }
+.kt-plan-h.secili { outline: 2px solid #f8fafc; }
+.kt-plan-h.kt-r-yetersiz { background: rgba(239, 68, 68, 0.45); }
+.kt-plan-h.kt-r-yedeksiz { background: rgba(249, 115, 22, 0.4); }
+.kt-plan-h.kt-r-dar { background: rgba(234, 179, 8, 0.35); }
+.kt-plan-h.kt-r-iyi { background: rgba(34, 197, 94, 0.3); }
+.kt-plan-tatil td { color: var(--text-muted); font-style: italic; padding: 4px 6px; }
+.kt-plan-secili th { color: #818cf8; }
+.kt-plan-oneri { background: rgba(34, 197, 94, 0.18); border: 0; border-radius: 999px; padding: 2px 9px; margin: 2px 2px; font: inherit; font-size: 0.75rem; color: inherit; cursor: pointer; }
+.kt-onay { flex-direction: row !important; align-items: center; gap: 6px !important; }

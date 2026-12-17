@@ -323,3 +323,31 @@ test('Neden seçimi bağlantıları: dört form, kaydetme yolları, betik ve ön
     assert.match(app, /KisitNeden\.haftalikUygula\(oldConstraints, haftalik, 'vcg-neden'\)/);
     assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), /'\.\/kisit_neden\.js'/);
 });
+
+test('Planlama haritası: girilmemiş sınav için gün × saat müsait sayısı, gereken gözetmene göre risk, en iyi zamanlar', () => {
+    const { app } = riskKur();
+    assert.deepEqual(app.run(`[1, 2, 3, 4].map(m => KisitTakvimi.riskSeviyesi(m, 2))`), ['yetersiz', 'yedeksiz', 'dar', 'iyi']);
+    const h = app.run(`KisitTakvimi.planHaritasi(null, { bas: '2026-12-21', gun: 7, sure: 120, gereken: 2 })`);
+    assert.deepEqual(h.gunler.map(g => g.tarih), ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'], 'hafta sonu yok');
+    assert.equal(h.saatler.length, 18);
+    const hucre = (t, sa) => h.gunler.find(g => g.tarih === t).hucreler.find(x => x.saat === sa);
+    const tek = app.run(`KisitTakvimi.saatDurumu('2026-12-24', '13:30', 120)`);
+    assert.equal(hucre('2026-12-24', '13:30').musait, tek.musait.length, 'tek saat sorgusuyla aynı');
+    assert.equal(hucre('2026-12-24', '13:30').seviye, app.run(`KisitTakvimi.riskSeviyesi(${tek.musait.length}, 2)`));
+    assert.ok(hucre('2026-12-24', '13:30').musait < hucre('2026-12-23', '13:30').musait, 'kısıtlı/görevli Perşembe daha az');
+    assert.equal(h.enIyi.length, 8);
+    assert.ok(h.enIyi.every((x, i, l) => i === 0 || l[i - 1].musait >= x.musait), 'en çok müsait önce');
+    const hs = app.run(`KisitTakvimi.planHaritasi(null, { bas: '2026-12-21', gun: 7, haftaSonu: true })`);
+    assert.equal(hs.gunler.length, 7);
+
+    app.addElement('modal-kisit-takvimi');
+    const govde = app.addElement('kt-govde');
+    app.raw(`sessionStorage.setItem('isAdmin', 'true'); openKisitTakvimi(); KisitTakvimi.gorunum('risk'); KisitTakvimi.planAyar('bas', '2026-12-21'); KisitTakvimi.planAyar('gun', '7'); KisitTakvimi.riskAyar('gereken', '3');`);
+    assert.match(govde.innerHTML, /🗺️ Yeni sınav nereye konursa\? \(120 dk, 3 gözetmen\)/);
+    assert.match(govde.innerHTML, /Per 24\.12/);
+    assert.equal((govde.innerHTML.match(/class="kt-plan-h /g) || []).length, 5 * 18);
+    assert.match(govde.innerHTML, /🏆 En çok gözetmenin müsait olduğu zamanlar/);
+    app.raw(`KisitTakvimi.riskSinav('2026-12-23', '11:00');`);
+    assert.equal(app.run('KisitTakvimi._durum.risk.tarih'), '2026-12-23');
+    assert.match(govde.innerHTML, /kt-plan-h [^"]* secili/, 'seçili hücre işaretli');
+});

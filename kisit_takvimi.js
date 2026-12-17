@@ -176,6 +176,40 @@
             musait: d.musait.length, yedek, kisitli: d.kisitli.length, mesgul: d.mesgul.length, gorevliKisitli, seviye, durum: d };
     }
 
+    /** Varsayımsal sınavın riski: müsait < gereken → yetersiz; yedek 0 → yedeksiz; 1 → dar; fazlası → iyi */
+    function riskSeviyesi(musait, gereken) {
+        const g = Math.max(1, parseInt(gereken, 10) || 1);
+        return musait < g ? 'yetersiz' : musait === g ? 'yedeksiz' : musait === g + 1 ? 'dar' : 'iyi';
+    }
+
+    /**
+     * 🗺️ Planlama haritası: henüz girilmemiş bir sınav hangi gün / saatte konursa kaç gözetmen müsait?
+     * ayar: { bas: 'YYYY-AA-GG', gun: gün sayısı, sure: dk, gereken: gözetmen sayısı, haftaSonu: bool }
+     * Döner: { saatler: ['08:30', ...], gunler: [{ tarih, tatil, hucreler: [{ saat, musait, kisitli, mesgul, seviye }] }], enIyi: [...] }
+     * Kısıtlar bugünkü haliyle; girilmiş sınavların görevlileri o saatte meşgul sayılır.
+     */
+    function planHaritasi(db, ayar) {
+        db = db || getDB() || {};
+        const a = Object.assign({ bas: bugun(), gun: 28, sure: 120, gereken: 2, haftaSonu: false }, ayar || {});
+        const saatler = [];
+        for (let m = 8 * 60 + 30; m <= 17 * 60; m += 30) saatler.push(saat(m));
+        const gunler = [];
+        const d = tarihten(a.bas);
+        for (let i = 0; i < Math.min(90, Math.max(1, parseInt(a.gun, 10) || 28)); i++, d.setDate(d.getDate() + 1)) {
+            if (!a.haftaSonu && (d.getDay() === 0 || d.getDay() === 6)) continue;
+            const t = ymd(d);
+            const tatil = typeof window.resmiTatilMi === 'function' ? window.resmiTatilMi(tarihten(t)) : null;
+            const hucreler = saatler.map(sa => {
+                const x = saatDurumu(t, sa, a.sure, db);
+                return { saat: sa, musait: x.musait.length, kisitli: x.kisitli.length, mesgul: x.mesgul.length, seviye: riskSeviyesi(x.musait.length, a.gereken) };
+            });
+            gunler.push({ tarih: t, tatil: tatil ? (tatil.ad || 'Resmî tatil') : '', hucreler });
+        }
+        const enIyi = gunler.filter(g => !g.tatil).flatMap(g => g.hucreler.map(h => Object.assign({ tarih: g.tarih }, h)))
+            .sort((x, y) => y.musait - x.musait || x.tarih.localeCompare(y.tarih) || x.saat.localeCompare(y.saat)).slice(0, 8);
+        return { ayar: a, saatler, gunler, enIyi };
+    }
+
     /** Bugünden itibaren (taslak olmayan) sınavların riskleri; riskliler önce, sonra tarihe göre */
     function yaklasanRiskler(db, gun) {
         db = db || getDB() || {};
@@ -407,7 +441,8 @@
     }
 
     // ------------------------------------------------------------------ Durum
-    const D = { gorunum: 'ay', odak: null, secili: null, kisi: '', risk: { tarih: null, saat: '10:00', sure: 120 }, riskTum: false };
+    const D = { gorunum: 'ay', odak: null, secili: null, kisi: '', risk: { tarih: null, saat: '10:00', sure: 120, gereken: 2 }, riskTum: false,
+        plan: { bas: null, gun: 28, haftaSonu: false } };
 
     function bugun() { return ymd(new Date()); }
     function pazartesi(tarih) { const d = tarihten(tarih); const g = (d.getDay() + 6) % 7; d.setDate(d.getDate() - g); return d; }
@@ -524,6 +559,32 @@
     const riskliMi = (x) => x.seviye === 'cakisma' || x.seviye === 'yetersiz' || x.seviye === 'yedeksiz';
     const riskRozet = (x) => `<span class="kt-risk ${RISK[x.seviye].sinif}" title="${esc(`${RISK[x.seviye].ad} · gereken ${x.gereken}, o saatte müsait ${x.musait}, yedek ${x.yedek}`)}">${RISK[x.seviye].simge} ${esc(RISK[x.seviye].ad)}</span>`;
 
+    function planHtml(db) {
+        const P = D.plan, R = D.risk;
+        P.bas = P.bas || bugun();
+        const h = planHaritasi(db, { bas: P.bas, gun: P.gun, sure: R.sure, gereken: R.gereken, haftaSonu: P.haftaSonu });
+        const GUN_K = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+        const say = { yetersiz: 0, yedeksiz: 0, dar: 0, iyi: 0 };
+        h.gunler.forEach(g => { if (!g.tatil) g.hucreler.forEach(x => say[x.seviye]++); });
+        const satir = (g) => {
+            const d = tarihten(g.tarih);
+            const etiket = `${GUN_K[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
+            if (g.tatil) return `<tr class="kt-plan-tatil"><th>${etiket}</th><td colspan="${h.saatler.length}">🎌 ${esc(g.tatil)}</td></tr>`;
+            return `<tr${g.tarih === R.tarih ? ' class="kt-plan-secili"' : ''}><th><button type="button" class="kt-kisi-link" onclick="KisitTakvimi.riskSinav('${g.tarih}')" title="Bu günü yukarıda göster">${etiket}</button></th>${g.hucreler.map(x =>
+                `<td><button type="button" class="kt-plan-h ${RISK[x.seviye].sinif}${g.tarih === R.tarih && x.saat === R.saat ? ' secili' : ''}" onclick="KisitTakvimi.riskSinav('${g.tarih}', '${x.saat}')" title="${esc(`${etiket} ${x.saat}–${saat(dk(x.saat) + R.sure)}: ${x.musait} müsait, ${x.kisitli} kısıtlı, ${x.mesgul} başka görevde · ${RISK[x.seviye].ad}`)}">${x.musait}</button></td>`).join('')}</tr>`;
+        };
+        return `<div class="kt-gecmis-bas" style="margin-top:1.2rem;"><h4>🗺️ Yeni sınav nereye konursa? (${R.sure} dk, ${R.gereken} gözetmen)</h4></div>
+            <p class="kt-alt">Henüz girilmemiş bir sınav için: her gün ve başlangıç saatinde kaç gözetmenin müsait olduğu. Renk, yukarıda seçtiğiniz gereken gözetmen sayısına göredir: 🔴 yetmez · 🟠 tam yeter, yedek yok · 🟡 tek yedek · 🟢 rahat. Bir hücreye tıklayınca kimlerin müsait olduğu yukarıda görünür. Kısıtlar bugünkü haliyle, girilmiş sınavların görevlileri o saatte dolu sayılır.</p>
+            <div class="kt-risk-form">
+                <label>Başlangıç <input type="date" value="${esc(P.bas)}" onchange="KisitTakvimi.planAyar('bas', this.value)"></label>
+                <label>Kaç gün <select onchange="KisitTakvimi.planAyar('gun', this.value)">${[7, 14, 28, 42, 56].map(n => `<option value="${n}" ${n === P.gun ? 'selected' : ''}>${n} gün</option>`).join('')}</select></label>
+                <label class="kt-onay"><input type="checkbox" ${P.haftaSonu ? 'checked' : ''} onchange="KisitTakvimi.planAyar('haftaSonu', this.checked)"> hafta sonu da</label>
+            </div>
+            <p class="kt-risk-ozet">🟢 ${say.iyi} rahat · 🟡 ${say.dar} tek yedek · 🟠 ${say.yedeksiz} yedeksiz · 🔴 ${say.yetersiz} yetmez <span class="kt-alt">(gün × saat)</span></p>
+            ${h.enIyi.length ? `<p class="kt-alt" style="margin:0 0 0.4rem;">🏆 En çok gözetmenin müsait olduğu zamanlar: ${h.enIyi.map(x => `<button type="button" class="kt-plan-oneri" onclick="KisitTakvimi.riskSinav('${x.tarih}', '${x.saat}')">${esc(tYaz(x.tarih).slice(0, 5))} ${x.saat} · ${x.musait}</button>`).join(' ')}</p>` : ''}
+            <div class="kt-tablo-kap kt-plan-kap"><table class="kt-plan"><thead><tr><th></th>${h.saatler.map(x => `<th>${x.endsWith(':00') ? x.slice(0, 2) : '·'}</th>`).join('')}</tr></thead><tbody>${h.gunler.map(satir).join('') || `<tr><td class="kt-alt">Gün yok.</td></tr>`}</tbody></table></div>`;
+    }
+
     function riskHtml(db) {
         const R = D.risk;
         R.tarih = R.tarih || D.secili || bugun();
@@ -543,8 +604,9 @@
                 <label>Tarih <input type="date" value="${esc(R.tarih)}" onchange="KisitTakvimi.riskAyar('tarih', this.value)"></label>
                 <label>Başlangıç <input type="time" value="${esc(R.saat)}" step="900" onchange="KisitTakvimi.riskAyar('saat', this.value)"></label>
                 <label>Süre <select onchange="KisitTakvimi.riskAyar('sure', this.value)">${sureler}</select></label>
+                <label>Gereken gözetmen <select onchange="KisitTakvimi.riskAyar('gereken', this.value)">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === R.gereken ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
             </div>
-            <p class="kt-risk-ozet"><b>${esc(tarihYaz(R.tarih))}, ${esc(R.saat)}–${saat(dk(R.saat) + R.sure)}</b>${hs ? ' <span class="kt-alt">(hafta sonu)</span>' : ''}: <span class="kt-serbest">✅ ${d.musait.length} müsait</span> · ⛔ ${d.kisitli.length} kısıtlı · 📝 ${d.mesgul.length} başka görevde <span class="kt-alt">(${toplam} gözetmen)</span></p>
+            <p class="kt-risk-ozet"><b>${esc(tarihYaz(R.tarih))}, ${esc(R.saat)}–${saat(dk(R.saat) + R.sure)}</b>${hs ? ' <span class="kt-alt">(hafta sonu)</span>' : ''}: <span class="kt-serbest">✅ ${d.musait.length} müsait</span> · ⛔ ${d.kisitli.length} kısıtlı · 📝 ${d.mesgul.length} başka görevde <span class="kt-alt">(${toplam} gözetmen)</span> ${riskRozet({ seviye: riskSeviyesi(d.musait.length, R.gereken), gereken: R.gereken, musait: d.musait.length, yedek: Math.max(0, d.musait.length - R.gereken) })}</p>
             <div class="kt-sinav-govde kt-uc">
                 ${liste('✅ Müsait', d.musait, x => `<li>${esc(x.ad)}</li>`)}
                 ${liste('⛔ Kısıtlı', d.kisitli, x => `<li>${esc(x.ad)} <span class="kt-alt">${esc(x.metin)}</span></li>`)}
@@ -552,6 +614,8 @@
             </div>
             <h5 style="margin:0.9rem 0 0.3rem;">⏰ ${esc(tarihYaz(R.tarih))}: başlangıç saatine göre müsait kişi (${R.sure} dk sınav)</h5>
             <div class="kt-saatler">${saatler.map(x => `<button type="button" class="kt-saat-cubuk${x.saat === R.saat ? ' secili' : ''}" onclick="KisitTakvimi.riskAyar('saat', '${x.saat}')" title="${esc(`${x.saat}: ${x.musait} müsait, ${x.kisitli} kısıtlı, ${x.mesgul} başka görevde`)}"><span class="kt-saat-etiket">${x.saat}</span><span class="kt-saat-bar"><i style="width:${(x.musait / enCok * 100).toFixed(0)}%"></i></span><b>${x.musait}</b></button>`).join('')}</div>
+
+            ${planHtml(db)}
 
             <div class="kt-gecmis-bas" style="margin-top:1.2rem;"><h4>⚠️ Yaklaşan sınavlarda risk (${riskliler.length} riskli / ${riskler.length} sınav)</h4>
                 <label class="kt-alt"><input type="checkbox" ${D.riskTum ? 'checked' : ''} onchange="KisitTakvimi.riskTum(this.checked)"> tümünü göster</label></div>
@@ -618,8 +682,15 @@
         if (k && k.scrollIntoView) k.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    function planAyar(alan, deger) {
+        if (alan === 'bas' && /^\d{4}-\d{2}-\d{2}$/.test(deger)) D.plan.bas = deger;
+        else if (alan === 'gun') D.plan.gun = parseInt(deger, 10) || 28;
+        else if (alan === 'haftaSonu') D.plan.haftaSonu = !!deger;
+        ciz();
+    }
     function riskAyar(alan, deger) {
         if (alan === 'sure') D.risk.sure = parseInt(deger, 10) || 120;
+        else if (alan === 'gereken') D.risk.gereken = Math.max(1, parseInt(deger, 10) || 1);
         else if (alan === 'saat' && /^\d{2}:\d{2}$/.test(deger)) D.risk.saat = deger;
         else if (alan === 'tarih' && /^\d{4}-\d{2}-\d{2}$/.test(deger)) D.risk.tarih = deger;
         ciz();
@@ -639,7 +710,7 @@
 
     if (typeof window !== 'undefined') {
         window.KisitTakvimi = {
-            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ozelTarihKayitlari, degisiklikKaydi, kisiIstatistikleri, saatDurumu, gunSaatleri, sinavRiski, yaklasanRiskler, kayanGorevler, riskAyar, riskTum, riskSinav, sirala, istatistikCsv, ozelCsv, gecmisCsv, ac, ciz, git, gunSec,
+            gunKisitlari, gununSinavlari, gunOzeti, sinavDurumu, ozelTarihKayitlari, degisiklikKaydi, kisiIstatistikleri, saatDurumu, gunSaatleri, riskSeviyesi, planHaritasi, planAyar, sinavRiski, yaklasanRiskler, kayanGorevler, riskAyar, riskTum, riskSinav, sirala, istatistikCsv, ozelCsv, gecmisCsv, ac, ciz, git, gunSec,
             bugun: () => { D.odak = bugun(); D.secili = bugun(); ciz(); },
             gorunum: (g) => { D.gorunum = g; ciz(); },
             kisiSec: (a) => { D.kisi = a; ciz(); },
