@@ -2655,26 +2655,26 @@ function renderDashboard() {
     });
 
     // Siralama (Puani en çoktan aza)
-    const { taban: panelTaban, satirlar: panelSatirlari } = panelPuanSiralamasi(DB.staff);
-    const sortedStaffNonExam = [...DB.staff].sort((a, b) => (b.nonExamScore || 0) - (a.nonExamScore || 0));
+    const donemP = donemPuanlari(panelDonemi()), dp = (s) => donemP.get(String(s.id)); // seçili dönem (donem_panel.js)
+    panelDonemCiz();
+    const sortedStaffExam = [...DB.staff].sort((a, b) => dp(b).puan - dp(a).puan);
+    const sortedStaffNonExam = [...DB.staff].sort((a, b) => dp(b).disiPuan - dp(a).disiPuan);
 
     const tbodyNonExam = document.querySelector('#table-ranking-non-exam tbody');
     if (tbodyNonExam) tbodyNonExam.innerHTML = '';
 
     // Ortalamadan fark: puanların ne kadar dengeli olduğunu gösterir (herkes "Görevli" yazmak bilgi taşımıyordu)
     const benimId = localStorage.getItem('myStaffId');
-    const farkHucresi = (deger, ort, bos) => {
-        if (bos) return '<span class="badge idle">Beklemede</span>';
+    const farkHucresi = (deger, ort) => {
         const f = Math.round(deger - ort);
         const renk = Math.abs(f) < 1 ? 'var(--text-muted)' : (f > 0 ? '#34d399' : '#fbbf24');
         return `<span class="fark-deger" style="color:${renk};" title="Bölüm ortalamasına göre fark">${f > 0 ? '+' : ''}${f.toLocaleString('tr-TR')}</span>`;
     };
-    const ortSinav = DB.staff.length ? DB.staff.reduce((a, b) => a + (b.totalScore || 0), 0) / DB.staff.length : 0;
-    const ortDisi = DB.staff.length ? DB.staff.reduce((a, b) => a + (b.nonExamScore || 0), 0) / DB.staff.length : 0;
+    const ortSinav = DB.staff.length ? DB.staff.reduce((a, b) => a + dp(b).puan, 0) / DB.staff.length : 0;
+    const ortDisi = DB.staff.length ? DB.staff.reduce((a, b) => a + dp(b).disiPuan, 0) / DB.staff.length : 0;
 
-    // 1. Sinav Gözetmenliği Puan Siralamasi (totalScore'a göre azalan)
-    const panelNot = document.getElementById('panel-puan-notu'); if (panelNot) panelNot.textContent = `En düşük toplam (${panelTaban.toLocaleString('tr-TR')}) sıfır kabul edilir. Gerçek toplam için puanın üzerine gelin.`;
-    panelSatirlari.forEach(({ s, puan }, idx) => {
+    // 1. Sinav Gözetmenliği Puan Siralamasi (seçili dönemin puanına göre azalan)
+    sortedStaffExam.forEach((s, idx) => {
         const tr = document.createElement('tr');
         if (benimId && String(s.id) === String(benimId)) tr.classList.add('benim-satir');
         tr.innerHTML = `
@@ -2685,14 +2685,14 @@ function renderDashboard() {
                     <span class="clickable-name" onclick="showStaffSchedule('${s.name}')">${s.name}</span>
                 </div>
             </td>
-            <td title="Gerçek toplam: ${(s.totalScore || 0).toLocaleString('tr-TR')}">${puan.toFixed(1)}</td>
-            <td>${s.taskCount}</td>
-            <td>${farkHucresi(s.totalScore || 0, ortSinav, s.totalScore === 0)}</td>
+            <td title="${panelPuanIpucu(dp(s).devir, dp(s).donem)}">${dp(s).puan.toFixed(1)}</td>
+            <td>${dp(s).gorev}</td>
+            <td>${farkHucresi(dp(s).puan, ortSinav)}</td>
         `;
         tbody.appendChild(tr);
     });
 
-    // 2. Sinav Dişi Görev Siralamasi (nonExamScore'a göre azalan)
+    // 2. Sinav Dişi Görev Siralamasi (seçili dönemin puanına göre azalan)
     sortedStaffNonExam.forEach((s, idx) => {
         const tr = document.createElement('tr');
         if (benimId && String(s.id) === String(benimId)) tr.classList.add('benim-satir');
@@ -2704,9 +2704,9 @@ function renderDashboard() {
                     <span class="clickable-name" onclick="showStaffSchedule('${s.name}')">${s.name}</span>
                 </div>
             </td>
-            <td>${(s.nonExamScore || 0).toFixed(1)}</td>
-            <td>${s.nonExamTaskCount || 0}</td>
-            <td>${farkHucresi(s.nonExamScore || 0, ortDisi, !s.nonExamScore)}</td>
+            <td title="${panelPuanIpucu(dp(s).disiDevir, dp(s).disiDonem)}">${dp(s).disiPuan.toFixed(1)}</td>
+            <td>${dp(s).disiGorev}</td>
+            <td>${farkHucresi(dp(s).disiPuan, ortDisi)}</td>
         `;
         if (tbodyNonExam) tbodyNonExam.appendChild(tr);
 
@@ -2739,8 +2739,7 @@ function renderDashboard() {
     if (totalExamsElem) totalExamsElem.textContent = DB.exams.length;
     if (totalStaffElem) totalStaffElem.textContent = DB.staff.length;
     
-    const avg = DB.staff.length ? DB.staff.reduce((a, b) => a + b.totalScore, 0) / DB.staff.length : 0;
-    if (avgScoreElem) avgScoreElem.textContent = String(Math.round(avg));   // ondalıksız; binlik ayırıcı ondalık sanılmasın
+    if (avgScoreElem) avgScoreElem.textContent = String(Math.round(ortSinav));   // ondalıksız; binlik ayırıcı ondalık sanılmasın
 
     // Çakişma sayisi
     const conflictElem = document.getElementById('stat-conflicts');
@@ -5741,8 +5740,8 @@ function renderStaff() {
                 </div>
             </td>
             <td><span class="email-text">${s.email || '-'}</span></td>
-            <td>${s.totalScore.toFixed(1)}</td>
-            <td>${s.taskCount}</td>
+            <td>${donemPuani(s).toFixed(1)}</td>
+            <td>${donemKaydi(s).gorev}</td>
             <td>${(() => { const esn = calculateAvailabilityScore(s.id); return `
                 <div class="esneklik-hucre" title="Esneklik puanı: %${esn}">
                     <div class="flex-score-container"><div class="flex-score-bar" style="width: ${esn}%; background: ${getScoreColor(esn)}"></div></div>
@@ -7140,8 +7139,8 @@ function updateSuggestionsUI(date, time, duration, areaId, listId, currentExamId
                     <span style="font-size: 0.7rem; color: var(--accent-green); font-weight: 600;">${s.reason}</span>
                 </div>
                 <div style="text-align: right;">
-                    <span class="staff-score" style="display: block;">${s.totalScore.toFixed(1)} Puan</span>
-                    <span style="font-size: 0.65rem; opacity: 0.7;">${s.taskCount} Görev</span>
+                    <span class="staff-score" style="display: block;">${donemPuani(s).toFixed(1)} Puan</span>
+                    <span style="font-size: 0.65rem; opacity: 0.7;">${donemKaydi(s).gorev} Görev</span>
                 </div>
             </div>
         </div>
@@ -7262,7 +7261,7 @@ window.showSwapModal = function(examId, forceInitiatorId = null) {
     
     if (!receiverSelect || !initiatorSelect) return;
 
-    const staffOptions = DB.staff.map(s => `<option value="${s.id}">${s.name} (${s.totalScore.toFixed(1)} P.)</option>`).join('');
+    const staffOptions = DB.staff.map(s => `<option value="${s.id}">${s.name} (${donemPuani(s).toFixed(1)} P.)</option>`).join('');
     receiverSelect.innerHTML = `<option value="">Bir gözetmen seçin (Opsiyonel)...</option>` + staffOptions;
     initiatorSelect.innerHTML = staffOptions;
     
@@ -8462,7 +8461,7 @@ function updateProfileDashboard(staffId) {
 
     // 1. Puan & Siralama
     const puanEl = document.getElementById('profile-dash-puan');
-    if (puanEl) puanEl.textContent = (staff.totalScore || 0).toFixed(1);
+    if (puanEl) puanEl.textContent = donemPuani(staff).toFixed(1);
 
     const sorted = [...(DB.staff || [])].sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
     const rank = sorted.findIndex(s => String(s.id) === String(staffId)) + 1;
@@ -8471,7 +8470,7 @@ function updateProfileDashboard(staffId) {
 
     // Hero mini puan rozeti
     const heroChipPuan = document.getElementById('hero-chip-puan');
-    if (heroChipPuan) heroChipPuan.textContent = (staff.totalScore || 0).toFixed(1) + ' P.';
+    if (heroChipPuan) heroChipPuan.textContent = donemPuani(staff).toFixed(1) + ' P.';
     const heroChipRank = document.getElementById('hero-chip-rank');
     if (heroChipRank) heroChipRank.textContent = rank > 0 ? `(#${rank})` : '(-)';
 
@@ -12616,10 +12615,10 @@ window.renderScoreChart = function() {
     // Adalet için asıl bilgi farklar: her kişinin puanı bölüm ortalamasından ne kadar sapıyor (±)
     const sortedStaff = [...DB.staff].sort((a,b) => b.totalScore - a.totalScore);
     const n = sortedStaff.length || 1;
-    const ort = sortedStaff.reduce((t, s) => t + (Number(s.totalScore) || 0), 0) / n;
+    const ort = sortedStaff.reduce((t, s) => t + donemPuani(s), 0) / n;
     const benimId = String(localStorage.getItem('myStaffId') || '');
     const labels = sortedStaff.map(s => s.name);
-    const farklar = sortedStaff.map(s => Math.round((Number(s.totalScore) || 0) - ort));
+    const farklar = sortedStaff.map(s => Math.round(donemPuani(s) - ort));
     const benimMi = sortedStaff.map(s => String(s.id) === benimId);
     const koyu = document.body.classList.contains('dark-theme');
     const yaziRengi = koyu ? '#cbd5e1' : '#334155';
@@ -12681,7 +12680,7 @@ window.renderScoreChart = function() {
                         label: (c) => {
                             const s = sortedStaff[c.dataIndex];
                             const v = farklar[c.dataIndex];
-                            return `Puan: ${(Number(s.totalScore) || 0).toFixed(1)} · Ortalamadan ${v > 0 ? '+' : ''}${v}`;
+                            return `Puan: ${donemPuani(s).toFixed(1)} · Ortalamadan ${v > 0 ? '+' : ''}${v}`;
                         }
                     }
                 }

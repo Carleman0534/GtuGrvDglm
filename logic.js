@@ -212,18 +212,6 @@ function puanSinavlari(db) {
 }
 if (typeof window !== 'undefined') Object.assign(window, { arsivOzeti, puanSinavlari });
 
-/**
- * Paneldeki sınav puanı sıralaması: en düşük toplam 0 kabul edilir, herkes ona göre fazlasıyla gösterilir.
- * Yalnızca GÖSTERİM içindir; s.totalScore değişmez, sıralama ve otomatik atama gerçek toplamı kullanır.
- * @returns {{ taban:number, satirlar: Array<{ s:object, puan:number }> }}
- */
-function panelPuanSiralamasi(staff) {
-    const l = [...(staff || [])].sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
-    const taban = l.length ? (l[l.length - 1].totalScore || 0) : 0;
-    return { taban, satirlar: l.map(s => ({ s, puan: Math.round(((s.totalScore || 0) - taban) * 100) / 100 })) };
-}
-if (typeof window !== 'undefined') window.panelPuanSiralamasi = panelPuanSiralamasi;
-
 const GLOBAL_LIMITS = {
     MIN_TASKS: 0,
     MAX_TASKS: 6
@@ -1875,6 +1863,50 @@ function donemTarihAraligi(now) {
     const gy = md >= GUZ_BAS ? y : y - 1;
     return { bas: `${gy}-09-14`, bit: `${gy + 1}-02-07`, ad: `${gy}-${gy + 1} Güz` };
 }
+
+/**
+ * DÖNEMLİK PUAN: her dönem, dönem başındaki en düşük toplam 0 kabul edilerek başlar; herkes aradaki farkla
+ * (devir) girer ve dönem içindeki sınavların puanı olduğu gibi eklenir. Sıfır noktası dönem içinde kaymaz.
+ * Yalnızca gösterimdir: s.totalScore (taban + bütün sınavlar) değişmez, otomatik atama onu kullanır.
+ * @param {{bas:string, bit:string}} [aralik] verilmezse içinde bulunulan dönem
+ * @returns {Map<string, {devir, donem, puan, gorev, disiDevir, disiDonem, disiPuan, disiGorev}>} anahtar: personel id
+ */
+function donemPuanlari(aralik) {
+    const a = aralik || donemTarihAraligi();
+    const kisi = new Map((DB.staff || []).filter(Boolean).map(s => [String(s.id), { s, d: [0, 0], n: [0, 0], sonra: [0, 0] }]));
+    puanSinavlari(DB).forEach(ex => {
+        const t = ex ? String(ex.date || '') : '';
+        if (t < a.bas || isNaN(getSafeDate(ex.date, ex.time).getTime())) return;
+        const i = shouldCountAsNonExam(ex) ? 1 : 0;
+        (ex.proctorIds || (ex.proctorId ? [ex.proctorId] : [])).forEach(pid => {
+            const k = kisi.get(String(pid));
+            if (!k) return;
+            const p = Number(getProctorExamScore(ex, pid, ex.score)) || 0;
+            if (t > a.bit) k.sonra[i] += p;
+            else { k.d[i] += p; k.n[i]++; }
+        });
+    });
+    const r2 = x => Math.round(x * 100) / 100;
+    const once = [[], []];
+    kisi.forEach(k => { k.once = [k.s.totalScore, k.s.nonExamScore].map((x, i) => (Number(x) || 0) - k.d[i] - k.sonra[i]); k.once.forEach((x, i) => once[i].push(x)); });
+    const taban = once.map(l => (l.length ? Math.min(...l) : 0));
+    const out = new Map();
+    kisi.forEach((k, id) => {
+        const v = [0, 1].map(i => ({ devir: r2(k.once[i] - taban[i]), donem: r2(k.d[i]), puan: r2(k.once[i] - taban[i] + k.d[i]) }));
+        out.set(id, { devir: v[0].devir, donem: v[0].donem, puan: v[0].puan, gorev: k.n[0], disiDevir: v[1].devir, disiDonem: v[1].donem, disiPuan: v[1].puan, disiGorev: k.n[1] });
+    });
+    return out;
+}
+/** Kişinin içinde bulunulan dönemdeki sınav puanı (devir + dönem) */
+let _donemOnbellek = { anahtar: '', harita: null };
+function donemKaydi(s) {
+    // Liste çizerken her satırda yeniden hesaplanmasın: puanlar değişince anahtar da değişir
+    const anahtar = [donemTarihAraligi().bas, DB.lastUpdated, (DB.exams || []).length, ...(DB.staff || []).map(x => x && `${x.id}:${x.totalScore}:${x.taskCount}`)].join('|');
+    if (_donemOnbellek.anahtar !== anahtar) _donemOnbellek = { anahtar, harita: donemPuanlari() };
+    return (s && _donemOnbellek.harita.get(String(s.id))) || { devir: 0, donem: 0, puan: 0, gorev: 0, disiPuan: 0, disiGorev: 0 };
+}
+function donemPuani(s) { return donemKaydi(s).puan; }
+if (typeof window !== 'undefined') Object.assign(window, { donemPuanlari, donemKaydi, donemPuani, donemTarihAraligi });
 
 /** Tarih aralığındaki hafta içi (resmî tatil hariç) günler: ['YYYY-AA-GG', ...] */
 function haftaIciIsGunleri(bas, bit) {

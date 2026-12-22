@@ -262,7 +262,7 @@
         if (!chipPuan || !chipRank) return;
         const staff = myStaff();
         if (!staff) return;
-        chipPuan.textContent = (staff.totalScore || 0).toFixed(1) + ' P.';
+        chipPuan.textContent = donemPuani(staff).toFixed(1) + ' P.';
         if (window.DB && Array.isArray(DB.staff)) {
             const sorted = [...DB.staff].sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
             const rank = sorted.findIndex(s => String(s.id) === String(staff.id)) + 1;

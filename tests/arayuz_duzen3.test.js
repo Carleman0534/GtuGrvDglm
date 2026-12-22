@@ -61,7 +61,7 @@ test('Profilim satırı: Takvim + Takas görünür, kalanı ⋯ menüsünde; "No
 test('Puan grafiği ortalamadan farkı gösterir (±), kendi çubuğu vurgulu', () => {
     const app = oku('app.js');
     const f = app.slice(app.indexOf('window.renderScoreChart'), app.indexOf('// Hook into dashboard rendering'));
-    assert.match(f, /Math\.round\(\(Number\(s\.totalScore\) \|\| 0\) - ort\)/);
+    assert.match(f, /Math\.round\(donemPuani\(s\) - ort\)/);
     assert.doesNotMatch(f, /beginAtZero: true/);
     assert.match(f, /afterDatasetsDraw/);
     assert.match(f, /benimMi\[i\] \? 'rgba\(250, 204, 21, 0\.9\)'/);

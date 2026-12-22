@@ -182,7 +182,7 @@
         if (!alan || !Array.isArray(liste)) return liste;
         const deger = (s) => alan === 'isim' ? String(s.name || '')
             : alan === 'puan' ? Number(s.totalScore) || 0
-                : alan === 'gorev' ? Number(s.taskCount) || 0
+                : alan === 'gorev' ? donemKaydi(s).gorev
                     : (typeof window.calculateAvailabilityScore === 'function' ? Number(window.calculateAvailabilityScore(s.id)) || 0 : 0);
         const k = yon === 'artan' ? 1 : -1;
         liste.sort((a, b) => {

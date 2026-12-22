@@ -7495,3 +7495,11 @@ body:not(.dark-theme) .kt-plan th { background: #f1f5f9; }
 .arsiv-not { margin-top: 0.75rem; font-size: 0.9rem; opacity: 0.85; }
 .arsiv-tarih { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }
 .arsiv-tarih input { width: auto; }
+
+/* Panel: dönem seçimi (donem_panel.js) */
+.panel-donem { margin-bottom: 1rem; }
+.panel-donem-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.panel-donem-sekmeler { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel-donem select { padding: 0.4rem 0.6rem; border-radius: 8px; border: 1px solid var(--glass-border); background: transparent; color: inherit; font: inherit; font-size: 0.85rem; width: auto; }
+.panel-donem select option { color: #0f172a; }
+.panel-donem p { margin: 0.5rem 0 0; font-size: 0.8rem; color: var(--text-muted); }

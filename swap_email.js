@@ -471,7 +471,7 @@ window.openMarketEmailModal = function(examId) {
                             <input type="checkbox" class="me-staff-cb" data-staff-id="${s.id}" data-email="${guessEmail(s)}" checked
                                 style="accent-color:#6366f1;width:14px;height:14px;">
                             <span style="flex:1;">${s.name}</span>
-                            <span style="font-size:.68rem;color:var(--text-muted);">${s.totalScore ? s.totalScore.toFixed(1)+'p' : ''}</span>
+                            <span style="font-size:.68rem;color:var(--text-muted);">${donemPuani(s).toFixed(1)}p</span>
                         </label>
                     `).join('')}
                 </div>
