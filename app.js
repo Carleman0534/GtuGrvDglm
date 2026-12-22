@@ -11105,7 +11105,7 @@ window.saveProfilePassword = async function(staffId) {
     const staff = DB.staff.find(s => String(s.id) === String(staffId));
     if (!staff) return;
     staff.staffPassword = newPass;
-    delete staff.passwordHash;
+    delete staff.passwordHash; sifreKaydiYaz(staff);
     saveToLocalStorage();
     if (typeof saveToBackend === 'function') {
         await saveToBackend();
@@ -11120,7 +11120,7 @@ window.removeProfilePassword = async function(staffId) {
     const staff = DB.staff.find(s => String(s.id) === String(staffId));
     if (!staff) return;
     delete staff.staffPassword;
-    delete staff.passwordHash;
+    delete staff.passwordHash; sifreKaydiYaz(staff, true);
     saveToLocalStorage();
     if (typeof saveToBackend === 'function') {
         await saveToBackend();
@@ -11239,7 +11239,7 @@ window.submitChangePasswordModal = async function() {
 
     try {
         staff.staffPassword = newPass;
-        delete staff.passwordHash;
+        delete staff.passwordHash; sifreKaydiYaz(staff);
         saveToLocalStorage();
         if (typeof saveToBackend === 'function') {
             await saveToBackend();
@@ -11273,7 +11273,7 @@ window.resetToDefaultPasswordModal = async function() {
     }
 
     delete staff.staffPassword;
-    delete staff.passwordHash;
+    delete staff.passwordHash; sifreKaydiYaz(staff, true);
     saveToLocalStorage();
     if (typeof saveToBackend === 'function') {
         await saveToBackend();
@@ -13748,7 +13748,7 @@ window.setStaffPassword = async function() {
 
     if (confirm("Profilinizi bu şifre ile korumak istediğinize emin misiniz? Bir sonraki girişte bu şifre sorulacaktir.")) {
         staff.staffPassword = pass;
-        delete staff.passwordHash;
+        delete staff.passwordHash; sifreKaydiYaz(staff);
         saveToLocalStorage();
         renderProfile();
         await saveToBackend();

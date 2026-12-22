@@ -7,7 +7,7 @@
  * Kayıt doğrudan bu alt yola yazılır; ana veri kaydı (veri_koruma.js) bu alanı yalnızca taşır,
  * periyodik eşitleme de yalnızca bu alan değiştiğinde ekranı yenilemez.
  *
- * Siteye giriş kaydı: aynı yola ayrı bir anahtarla { tur:'giris', t, ad, staffId, rol, cihaz } yazılır ("Kim Ne Yaptı"
+ * Siteye giriş kaydı: aynı yola ayrı bir anahtarla { tur:'giris', t, ad, staffId, rol, cihaz, sayfalar } yazılır ("Kim Ne Yaptı"
  * sayfası, kim_ne_yapti.js). `son` alanı olmadığı için aşağıdaki listelerde sayılmaz; 30 gün sonra silinir.
  *
  * Yönetici üst menüdeki "🟢 Aktif" düğmesinden kimin şu an sitede olduğunu, kimin sekmesinin
@@ -43,7 +43,8 @@
     }
 
     const NAV_IDS = ['btn-dashboard', 'btn-schedule', 'btn-exams', 'btn-staff', 'btn-availability', 'btn-requests',
-        'btn-profile', 'btn-announcements', 'btn-timeline'];
+        'btn-profile', 'btn-announcements', 'btn-timeline', 'btn-audit', 'btn-stats', 'btn-classroom-planner', 'btn-term-prep',
+        'btn-lecturer-portal', 'btn-feedback'];
     // Düğme metni (sayaç rozetleri hariç): "👤 Profilim 0 0" yerine "👤 Profilim"
     function duguAdi(b) {
         const kopya = b.cloneNode(true);
@@ -96,21 +97,42 @@
     // Cihaz bu kadar süre hareketsiz kaldıktan sonra açılırsa yeni "siteye girdi" kaydı düşer
     const GIRIS_ARA_MS = 2 * 60 * 60 * 1000;
     const GIRIS_SAKLA_MS = 30 * 24 * 60 * 60 * 1000;
+    const SAYFA_SINIRI = 20;
+    const girisOku = () => { try { return JSON.parse(localStorage.getItem('gtu_giris_kaydi') || '{}') || {}; } catch (e) { return {}; } };
+    const girisYaz = (g) => { try { localStorage.setItem('gtu_giris_kaydi', JSON.stringify(g)); return true; } catch (e) { return false; } };
     async function girisKaydet(k) {
         if (!((window.DB || {}).staff || []).length) return;       // kişi henüz bilinmiyor
-        const ad = String(k.ad || '').slice(0, 80);
-        let son = {};
-        try { son = JSON.parse(localStorage.getItem('gtu_giris_kaydi') || '{}') || {}; } catch (e) {}
-        const yeni = son.ad !== ad || !(Date.now() - son.t < GIRIS_ARA_MS);
-        try { localStorage.setItem('gtu_giris_kaydi', JSON.stringify({ ad, t: Date.now() })); } catch (e) { return; }
-        if (!yeni) return;
-        const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        const ad = String(k.ad || '').slice(0, 80), son = girisOku();
+        if (son.ad === ad && Date.now() - son.t < GIRIS_ARA_MS) {
+            son.t = Date.now();
+            girisYaz(son);
+            return sayfalariGonder();
+        }
+        const s = aktifSayfa(), g = { ad, t: Date.now(), sayfalar: s ? [s] : [], giden: s ? 1 : 0 };
+        g.id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        if (!girisYaz(g)) return;
         try {
-            await fetch(`${BASE}/${id}.json`, {
+            await fetch(`${BASE}/${g.id}.json`, {
                 method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-                body: JSON.stringify({ tur: 'giris', t: { '.sv': 'timestamp' }, ad, staffId: k.staffId != null ? k.staffId : null, rol: k.rol, cihaz: cihaz() })
+                body: JSON.stringify({ tur: 'giris', t: { '.sv': 'timestamp' }, ad, staffId: k.staffId != null ? k.staffId : null, rol: k.rol, cihaz: cihaz(), sayfalar: g.sayfalar })
             });
         } catch (e) { /* çevrimdışı */ }
+    }
+    /** Açılan sayfayı bu girişin listesine ekler (aynı sayfa bir kez); ağa sonraki sinyalde yazılır */
+    function sayfaNotu() {
+        const g = girisOku(), s = aktifSayfa();
+        if (!isLoggedIn() || !g.id || g.ad !== kimlik().ad || !s || (g.sayfalar || []).includes(s) || (g.sayfalar || []).length >= SAYFA_SINIRI) return;
+        g.sayfalar = (g.sayfalar || []).concat(s);
+        girisYaz(g);
+    }
+    async function sayfalariGonder() {
+        const g = girisOku(), l = g.sayfalar || [];
+        if (!g.id || l.length <= (g.giden || 0)) return;
+        g.giden = l.length;
+        girisYaz(g);
+        try {
+            await fetch(`${BASE}/${g.id}.json`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ sayfalar: l }) });
+        } catch (e) { /* sonraki sayfa değişiminde tüm liste yeniden gider */ }
     }
     const eskiGirisler = (data, simdi) => Object.keys(data || {}).filter(id => data[id] && data[id].tur === 'giris' && simdi - data[id].t > GIRIS_SAKLA_MS);
 
@@ -143,9 +165,11 @@
     function sinyalBaslat() {
         setTimeout(() => sinyalGonder(true), 4000);        // girişten / açılıştan hemen sonra
         setInterval(() => sinyalGonder(false), 15 * 1000); // görünürken dakikada bir yazar (15 sn'de bir kontrol)
+        document.addEventListener('click', () => setTimeout(sayfaNotu, 300), true);
         document.addEventListener('visibilitychange', () => sinyalGonder(true));
         window.addEventListener('pagehide', () => {
             if (!isLoggedIn()) return;
+            sayfalariGonder();
             try {
                 fetch(`${BASE}/${oturumKimligi()}.json`, {
                     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -296,5 +320,5 @@
     else baslat();
 
     // Test ve kim_ne_yapti.js için
-    window.AktifKullanicilar = { kayitlariGetir, eskiGirisler, grupla, sinyalGonder, oturumKimligi, AKTIF_MS, BOSTA_MS, SAKLA_MS };
+    window.AktifKullanicilar = { kayitlariGetir, eskiGirisler, sayfaNotu, sayfalariGonder, grupla, sinyalGonder, oturumKimligi, AKTIF_MS, BOSTA_MS, SAKLA_MS };
 })();

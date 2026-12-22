@@ -1204,6 +1204,12 @@ function logAction(category, action, details = "") {
     }
 }
 window.logAction = logAction;
+
+/** Şifre değişikliğini işlem geçmişine yazar; şifrenin kendisi hiçbir zaman kayda girmez */
+function sifreKaydiYaz(staff, sifirlandi) {
+    logAction('user', 'Şifre Değişikliği', `${staff.name}: profil şifresi ${sifirlandi ? 'varsayılana döndürüldü' : 'değiştirildi'}.`);
+}
+window.sifreKaydiYaz = sifreKaydiYaz;
 function getKatsayi(date, duration = 0, examId = null) {
     const isWeekend = haftaSonuVeyaTatil(date);   // resmî tatil de hafta sonu katsayısı alır
     

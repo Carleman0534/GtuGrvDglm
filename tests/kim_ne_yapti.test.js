@@ -101,3 +101,31 @@ test('Başkasının ana veri kaydı, araya giren giriş kaydını silmez', async
     assert.ok(sunucu.auditLogs.some(k => k.action === 'Bizim'));
     assert.ok(sunucu.aktifOturumlar.gyenigiris1 && sunucu.aktifOturumlar.eskikayit1);
 });
+
+test('Gezilen sayfalar aynı giriş kaydına bir kez eklenir ve sayfada görünür', async () => {
+    const app = createApp({ now: new Date(2026, 11, 23, 12, 0) });
+    const g = app.raw('globalThis'), yazilan = [];
+    g.fetch = async (url, o) => { yazilan.push([o.method, url, JSON.parse(o.body)]); return new Response('{}'); };
+    app.raw("DB.staff = [{ id: 1, name: 'Ayşe Örnek' }]; localStorage.setItem('myStaffId', '1'); sessionStorage.setItem('isLoggedIn', 'true'); var navigator = { userAgent: 'Android' }; document.readyState = 'loading'; var sayfa = 'Profilim'; document.getElementById = (id) => id === 'btn-dashboard' ? { classList: { contains: () => true }, cloneNode: () => ({ querySelectorAll: () => [], textContent: sayfa }) } : null;");
+    app.raw(oku('aktif_kullanicilar.js'));
+    await app.raw('AktifKullanicilar.sinyalGonder(true)');
+    for (const s of ['Takas', 'Profilim', 'Takas', 'Panel']) app.raw(`sayfa = '${s}'; AktifKullanicilar.sayfaNotu()`);
+    await app.raw('AktifKullanicilar.sinyalGonder(true)');
+    await app.raw('AktifKullanicilar.sayfalariGonder()');
+    const giris = yazilan.find(y => y[2].tur === 'giris'), ek = yazilan.filter(y => y[0] === 'PATCH');
+    assert.strictEqual(ek.length, 1);
+    assert.strictEqual(ek[0][1], giris[1]);
+    assert.deepStrictEqual(ek[0][2], { sayfalar: ['Profilim', 'Takas', 'Panel'] });
+    const l = olaylar(kur(), {}, { g1: Object.assign({}, giris[2], ek[0][2], { t: T }) });
+    assert.strictEqual(l[0].detay, 'Android · Gezdiği sayfalar: Profilim, Takas, Panel');
+});
+
+test('Şifre değişikliği kaydedilir ama şifre kayda girmez', () => {
+    const app = kur();
+    app.setDB({ staff: [{ id: 1, name: 'Ayşe Örnek', staffPassword: 'cokgizli' }], exams: [], requests: [], constraints: {}, auditLogs: [] });
+    app.run("localStorage.setItem('myStaffId', '1'); sifreKaydiYaz(DB.staff[0]); sifreKaydiYaz(DB.staff[0], true)");
+    const l = app.run('JSON.stringify(DB.auditLogs)');
+    assert.match(l, /değiştirildi/); assert.match(l, /varsayılana döndürüldü/); assert.match(l, /"kisi":"Ayşe Örnek"/);
+    assert.ok(!l.includes('cokgizli'));
+    assert.strictEqual((oku('app.js').match(/delete staff\.passwordHash;/g) || []).length, (oku('app.js').match(/delete staff\.passwordHash; sifreKaydiYaz\(/g) || []).length);
+});

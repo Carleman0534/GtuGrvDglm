@@ -70,12 +70,13 @@
             l.push({ t, kisi: kisi === '—' ? (rol === 'admin' ? 'Yönetici' : 'Bilinmiyor') : kisi, tur: turBul(k.action), islem: k.action || '', detay: k.details || '' });
         });
         const girisler = [], hepsi = Object.values(oturumlar || {}).filter(Boolean);
-        hepsi.filter(o => o.tur === 'giris' && o.t).forEach(o => girisler.push({ t: o.t, kisi: o.ad, cihaz: o.cihaz }));
+        hepsi.filter(o => o.tur === 'giris' && o.t).forEach(o => girisler.push({ t: o.t, kisi: o.ad, cihaz: o.cihaz, sayfalar: Object.values(o.sayfalar || {}) }));
         // Giriş kaydı tutulmadan önce açılmış oturumlar
         hepsi.filter(o => o.tur !== 'giris' && o.ilk && o.ad).forEach(o => {
             if (!girisler.some(g => g.kisi === o.ad && Math.abs(g.t - o.ilk) < 10 * 60000)) girisler.push({ t: o.ilk, kisi: o.ad, cihaz: o.cihaz });
         });
-        girisler.forEach(g => l.push({ t: g.t, kisi: g.kisi || 'Bilinmiyor', tur: 'giris', islem: 'Siteye girdi', detay: g.cihaz || '' }));
+        girisler.forEach(g => l.push({ t: g.t, kisi: g.kisi || 'Bilinmiyor', tur: 'giris', islem: 'Siteye girdi',
+            detay: [g.cihaz, (g.sayfalar || []).length ? `Gezdiği sayfalar: ${g.sayfalar.join(', ')}` : ''].filter(Boolean).join(' · ') }));
         l.forEach(o => { if (o.kisi === 'Ders sorumlusu') o.kisi = 'Ders Sorumlusu'; });
         return l.sort((a, b) => b.t - a.t);
     }
