@@ -212,6 +212,18 @@ function puanSinavlari(db) {
 }
 if (typeof window !== 'undefined') Object.assign(window, { arsivOzeti, puanSinavlari });
 
+/**
+ * Paneldeki sınav puanı sıralaması: en düşük toplam 0 kabul edilir, herkes ona göre fazlasıyla gösterilir.
+ * Yalnızca GÖSTERİM içindir; s.totalScore değişmez, sıralama ve otomatik atama gerçek toplamı kullanır.
+ * @returns {{ taban:number, satirlar: Array<{ s:object, puan:number }> }}
+ */
+function panelPuanSiralamasi(staff) {
+    const l = [...(staff || [])].sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
+    const taban = l.length ? (l[l.length - 1].totalScore || 0) : 0;
+    return { taban, satirlar: l.map(s => ({ s, puan: Math.round(((s.totalScore || 0) - taban) * 100) / 100 })) };
+}
+if (typeof window !== 'undefined') window.panelPuanSiralamasi = panelPuanSiralamasi;
+
 const GLOBAL_LIMITS = {
     MIN_TASKS: 0,
     MAX_TASKS: 6

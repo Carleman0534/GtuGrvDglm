@@ -2655,7 +2655,7 @@ function renderDashboard() {
     });
 
     // Siralama (Puani en çoktan aza)
-    const sortedStaffExam = [...DB.staff].sort((a, b) => b.totalScore - a.totalScore);
+    const { taban: panelTaban, satirlar: panelSatirlari } = panelPuanSiralamasi(DB.staff);
     const sortedStaffNonExam = [...DB.staff].sort((a, b) => (b.nonExamScore || 0) - (a.nonExamScore || 0));
 
     const tbodyNonExam = document.querySelector('#table-ranking-non-exam tbody');
@@ -2673,7 +2673,8 @@ function renderDashboard() {
     const ortDisi = DB.staff.length ? DB.staff.reduce((a, b) => a + (b.nonExamScore || 0), 0) / DB.staff.length : 0;
 
     // 1. Sinav Gözetmenliği Puan Siralamasi (totalScore'a göre azalan)
-    sortedStaffExam.forEach((s, idx) => {
+    const panelNot = document.getElementById('panel-puan-notu'); if (panelNot) panelNot.textContent = `En düşük toplam (${panelTaban.toLocaleString('tr-TR')}) sıfır kabul edilir. Gerçek toplam için puanın üzerine gelin.`;
+    panelSatirlari.forEach(({ s, puan }, idx) => {
         const tr = document.createElement('tr');
         if (benimId && String(s.id) === String(benimId)) tr.classList.add('benim-satir');
         tr.innerHTML = `
@@ -2684,7 +2685,7 @@ function renderDashboard() {
                     <span class="clickable-name" onclick="showStaffSchedule('${s.name}')">${s.name}</span>
                 </div>
             </td>
-            <td>${s.totalScore.toFixed(1)}</td>
+            <td title="Gerçek toplam: ${(s.totalScore || 0).toLocaleString('tr-TR')}">${puan.toFixed(1)}</td>
             <td>${s.taskCount}</td>
             <td>${farkHucresi(s.totalScore || 0, ortSinav, s.totalScore === 0)}</td>
         `;
