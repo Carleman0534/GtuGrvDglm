@@ -927,6 +927,40 @@ if (_targetGlobal) {
 const SNAPSHOT_VAULT_KEY = 'gozetmenlik_snapshot_vault_v1';
 const MAX_SNAPSHOTS = 8;
 
+/**
+ * Veritabanının tarayıcıdaki kopyasını yazar; depo doluysa HATA FIRLATMAZ.
+ * Önce anlık görüntü kasasındaki en eski yedekler silinerek yer açılır. Yine sığmazsa eski kopya da
+ * silinir: güncellenemeyen bir kopya sonradan "güncel veri" sanılıp sunucuya yazılabiliyordu
+ * (22.12.2026: 16 Aralık'tan kalan bir kopya yeni sınav ve kısıtları geri almıştı).
+ * DB'nin kendisi asla kırpılmaz; kırpılan alan bir sonraki kayıtta herkes için silinirdi.
+ * @returns {boolean} kopya yazılabildi mi
+ */
+function yerelKopyaYaz(db) {
+    let metin;
+    try { metin = JSON.stringify(db); } catch (e) { return false; }
+    const dene = () => {
+        try { localStorage.setItem(DB_KEY, metin); return true; } catch (e) { return false; }
+    };
+    if (dene()) return true;
+    try {
+        let kasa = [];
+        try { kasa = JSON.parse(localStorage.getItem(SNAPSHOT_VAULT_KEY) || '[]') || []; } catch (e) { kasa = []; }
+        if (!Array.isArray(kasa)) kasa = [];
+        while (kasa.length > 0) {
+            kasa.pop(); // en eski yedek
+            localStorage.removeItem(SNAPSHOT_VAULT_KEY);
+            if (kasa.length) { try { localStorage.setItem(SNAPSHOT_VAULT_KEY, JSON.stringify(kasa)); } catch (e) { continue; } }
+            if (dene()) return true;
+        }
+        localStorage.removeItem(SNAPSHOT_VAULT_KEY);
+        if (dene()) return true;
+        localStorage.removeItem(DB_KEY);
+    } catch (e) {}
+    console.warn('Tarayıcı deposu dolu: yerel kopya tutulamıyor (sunucu kaydı etkilenmez).');
+    return false;
+}
+window.yerelKopyaYaz = yerelKopyaYaz;
+
 function saveAutoSnapshot(dbData, sourceLabel = 'Otomatik Kayıt') {
     if (!dbData || !Array.isArray(dbData.staff) || !Array.isArray(dbData.exams)) return;
     try {
@@ -1111,7 +1145,7 @@ function logAction(category, action, details = "") {
     
     // Local storage'a kaydet (saveToLocalStorage içinden zaten çağrılıyor olabilir ama garantiye alalım)
     if (typeof localStorage !== 'undefined' && localStorage.setItem) {
-        localStorage.setItem(DB_KEY, JSON.stringify(dbObj));
+        yerelKopyaYaz(dbObj);
     }
 }
 window.logAction = logAction;
@@ -4322,45 +4356,10 @@ function debouncedSaveToBackend(delay = 1500) {
 if (typeof window !== 'undefined') window.debouncedSaveToBackend = debouncedSaveToBackend;
 
 function saveToLocalStorage() {
-    // Halen local'e de kopyasını (cache) atıyoruz, çökmelerde vs. kullanmak için
-    const dbStr = JSON.stringify(DB);
-    
-    // Yaklaşık boyut kontrolü (Karakter sayısı x 2 byte = byte cinsinden boyut)
-    const sizeInMB = (dbStr.length * 2) / (1024 * 1024);
-    
-    if (sizeInMB > 4.0) {
-        console.warn(`Local Storage dolmak üzere! Mevcut Boyut: ${sizeInMB.toFixed(2)} MB`);
-        // Eğer yer kritik seviyeye geldiyse işlem geçmişini (auditLogs) temizleyelim
-        if (DB.auditLogs && DB.auditLogs.length > 50) {
-            DB.auditLogs = DB.auditLogs.slice(-50); // Sadece son 50 kaydı tut
-            console.log("Limit kontrolü: İşlem geçmişi yer açmak için son 50 kayda düşürüldü.");
-        }
-    }
+    // Halen local'e de kopyasını (cache) atıyoruz, çökmelerde vs. kullanmak için.
+    // Depo dolsa bile DB'den (ör. işlem geçmişinden) hiçbir şey silinmez.
+    if (yerelKopyaYaz(DB)) saveAutoSnapshot(DB, 'Yerel Değişiklik');
 
-    try {
-        localStorage.setItem(DB_KEY, JSON.stringify(DB));
-        // Anlık görüntü kasasına otomatik kaydet (Snapshot Vault)
-        saveAutoSnapshot(DB, 'Yerel Değişiklik');
-    } catch (e) {
-        if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
-            console.error("LocalStorage doldu! Temizleme deneniyor...");
-            alert("⚠️ Tarayıcı depolama alanı doldu! Yer açmak için işlem geçmişi siliniyor...");
-            
-            // Radikal çözüm: İşlem geçmişini tamamen sıfırla
-            if (DB.auditLogs) DB.auditLogs = [];
-            
-            try {
-                localStorage.setItem(DB_KEY, JSON.stringify(DB));
-                saveAutoSnapshot(DB, 'Depolama Temizliği Sonrası');
-                alert("✓ İşlem geçmişi temizlenerek yer açıldı ve veriler kaydedildi.");
-            } catch (e2) {
-                alert("❌ Hata: Yer açılamadı! Lütfen tarayıcı ayarlarından site verilerini temizleyin veya eski sınavları silin.");
-            }
-        } else {
-            console.error("LocalStorage kayıt hatası:", e);
-        }
-    }
-    
     // Sunucuya asenkron olarak yaz (tüm kullanıcılar için - debounced)
     debouncedSaveToBackend();
 }
@@ -4444,7 +4443,7 @@ async function loadFromDataJSON() {
             window._lastLoadedExamCount = Array.isArray(data.exams) ? data.exams.length : 0;
 
             // Veriyi lokal hafızaya (cache) alalım
-            localStorage.setItem(DB_KEY, JSON.stringify(DB));
+            yerelKopyaYaz(DB);
             // Snapshot Kasasına otomatik anlık görüntü kaydet
             saveAutoSnapshot(DB, 'Bulut Senkronizasyonu');
             console.log("Veriler başarıyla yüklendi. Kısıt sayısı:", Object.keys(DB.constraints).length);
@@ -4493,7 +4492,7 @@ async function loadFromDataJSON() {
                 console.log("🛡️ LocalStorage boş/bozuk, Snapshot Kasasındaki en son yedek devreye alındı:", vault[0].displayDate);
                 DB = JSON.parse(JSON.stringify(vault[0].data));
                 recalculateAllScores();
-                localStorage.setItem(DB_KEY, JSON.stringify(DB));
+                yerelKopyaYaz(DB);
                 loaded = true;
                 saveAutoSnapshot(DB, 'Kasa Yedeğinden Kurtarma');
             }
@@ -4597,7 +4596,7 @@ function ensureDefaultLecturersAndCoursesMigrated() {
 
     if (modified) {
         console.log("2026-2027 Güz Ders Kataloğu ve Öğretim Elemanı eşleştirmeleri senkronize edildi.");
-        localStorage.setItem(DB_KEY, JSON.stringify(DB));
+        yerelKopyaYaz(DB);
     }
 }
 
@@ -4638,7 +4637,7 @@ function ensureTemplatesExist() {
 
     if (modified) {
         console.log("Görev iptali e-posta şablonları eklendi.");
-        localStorage.setItem(DB_KEY, JSON.stringify(DB));
+        yerelKopyaYaz(DB);
     }
 }
 

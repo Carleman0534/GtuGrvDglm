@@ -64,6 +64,7 @@
     }
 
     function cacheLocally() {
+        if (typeof window.yerelKopyaYaz === 'function') { window.yerelKopyaYaz(DB); return; }
         try { localStorage.setItem(DB_KEY, JSON.stringify(DB)); } catch (e) {}
     }
 
@@ -277,6 +278,21 @@
             if (ok) _preloadText = remote.text;
             try {
                 const result = await originalLoad.apply(this, arguments);
+                // Sunucu okundu ama yükleyici bir hata yüzünden eski yerel kopyaya döndüyse o kopyayı kullanma:
+                // _base güncel olduğu için eski kopyadaki her fark "kullanıcının değişikliği" sayılıp
+                // sunucuya yazılır, başkalarının eklediği sınav ve kısıtlar geri alınırdı.
+                if (_serverLoaded && window.isFallbackOfflineMode && isValidRemote(_base)) {
+                    console.warn('🛡️ Yükleyici eski kopyaya döndü; sunucudaki güncel veri kullanılıyor.');
+                    const guncel = clone(_base);
+                    if (!guncel.lecturers || guncel.lecturers.length === 0) guncel.lecturers = DB.lecturers;
+                    if (!guncel.courseLecturers) guncel.courseLecturers = DB.courseLecturers;
+                    if (!guncel.exams) guncel.exams = [];
+                    if (!guncel.constraints) guncel.constraints = {};
+                    if (!guncel.requests) guncel.requests = [];
+                    DB = guncel;
+                    window.isFallbackOfflineMode = false;
+                    cacheLocally();
+                }
                 if (pending && _serverLoaded && isValidRemote(DB)) {
                     DB = applyPending(pending, DB);
                     cacheLocally();
