@@ -925,7 +925,7 @@ if (_targetGlobal) {
  * Site her açıldığında ve her işlemde tarayıcıda otomatik versiyon geçmişi tutar.
  */
 const SNAPSHOT_VAULT_KEY = 'gozetmenlik_snapshot_vault_v1';
-const MAX_SNAPSHOTS = 8;
+const MAX_SNAPSHOTS = 2; // Her yedek verinin tam kopyasıdır; 8 kopya tarayıcı deposunu (~5 MB) dolduruyordu
 
 /**
  * Veritabanının tarayıcıdaki kopyasını yazar; depo doluysa HATA FIRLATMAZ.

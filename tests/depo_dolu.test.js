@@ -105,3 +105,14 @@ test('Büyük veride de işlem geçmişi kırpılmaz', () => {
     k.app.raw('saveToLocalStorage()');
     assert.strictEqual(k.app.run('DB.auditLogs.length'), 120);
 });
+
+test('Tarayıcıda en fazla 2 tam yedek tutulur; eskiden kalan 8 yedek ilk kayıtta kısalır', () => {
+    const eskiler = Array.from({ length: 8 }, (_, i) => ({ id: 1000 - i, examCount: 1, staffCount: 2, data: {} }));
+    const k = kur({ sunucuVerisi: veri(), sigar: () => true, tamponYukle: ls => ls.setItem(KASA, JSON.stringify(eskiler)) });
+    k.app.setDB(veri());
+    k.app.raw('saveToLocalStorage()');
+    const kasa = JSON.parse(k.ls.getItem(KASA));
+    assert.strictEqual(kasa.length, 2);
+    assert.strictEqual(kasa[0].data.exams.length, 1, 'en yeni yedek güncel veri olmalı');
+    assert.strictEqual(kasa[1].id, 1000);
+});
