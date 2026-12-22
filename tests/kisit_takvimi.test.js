@@ -416,5 +416,8 @@ test('Saat sınırları yalnızca 09:00–17:00 arasını sayar; dışı serbest
     assert.equal(N.haftalikDakika([b(1, '07:00', '10:00', 'ps'), b(2, '16:00', '20:00', 'ps')], 'ps'), 120);
     assert.equal(N.haftalikDakika([{ day: 1, allDay: true, neden: 'ps' }], 'ps'), 480);
     assert.equal(N.denetle('Ali', [...aksam, b(1, '09:00', '14:00', 'ozel')], []).asimlar[0].k, 'ozel');
+    const hs = [0, 6].map(g => b(g, '09:00', '17:00', 'ozel'));
+    assert.equal(N.haftalikDakika(hs, 'ozel'), 0, 'hafta sonu sınıra sayılmaz');
+    assert.equal(N.denetle('Ali', hs, []).asimlar.length, 0);
     assert.equal(N.denetle('Ali', [b(1, '18:00', '20:00')], []).eksik, true, 'neden akşam da zorunlu');
 });

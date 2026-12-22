@@ -1158,7 +1158,12 @@ function detectAuditActor(category) {
     try {
         const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
         const ls = typeof localStorage !== 'undefined' ? localStorage : null;
-        if (ss && ss.getItem('isAdmin') === 'true') return { rol: 'admin', kisi: 'Yönetici' };
+        if (ss && ss.getItem('isAdmin') === 'true') {
+            // Yöneticinin adı: kendi hesabıyla giriş yaptığı cihazın sahibi (baktığı profil değil)
+            const sahip = ls && ls.getItem('myDeviceStaffId');
+            const y = sahip && (DB.staff || []).find(x => String(x.id) === String(sahip));
+            return { rol: 'admin', kisi: y ? y.name : 'Yönetici' };
+        }
         if (ss && ss.getItem('isLecturer') === 'true') return { rol: 'hoca', kisi: (ls && ls.getItem('myLecturerName')) || 'Ders Sorumlusu' };
         const sid = ls && ls.getItem('myStaffId');
         if (sid) {
@@ -2041,6 +2046,7 @@ function kisitDegisikligiKaydet(ad, once, sonra, islem, kim) {
     if (!Array.isArray(db.kisitGecmisi)) db.kisitGecmisi = [];
     if (typeof window !== 'undefined' && window.SilmeKoruma) window.SilmeKoruma.kisitSilindi(ad, f.cikarilan);
     const kayit = { t: new Date().toISOString(), ad, islem, kim: kim || ad, eklenen: f.eklenen, cikarilan: f.cikarilan };
+    if (kayit.kim === 'Yönetici') { const y = detectAuditActor('admin').kisi; if (y !== 'Yönetici') kayit.yapan = y; }
     db.kisitGecmisi.push(kayit);
     if (KISIT_GECMIS_SINIRI && db.kisitGecmisi.length > KISIT_GECMIS_SINIRI) db.kisitGecmisi.splice(0, db.kisitGecmisi.length - KISIT_GECMIS_SINIRI);
     return kayit;

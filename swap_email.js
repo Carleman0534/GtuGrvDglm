@@ -1127,6 +1127,37 @@ window.closeBulkConstraintEmailModal = function() {
     if (modal) modal.classList.add('hidden');
 };
 
+/** Kısıt e-postasının hazır metni: { konu, metin }. Sıfırlanma tarihi akademik takvimden, imza bu cihazın sahibinden gelir (görüntülenen başka profilden değil). */
+window.kisitMailMetni = function(systemUrl, now) {
+    const bitis = (typeof donemDersBitisi === 'function' && typeof haftalikKisitDonemi === 'function') ? donemDersBitisi(haftalikKisitDonemi(now)) : null;
+    const tarih = bitis ? new Date(bitis + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    let kisi = null;
+    try { const id = localStorage.getItem('myDeviceStaffId'); kisi = id && ((DB.staff || []).find(s => String(s.id) === String(id))); } catch (e) { /* profil yok */ }
+    return {
+        konu: 'Gözetmenlik Sistemi: Kısıt Girişleri Hakkında',
+        metin: `Değerli arkadaşlar,
+
+Gözetmenlik sistemindeki kısıtlar, görev alamayacağınız zamanları önceden bildirebilmeniz ve görevlendirmelerin buna göre yapılabilmesi için vardır.
+
+Kısıtlarınızı ders programınızı, PS derslerinizi, akademik çalışmalarınızı, danışmanınızla görüşme zamanlarınızı ve ofis saatlerinizi göz önünde bulundurarak girmenizi, mümkün olduğunca da en az düzeyde tutmanızı rica ederim.
+
+Kısıt sayısı arttığında bazı sınavlara gözetmen bulmakta zorlanabiliyoruz. Bazen de aslında o sınavda görev almaması gereken arkadaşlarımızı görevlendirmek durumunda kalabiliyoruz. Kısıtları yalnızca ihtiyaç duyduğumuz zamanlar için kullanmamız, görevlerin hepimiz arasında dengeli dağılmasına yardımcı olacaktır.
+
+Uygun olduğunuzda mevcut kısıtlarınıza da göz atıp artık ihtiyaç duymadıklarınızı kaldırabilirseniz çok sevinirim.
+
+Notlar:
+- Haftalık kısıtlarınız her dönem sonunda otomatik olarak sıfırlanır${tarih ? ` (bu dönem için ${tarih})` : ''}. Yalnızca "danışman" veya "özel" nedeni seçilerek girilenler sıfırlanmaz; bunlara ihtiyacınız kalmadığında lütfen kendiniz kaldırınız. Yeni dönemde ihtiyaç duyduğunuz diğer haftalık kısıtları yeniden girmeniz gerekir.
+- Haftalık kısıtlarda sınırlama yalnızca hafta içi 09:00–17:00 saatleri için geçerlidir; bu saatler dışındaki haftalık kısıtlarınız sınırlamaya dâhil değildir.
+
+Sistem bağlantısı: ${systemUrl}
+
+Anlayışınız ve desteğiniz için şimdiden teşekkür ederim.
+
+İyi çalışmalar,
+${kisi && kisi.name ? kisi.name : 'Sınav Koordinatörlüğü'}`
+    };
+};
+
 window.renderBulkConstraintEmailContent = function() {
     let staffList = (typeof DB !== 'undefined' && Array.isArray(DB.staff) && DB.staff.length > 0) ? DB.staff : [];
     if (staffList.length === 0) {
@@ -1145,24 +1176,7 @@ window.renderBulkConstraintEmailContent = function() {
         ? DB.emailSettings.systemUrl.trim() 
         : 'https://carleman0534.github.io/GtuGrvDglm/';
 
-    const defaultSubject = `[GTÜ Sınav Koordinatörlüğü] Sınav Görev Dağıtımı Öncesi Kısıt / Müsaitlik Kontrolü`;
-    
-    const defaultBody = `Değerli Araştırma Görevlilerimiz ve Sınav Görevlilerimiz,
-
-Yaklaşan sınav dönemi öncesinde sınav gözetmenlik görevlendirmeleri adil dağıtım algoritması ile planlanacaktır.
-
-Görev dağıtımı esnasında herhangi bir çakışma, aksaklık veya mağduriyet yaşanmaması adına; varsa ders, laboratuvar veya zorunlu akademik kısıtlarınızı (müsait olmadığınız gün ve saatleri) sistem üzerinden kontrol etmenizi ve gerekiyorsa güncellemenizi önemle rica ederiz.
-
-Sisteme giriş yaparak kısıtlarınızı 1 dakikada kontrol edebilir ve güncelleyebilirsiniz:
-🔗 Sınav Sistemi Bağlantısı: ${systemUrl}
-
-(Not: Sisteme üniversite Google e-postanızla (@gtu.edu.tr) veya adınız123 formatındaki kişisel şifrenizle giriş yapıp "Müsaitlik / Kısıtlarım" bölümünden saatleri işaretleyebilirsiniz.)
-
-Anlayışınız, iş birliğiniz ve katkılarınız için teşekkür eder, çalışmalarınızda kolaylıklar dileriz.
-
-Saygılarımızla,
-Sınav Koordinatörlüğü
-Gebze Teknik Üniversitesi`;
+    const { konu: defaultSubject, metin: defaultBody } = window.kisitMailMetni(systemUrl);
 
     const subjInput = document.getElementById('bulk-email-subject');
     if (subjInput && !subjInput.value) subjInput.value = defaultSubject;
@@ -1365,7 +1379,7 @@ window.sendBulkConstraintEmail = async function(type = 'mailto') {
     // Varsayılan: mailto: istemcisini aç
     const mailtoUrl = `mailto:?bcc=${encodeURIComponent(bccList)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     if (mailtoUrl.length > 1950) {
-        if (confirm(`Alıcı listesi çok uzun (${mailtoUrl.length} karakter). Bazı posta istemcileri bu uzunluğu desteklemeyebilir.\n\nGmail Web ile açmak ister misiniz? (İptal derseniz metin panoya kopyalanır)`)) {
+        if (confirm(`E-posta, posta programında açmak için uzun (${mailtoUrl.length} karakter); metnin sonu kesilebilir.\n\nGmail Web ile açmak ister misiniz? (İptal derseniz metin panoya kopyalanır)`)) {
             window.sendBulkConstraintEmail('gmail');
         } else {
             window.sendBulkConstraintEmail('copy');

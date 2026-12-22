@@ -7,6 +7,9 @@
  * Kayıt doğrudan bu alt yola yazılır; ana veri kaydı (veri_koruma.js) bu alanı yalnızca taşır,
  * periyodik eşitleme de yalnızca bu alan değiştiğinde ekranı yenilemez.
  *
+ * Siteye giriş kaydı: aynı yola ayrı bir anahtarla { tur:'giris', t, ad, staffId, rol, cihaz } yazılır ("Kim Ne Yaptı"
+ * sayfası, kim_ne_yapti.js). `son` alanı olmadığı için aşağıdaki listelerde sayılmaz; 30 gün sonra silinir.
+ *
  * Yönetici üst menüdeki "🟢 Aktif" düğmesinden kimin şu an sitede olduğunu, kimin sekmesinin
  * arka planda açık kaldığını ve son 24 saatte kimlerin girdiğini görür. 24 saatten eski kayıtları
  * yöneticinin penceresi temizler.
@@ -90,6 +93,27 @@
         return t;
     })();
 
+    // Cihaz bu kadar süre hareketsiz kaldıktan sonra açılırsa yeni "siteye girdi" kaydı düşer
+    const GIRIS_ARA_MS = 2 * 60 * 60 * 1000;
+    const GIRIS_SAKLA_MS = 30 * 24 * 60 * 60 * 1000;
+    async function girisKaydet(k) {
+        if (!((window.DB || {}).staff || []).length) return;       // kişi henüz bilinmiyor
+        const ad = String(k.ad || '').slice(0, 80);
+        let son = {};
+        try { son = JSON.parse(localStorage.getItem('gtu_giris_kaydi') || '{}') || {}; } catch (e) {}
+        const yeni = son.ad !== ad || !(Date.now() - son.t < GIRIS_ARA_MS);
+        try { localStorage.setItem('gtu_giris_kaydi', JSON.stringify({ ad, t: Date.now() })); } catch (e) { return; }
+        if (!yeni) return;
+        const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        try {
+            await fetch(`${BASE}/${id}.json`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+                body: JSON.stringify({ tur: 'giris', t: { '.sv': 'timestamp' }, ad, staffId: k.staffId != null ? k.staffId : null, rol: k.rol, cihaz: cihaz() })
+            });
+        } catch (e) { /* çevrimdışı */ }
+    }
+    const eskiGirisler = (data, simdi) => Object.keys(data || {}).filter(id => data[id] && data[id].tur === 'giris' && simdi - data[id].t > GIRIS_SAKLA_MS);
+
     let sonGonderim = 0;
     async function sinyalGonder(zorla) {
         if (!isLoggedIn()) return;
@@ -98,6 +122,7 @@
         if (!zorla && Date.now() - sonGonderim < HEARTBEAT_MS - 5000) return;
         sonGonderim = Date.now();
         const k = kimlik();
+        if (!document.hidden) girisKaydet(k);
         const kayit = {
             ad: String(k.ad || '').slice(0, 80),
             staffId: k.staffId != null ? k.staffId : null,
@@ -258,6 +283,7 @@
         try {
             const { data, simdi } = await kayitlariGetir();
             sayaciGuncelle(grupla(data, simdi).aktif.length);
+            eskileriTemizle(eskiGirisler(data, simdi));
         } catch (e) {}
     }
 
@@ -269,6 +295,6 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baslat);
     else baslat();
 
-    // Test için
-    window.AktifKullanicilar = { grupla, sinyalGonder, oturumKimligi, AKTIF_MS, BOSTA_MS, SAKLA_MS };
+    // Test ve kim_ne_yapti.js için
+    window.AktifKullanicilar = { kayitlariGetir, eskiGirisler, grupla, sinyalGonder, oturumKimligi, AKTIF_MS, BOSTA_MS, SAKLA_MS };
 })();

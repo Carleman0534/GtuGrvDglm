@@ -42,6 +42,8 @@
     ];
     // Sınav bildirimi gibi yöneticiye haber verilen akışlar için (sinav_bildirimi.js)
     window.GTU_ADMIN_EMAILS = ADMIN_EMAILS.slice();
+    // "Kim Ne Yaptı?" sayfasını yalnızca bu hesap görür (kim_ne_yapti.js)
+    window.GTU_SAHIP_EPOSTA = ADMIN_EMAILS[1];
 
     function initFirebaseApp() {
         if (typeof firebase === 'undefined') {

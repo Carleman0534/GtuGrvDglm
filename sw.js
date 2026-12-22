@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gozetmenlik-ai-v130';
+const CACHE_NAME = 'gozetmenlik-ai-v131';
 
 // Ortak bildirim kuralları (dokunma davranışı sitedeki ve sunucudaki bildirimlerle aynı dosyadan)
 try { importScripts('./bildirim_kurallari.js?v=20261112b'); } catch (e) { /* aşağıdaki güvenli yedek kullanılır */ }
@@ -26,6 +26,7 @@ const ASSETS_TO_CACHE = [
     './atama_destek.js',
     './logic.js',
     './sinav_duzenleme.js',
+    './kim_ne_yapti.js',
     './auth_google.js',
     './veri_koruma.js',
     './kisit_kota.js',
