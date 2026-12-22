@@ -1490,7 +1490,10 @@ function initUI() {
     // Audit Log Clear
     document.getElementById('btn-clear-audit')?.addEventListener('click', () => {
         if (confirm('Tüm işlem geçmişi silinecektir. Emin misiniz?')) {
+            if (window.SilmeKoruma) SilmeKoruma.gunlukSilindi();
+            const silinen = (DB.auditLogs || []).length;
             DB.auditLogs = [];
+            logAction('admin', 'İşlem Geçmişi Temizlendi', `${silinen} kayıt silindi.`);
             saveToLocalStorage();
             renderAuditLogs();
         }
@@ -1851,6 +1854,7 @@ function initUI() {
                         const importedDB = JSON.parse(event.target.result);
                         if (importedDB && importedDB.staff && importedDB.exams) {
                             if (confirm("Mevcut tüm veriler silinecek ve seçilen yedeğe dönülecek. Onayliyor musunuz?")) {
+                                if (window.SilmeKoruma) SilmeKoruma.hepsiDegisti();
                                 DB = importedDB;
                                 saveToLocalStorage();
                                 
@@ -4895,6 +4899,7 @@ ${siteUrl}`;
         }
     });
 
+    if (window.SilmeKoruma) SilmeKoruma.sinavSilindi(ex.id);
     DB.exams.splice(exIndex, 1);
     window._hasLocalEdits = true;
     DB.lastUpdated = new Date().toISOString();
@@ -6483,6 +6488,7 @@ window.deleteStaff = async (id) => {
         }
 
         // Personel listesinden çikar
+        if (window.SilmeKoruma) SilmeKoruma.personelSilindi(id);
         DB.staff = DB.staff.filter(s => String(s.id) !== String(id));
 
         // Personelin kisitlarini temizle (önce kısıt geçmişine yazılır; arşivdeki geçmiş kısıtları korunur)
@@ -15083,7 +15089,9 @@ function initBulkActions() {
                 let initialCount = DB.exams.length;
                 DB.exams = DB.exams.filter(ex => {
                     const key = btoa(encodeURIComponent(`${ex.type}|${ex.name}|${ex.date}|${ex.time}|${ex.location}`));
-                    return !selectedKeys.includes(key);
+                    const silinecek = selectedKeys.includes(key);
+                    if (silinecek && window.SilmeKoruma) SilmeKoruma.sinavSilindi(ex.id);
+                    return !silinecek;
                 });
                 const deleted = initialCount - DB.exams.length;
 
@@ -15290,6 +15298,7 @@ function processAutoResolve(b64Key, saveLocally = false) {
     });
 
     // DB'den asil sinavlari komple çikar
+    if (window.SilmeKoruma) SilmeKoruma.sinavSilindi(matchingExams.map(e => e.id));
     DB.exams = DB.exams.filter(e => !matchingExams.includes(e));
     
     // AI algoritmasindan tek tek alip yerleştir!

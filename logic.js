@@ -1038,6 +1038,7 @@ function restoreFromSnapshot(snapshotId) {
     if (!target || !target.data) {
         throw new Error("Yedek kaydı bulunamadı!");
     }
+    if (window.SilmeKoruma) window.SilmeKoruma.hepsiDegisti();
     DB = JSON.parse(JSON.stringify(target.data));
     saveToLocalStorage();
     recalculateAllScores();
@@ -1084,7 +1085,13 @@ function undoLastAction() {
     
     const lastSnapshot = UNDO_STACK.pop();
     
-    // Verileri geri yükle
+    // Verileri geri yükle (geri alınan eklemeler bilerek silinmiş sayılır)
+    if (typeof window !== 'undefined' && window.SilmeKoruma) {
+        const donen = new Set(lastSnapshot.exams.map(e => String(e.id)));
+        window.SilmeKoruma.sinavSilindi(DB.exams.filter(e => !donen.has(String(e.id))).map(e => e.id));
+        const kisiler = new Set(lastSnapshot.staff.map(s => String(s.id)));
+        DB.staff.filter(s => !kisiler.has(String(s.id))).forEach(s => window.SilmeKoruma.personelSilindi(s.id));
+    }
     DB.exams = JSON.parse(JSON.stringify(lastSnapshot.exams));
     DB.staff = JSON.parse(JSON.stringify(lastSnapshot.staff));
     
@@ -1913,6 +1920,7 @@ function kisitDegisikligiKaydet(ad, once, sonra, islem, kim) {
     const f = kisitFarki(once, sonra);
     if (!f.eklenen.length && !f.cikarilan.length) return null;
     if (!Array.isArray(db.kisitGecmisi)) db.kisitGecmisi = [];
+    if (typeof window !== 'undefined' && window.SilmeKoruma) window.SilmeKoruma.kisitSilindi(ad, f.cikarilan);
     const kayit = { t: new Date().toISOString(), ad, islem, kim: kim || ad, eklenen: f.eklenen, cikarilan: f.cikarilan };
     db.kisitGecmisi.push(kayit);
     if (KISIT_GECMIS_SINIRI && db.kisitGecmisi.length > KISIT_GECMIS_SINIRI) db.kisitGecmisi.splice(0, db.kisitGecmisi.length - KISIT_GECMIS_SINIRI);

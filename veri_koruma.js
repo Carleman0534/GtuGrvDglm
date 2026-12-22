@@ -31,6 +31,12 @@
     const SHRINK_RATIO = 0.7;                   // %30'dan fazla düşüş şüphelidir
     const SHRINK_MIN_COUNT = 10;
 
+    // Uygulama sürümü: index.html'deki dosyalar değişip eski sekmelerin kayıt yapması istenmediğinde artırılır.
+    // Her kayıtta _surum ve _surumRev (= _rev) yazılır. Eski sürümler _rev'i artırıp _surumRev'i eski
+    // bıraktığı için Firebase kuralı onların kaydını reddedebilir.
+    const SURUM = 121;
+    const SURUM_YENILEME_KEY = 'gozetmenlik_surum_yenileme';
+
     let _base = null;            // Sunucudan en son okunan / yazılan ham veri
     let _serverLoaded = false;   // Bu oturumda sunucudan veri okundu mu?
     let _loadPromise = null;
@@ -45,6 +51,7 @@
     const isPlainObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
     const hasIds = (arr) => Array.isArray(arr) && arr.every(e => isPlainObj(e) && e.id !== undefined && e.id !== null);
     const isAdmin = () => sessionStorage.getItem('isAdmin') === 'true';
+    const aktor = () => { try { return detectAuditActor('admin').kisi; } catch (e) { return ''; } };
 
     function toast(msg, type) {
         if (typeof window.showToast === 'function') window.showToast(msg, type);
@@ -217,6 +224,27 @@
         return out;
     }
 
+    // ---------- Sürüm kontrolü ----------
+    const surumEski = (data) => isPlainObj(data) && Number(data._surum) > SURUM;
+
+    /** Daha yeni sürüm yayında: bekleyen değişiklikler cihazda durur, yenilenince kendiliğinden kaydedilir */
+    function surumYenile() {
+        setStatus('error', '🔴 Yeni sürüm var — sayfayı yenileyin');
+        let denendi = null;
+        try {
+            denendi = sessionStorage.getItem(SURUM_YENILEME_KEY);
+            sessionStorage.setItem(SURUM_YENILEME_KEY, String(SURUM));
+        } catch (e) { denendi = 'x'; }
+        if (denendi === null) {
+            _yenileniyor = true;
+            toast('🔄 Sistem güncellendi, sayfa yenileniyor...', 'success');
+            setTimeout(() => window.location.reload(), 1500);
+        } else {
+            toast('⚠️ Eski sürüm açık olduğu için kayıt yapılamıyor. Sayfayı kapatıp yeniden açın.', 'error');
+        }
+    }
+    let _yenileniyor = false;
+
     // ---------- Ani veri kaybı kontrolü ----------
     function shrinkProblem(remote, next) {
         if (!isPlainObj(remote)) return null;
@@ -257,6 +285,8 @@
         _loadPromise = _loadInFlight = (async () => {
             // Gönderilmemiş değişiklik varsa önce onları kaydet, sonra yeniden yükle
             if (_dirty && _serverLoaded) await window.saveToBackend();
+            // Süren kayıt bitmeden _base değişmesin (kayıt eski veriyi yeni _base ile karşılaştırırdı)
+            else if (_serverLoaded) { try { await _saveChain; } catch (e) {} }
 
             // Önceki oturumdan (yenileme/kapatma) sunucuya ulaşmamış değişiklik kaldı mı?
             const pending = readPending();
@@ -350,6 +380,19 @@
             return;
         }
 
+        // Yükleme sürerken _base yeni, DB eski olabilir: yüklemenin bitmesini bekle
+        while (_loading) await sleep(50);
+
+        // DB her zaman _base ile aynı _rev'i taşır. Taşımıyorsa başka bir kopyayla değiştirilmiştir;
+        // bilerek yapılmadıysa (yedeğe dönme) bu kopya sunucuya yazılmaz.
+        const SK = window.SilmeKoruma;
+        if (_base && _base._rev !== undefined && DB._rev !== _base._rev && !(SK && SK.izinler().hepsi)) {
+            console.error('🚨 [Güvenlik] Eski veri kopyası algılandı, kayıt yapılmadı:', DB._rev, '≠', _base._rev);
+            toast('⛔ Bu cihazdaki veri eskiydi, sunucudaki güncel veri yüklendi. Son işleminizi kontrol edip gerekirse yeniden yapın.', 'error');
+            adoptRemote(_base, null, true);
+            return;
+        }
+
         _isSyncing = true;
         setStatus('syncing', '🔄 Eşitleniyor...');
         try {
@@ -372,6 +415,13 @@
                     throw new Error('Sunucudaki veri geçersiz biçimde, kayıt yapılmadı.');
                 }
 
+                if (surumEski(remote.data)) {
+                    _dirty = true;
+                    writePending();
+                    surumYenile();
+                    return;
+                }
+
                 // Yerelde değişiklik yoksa yazmaya gerek yok
                 if (same(localSnap, _base)) {
                     if (!same(remote.data, _base)) adoptRemote(remote.data, localSnap);
@@ -384,6 +434,10 @@
                     ? clone(localSnap)
                     : mergeDB(_base, localSnap, remote.data);
 
+                // Bilerek silinmemiş kayıtları geri koy; bilerek silinen sınavları çöp kutusuna al
+                const izinler = SK ? SK.izinler() : null;
+                const korunan = SK ? SK.uygula(remote.data, merged, _base, { kim: aktor() }) : null;
+
                 const problem = shrinkProblem(remote.data, merged);
                 if (problem) {
                     const label = { exams: 'sınav', staff: 'personel', requests: 'talep' }[problem.key];
@@ -393,6 +447,7 @@
                         console.error('🚨 [Güvenlik] Ani veri düşüşü nedeniyle kayıt durduruldu:', problem);
                         setStatus('error', '🔴 Şüpheli kayıt durduruldu');
                         toast(`⛔ Kayıt durduruldu: ${label} sayısı ${problem.before} → ${problem.after} düşecekti. Sunucudaki veri korunuyor.`, 'error');
+                        if (SK) SK.izinleriTemizle(SK.izinler());
                         adoptRemote(remote.data, null, true);
                         return;
                     }
@@ -400,6 +455,8 @@
 
                 merged._rev = ((remote.data && remote.data._rev) || 0) + 1;
                 merged._lastWrite = new Date().toISOString();
+                merged._surum = SURUM;
+                merged._surumRev = merged._rev;
 
                 const headers = { 'Content-Type': 'application/json' };
                 // İlk denemede if-match dene, 412 çakışmasında birleştirilmiş veriyi koşulsuz yaz
@@ -424,7 +481,8 @@
                 }
 
                 _base = clone(merged);
-                const othersChanged = !same(merged, Object.assign(clone(localSnap), { _rev: merged._rev, _lastWrite: merged._lastWrite }));
+                const othersChanged = !same(merged, Object.assign(clone(localSnap), { _rev: merged._rev, _lastWrite: merged._lastWrite, _surum: merged._surum, _surumRev: merged._surumRev, silinenSinavlar: merged.silinenSinavlar }));
+                if (SK) SK.izinleriTemizle(izinler);
                 if (same(DB, localSnap)) {
                     DB = merged;
                 } else {
@@ -434,9 +492,14 @@
                 }
                 cacheLocally();
                 writePending(); // Sunucuya ulaşanlar kayıttan düşer; arada yapılan yeni değişiklikler kalır
+                if (korunan && korunan.toplam) {
+                    console.warn('🧯 Silme koruması kayıtları geri koydu:', korunan);
+                    if (korunan.sinav.length || korunan.personel.length) { try { recalculateAllScores(); } catch (e) {} }
+                    toast('🧯 Silinmek üzere olan kayıtlar korundu: ' + korunan.sinav.concat(korunan.personel, korunan.kisit.map(k => k + ' kısıt')).slice(0, 4).join(', '), 'success');
+                }
                 if (othersChanged) {
                     refreshUI();
-                    toast('🔄 Başka kullanıcıların değişiklikleri sizinkilerle birleştirildi.', 'success');
+                    if (!(korunan && korunan.toplam)) toast('🔄 Başka kullanıcıların değişiklikleri sizinkilerle birleştirildi.', 'success');
                 }
                 if (!_dirty) done = true;
             }
@@ -483,6 +546,7 @@
     // ---------- Periyodik senkronizasyon (app.js'deki sürümün yerine) ----------
     window.startPeriodicSync = function () {
         let lastFull = 0;
+        let _surumBekliyor = false;
 
         async function tick() {
             // Kayıt engellenmiş oturumda (_serverLoaded=false) yerel değişiklik beklese bile
@@ -503,6 +567,11 @@
                 const remote = await fetchRemote();
                 if (busy()) return;
                 if (!isValidRemote(remote.data)) return;
+                // Yeni sürüm yayında: yazılan bir form kaybolmasın diye yalnızca durum gösterilir, sekme gizlenince yenilenir
+                if (surumEski(remote.data)) {
+                    setStatus('error', '🔴 Yeni sürüm var — sayfayı yenileyin');
+                    _surumBekliyor = true;
+                }
                 if (_serverLoaded && same(remote.data, _base)) return;
                 // Yalnızca "kim çevrimiçi" kayıtları (aktif_kullanicilar.js) değiştiyse: sessizce güncelle,
                 // ekranı yenileme ve "başka kullanıcının değişiklikleri" bildirimi gösterme
@@ -510,6 +579,7 @@
                 if (_serverLoaded && same(disindaOturum(remote.data), disindaOturum(_base))) {
                     _base = clone(remote.data);
                     if (window.DB && isPlainObj(DB)) {
+                        ['_rev', '_lastWrite', '_surum', '_surumRev'].forEach(k => { if (_base[k] !== undefined) DB[k] = _base[k]; });
                         if (remote.data.aktifOturumlar !== undefined) DB.aktifOturumlar = clone(remote.data.aktifOturumlar);
                         else delete DB.aktifOturumlar;
                     }
@@ -527,13 +597,16 @@
         }
 
         setInterval(tick, REV_CHECK_EVERY_MS);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && _surumBekliyor && !_dirty && !_isSyncing) { surumYenile(); return; }
+            if (!document.hidden) tick();
+        });
         console.log('🛡️ Korumalı periyodik senkronizasyon başlatıldı.');
     };
 
     // Kaydedilmemiş değişiklik varken sayfadan çıkılırsa uyar
     window.addEventListener('beforeunload', (e) => {
-        if (_dirty || _isSyncing) {
+        if ((_dirty || _isSyncing) && !_yenileniyor) {
             e.preventDefault();
             e.returnValue = '';
         }

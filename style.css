@@ -7474,3 +7474,15 @@ body:not(.dark-theme) .kt-plan th { background: #f1f5f9; }
 .kt-plan-secili th { color: #818cf8; }
 .kt-plan-oneri { background: rgba(34, 197, 94, 0.18); border: 0; border-radius: 999px; padding: 2px 9px; margin: 2px 2px; font: inherit; font-size: 0.75rem; color: inherit; cursor: pointer; }
 .kt-onay { flex-direction: row !important; align-items: center; gap: 6px !important; }
+
+/* 🗑️ Silinen sınavlar (silme_koruma.js) */
+.cop-pencere { width: min(720px, 94vw); max-height: 85vh; overflow-y: auto; }
+.cop-satir { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid rgba(148, 163, 184, 0.25); }
+.cop-satir:last-child { border-bottom: 0; }
+.cop-satir > div { min-width: 0; }
+.cop-satir strong, .cop-satir span, .cop-satir small { display: block; overflow-wrap: anywhere; }
+.cop-satir span { margin-top: 0.2rem; font-size: 0.9rem; }
+.cop-satir small { margin-top: 0.2rem; opacity: 0.75; }
+.cop-satir button { flex-shrink: 0; white-space: nowrap; }
+.cop-bos { padding: 1.5rem 0; text-align: center; opacity: 0.8; }
+@media (max-width: 560px) { .cop-satir { flex-direction: column; align-items: stretch; } }
