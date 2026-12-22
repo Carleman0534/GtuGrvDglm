@@ -32,7 +32,7 @@
         messagingSenderId: "789056586509",
         appId: "1:789056586509:web:1a28be40505d32ec1d2644",
         measurementId: "G-T2604KJ1TY",
-        databaseURL: "https://gtumath-db-default-rtdb.europe-west1.firebasedatabase.app"
+        databaseURL: "https://gtugztmnlk-default-rtdb.europe-west1.firebasedatabase.app"
     };
 
     // YETKİLİ YÖNETİCİ E-POSTALARI (Yalnızca tam eşleşen adresler yönetici olabilir)

@@ -32,7 +32,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const K = require('../../bildirim_kurallari.js');
 
-const DB_URL = 'https://gtumath-db-default-rtdb.europe-west1.firebasedatabase.app/gizli_yol_gtu_admin_data.json';
+const DB_URL = 'https://gtugztmnlk-default-rtdb.europe-west1.firebasedatabase.app/gizli_yol_gtu_admin_data.json';
 const SITE_URL = 'https://carleman0534.github.io/GtuGrvDglm/';
 const BROADCAST_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000; // sitedeki duyuru süre sınırıyla aynı
 

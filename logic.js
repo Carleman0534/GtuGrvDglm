@@ -74,7 +74,7 @@ if (typeof window !== 'undefined') {
 
 // Backend API Adresi
 // const API_BASE_URL = "http://localhost:8082";
-const API_BASE_URL = "https://gtumath-db-default-rtdb.europe-west1.firebasedatabase.app"; // Firebase Realtime Database
+const API_BASE_URL = "https://gtugztmnlk-default-rtdb.europe-west1.firebasedatabase.app"; // Firebase Realtime Database
 
 const KATSAYILAR = {
     HAFTA_ICI_MESAI: 1.0,

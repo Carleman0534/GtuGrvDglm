@@ -738,7 +738,7 @@ async function initApp() {
 function startPeriodicSync() {
     const SYNC_INTERVAL_MS = 5 * 1000; // 5 saniye (Aktif Canli Senkronizasyon)
     const API_URL_SYNC = typeof API_URL !== 'undefined' ? API_URL :
-        'https://gtumath-db-default-rtdb.europe-west1.firebasedatabase.app/gizli_yol_gtu_admin_data.json';
+        'https://gtugztmnlk-default-rtdb.europe-west1.firebasedatabase.app/gizli_yol_gtu_admin_data.json';
 
     async function checkForUpdates() {
         // Çevrimdişiysa, şu an kayit yapiliyorsa veya bekleyen yerel düzenleme varsa atla

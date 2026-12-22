@@ -34,7 +34,7 @@
     // Uygulama sürümü: index.html'deki dosyalar değişip eski sekmelerin kayıt yapması istenmediğinde artırılır.
     // Her kayıtta _surum ve _surumRev (= _rev) yazılır. Eski sürümler _rev'i artırıp _surumRev'i eski
     // bıraktığı için Firebase kuralı onların kaydını reddedebilir.
-    const SURUM = 123;
+    const SURUM = 125;
     const SURUM_YENILEME_KEY = 'gozetmenlik_surum_yenileme';
 
     let _base = null;            // Sunucudan en son okunan / yazılan ham veri
@@ -476,6 +476,9 @@
                 if (!res.ok) {
                     const body = await res.text().catch(() => '');
                     if (res.status === 401 || res.status === 403) {
+                        // Okuma ile yazma arasında başkası kaydettiyse kural _rev'i eski bulur: hata değil, yeniden birleştir
+                        const son = attempt < 6 ? await fetchRemote().catch(() => null) : null;
+                        if (son && son.data && remote.data && son.data._rev !== remote.data._rev) { _dirty = true; continue; }
                         throw new Error('Firebase kuralı kaydı reddetti (' + res.status + '). ' + body);
                     }
                     _dirty = true;

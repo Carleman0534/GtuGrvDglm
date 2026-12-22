@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "gizli_yol_gtu_admin_data": {
+      ".read": true,
+      ".write": "newData.exists() && newData.child('staff').exists() && newData.child('_rev').isNumber() && newData.child('_surum').isNumber() && newData.child('_surumRev').val() === newData.child('_rev').val() && (!data.exists() || (newData.child('_rev').val() === data.child('_rev').val() + 1 && newData.child('_surum').val() >= data.child('_surum').val()))",
+      "aktifOturumlar": {
+        "$oturum": {
+          ".write": "data.parent().parent().child('staff').exists() && $oturum.matches(/^[a-z0-9]{8,40}$/)"
+        }
+      }
+    }
+  }
+}

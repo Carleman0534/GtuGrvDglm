@@ -15,7 +15,7 @@
     'use strict';
 
     // Veritabanı adresi logic.js'teki ortak ayardan (API_BASE_URL) alınır
-    const API = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://gtumath-db-default-rtdb.europe-west1.firebasedatabase.app';
+    const API = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://gtugztmnlk-default-rtdb.europe-west1.firebasedatabase.app';
     const BASE = `${API}/gizli_yol_gtu_admin_data/aktifOturumlar`;
     const HEARTBEAT_MS = 60 * 1000;          // açık ve görünür sekmede dakikada bir
     const AKTIF_MS = 3 * 60 * 1000;          // son 3 dakikada görünür sekmeden sinyal → şu an aktif
