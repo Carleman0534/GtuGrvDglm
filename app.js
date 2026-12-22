@@ -11974,6 +11974,14 @@ async function handleProfileConstraintAdd() {
         }
     }
 
+    // Toplam özel tarih üst sınırı: onaya gitmeden reddedilir; kişiye sayı gösterilmez
+    if ((type === 'date' || type === 'daterange') && typeof ozelTarihSiniriKontrol === 'function'
+        && ozelTarihSiniriKontrol(staff.name, newConstraint).asiyor) {
+        logAction('user', 'Kısıt Reddi', `${staff.name}: özel tarih kısıtı kaydedilmedi.`);
+        alert('⛔ Kısıt kaydedilemedi.\n\nTalebiniz onaylanmadı.');
+        return;
+    }
+
     // Güz / bahar dönemi özel tarih kotası (OZEL_GUN.DONEM_KOTA, varsayılan 15 gün): aşan kayıt engellenir
     if ((type === 'date' || type === 'daterange') && typeof ozelGunDonemKontrol === 'function') {
         const dk = ozelGunDonemKontrol(staff.name, newConstraint);

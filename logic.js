@@ -1831,6 +1831,35 @@ function ozelGunDonemDurumu(staffName, now) {
     return { ad: donem.ad, bas: donem.bas, bit: donem.bit, kullanilan, kota, kalan: kota ? Math.max(0, kota - kullanilan) : null };
 }
 
+// Özel tarih toplam üst sınırı: 1 Ocak 2027'den itibaren 1 yıl. Sayı kişilere gösterilmez.
+const OZEL_TARIH_SINIRI = { bas: '2027-01-01', bit: '2027-12-31', gun: 80 };
+
+/** Sınır aralığında özel tarih kısıtı olan günler (hafta sonu ve kısmi günler dahil, aynı gün bir kez) */
+function ozelTarihGunleri(kisitlar) {
+    const gunler = new Set();
+    const parse = (x) => { const p = String(x || '').split('-').map(Number); return p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]) : null; };
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    (kisitlar || []).forEach(c => {
+        if (!c || (c.day !== undefined && c.day !== null && c.day !== '')) return;
+        const bas = parse(c.startDate || c.date), bit = parse(c.endDate || c.date);
+        if (!bas || !bit || bit < bas) return;
+        for (let d = new Date(bas), i = 0; d <= bit && i < 800; d.setDate(d.getDate() + 1), i++) {
+            const g = ymd(d);
+            if (g >= OZEL_TARIH_SINIRI.bas && g <= OZEL_TARIH_SINIRI.bit) gunler.add(g);
+        }
+    });
+    return gunler;
+}
+
+/** Yeni özel tarih kısıtı toplam sınırı aşıyor mu? (etkin + arşiv; yeni gün eklemeyen kayıt engellenmez) */
+function ozelTarihSiniriKontrol(staffName, yeniKisit) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    const liste = [].concat(((db.constraints || {})[staffName]) || [], ((db.kisitArsivi || {})[staffName]) || []);
+    const once = ozelTarihGunleri(liste).size;
+    const sonra = ozelTarihGunleri(liste.concat(yeniKisit || [])).size;
+    return { asiyor: sonra > once && sonra > OZEL_TARIH_SINIRI.gun, once, sonra, sinir: OZEL_TARIH_SINIRI.gun };
+}
+
 /**
  * Yeni kısıt kişinin kotasını aşıyor mu? Aşıyorsa açıklama metni, aşmıyorsa ''.
  * Kişinin kendi kaydı engellenir; yönetici bu metni görüp isterse yine de ekleyebilir (istisna).
@@ -1848,6 +1877,8 @@ function kisitKotaAsimMetni(staffName, yeniKisit) {
         }
         return '';
     }
+    const toplam = ozelTarihSiniriKontrol(staffName, yeniKisit);
+    if (toplam.asiyor) return `${staffName}: 2027 yılında toplam ${toplam.sonra} gün özel tarih olur; sınır ${toplam.sinir} gün.`;
     const k = ozelGunDonemKontrol(staffName, yeniKisit);
     if (!k.asiyor) return '';
     return `${staffName}: ${k.donemler.filter(x => x.yeni > 0).map(x => `${x.ad} ${x.sonra} gün`).join(', ')} özel tarih olur; dönem kotası ${k.kota} gün.`;
@@ -1974,6 +2005,7 @@ if (typeof window !== 'undefined') {
     window.ozelGunDonemKontrol = ozelGunDonemKontrol;
     window.ozelGunDonemDurumu = ozelGunDonemDurumu;
     window.kisitKotaAsimMetni = kisitKotaAsimMetni;
+    window.ozelTarihSiniriKontrol = ozelTarihSiniriKontrol;
     window.donemTarihAraligi = donemTarihAraligi;
     window.haftaIciIsGunleri = haftaIciIsGunleri;
     window.ozelTarihDegerlendirme = ozelTarihDegerlendirme;

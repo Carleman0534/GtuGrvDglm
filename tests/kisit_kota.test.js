@@ -122,3 +122,21 @@ test('Yönetici penceresi: değer doğrulama, kayıt ve araç düğmesi', () => 
     assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), /'\.\/kisit_kota\.js'/);
     assert.match(fs.readFileSync(path.join(ROOT, 'arayuz_duzen.js'), 'utf8'), /'btn-nav-kisit-kotalari'/, 'Kısıtlar araç grubunda');
 });
+
+test('Özel tarih toplam sınırı: 2027 için 80 gün; 2026 sayılmaz, ret iletisinde sayı yok', () => {
+    const app = createApp({ now: new Date(2026, 11, 22, 10, 0) });
+    const fx = buildFixture();
+    const ad = fx.staff[0].name;
+    fx.constraints = { [ad]: [{ startDate: '2027-01-01', endDate: '2027-03-20', allDay: true }] };   // 79 gün
+    app.setDB(fx);
+    app.raw('window.DB = DB;');
+    const k = (c) => app.run(`ozelTarihSiniriKontrol(${JSON.stringify(ad)}, ${JSON.stringify(c)})`);
+    assert.equal(k({ date: '2027-04-01' }).asiyor, false, '80. gün serbest');
+    assert.equal(k({ startDate: '2027-04-01', endDate: '2027-04-02' }).asiyor, true, '81. gün reddedilir');
+    assert.equal(k({ startDate: '2026-12-23', endDate: '2026-12-31' }).asiyor, false);
+    assert.equal(k({ startDate: '2028-01-01', endDate: '2028-05-01' }).asiyor, false);
+    assert.equal(k({ date: '2027-01-05' }).asiyor, false, 'yeni gün eklemiyor');
+    assert.match(app.run(`kisitKotaAsimMetni(${JSON.stringify(ad)}, { startDate: '2027-04-01', endDate: '2027-04-02' })`), /sınır 80 gün/);
+    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    assert.match(src, /alert\('⛔ Kısıt kaydedilemedi\.\\n\\nTalebiniz onaylanmadı\.'\)/);
+});
