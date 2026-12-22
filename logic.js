@@ -1201,7 +1201,9 @@ function logAction(category, action, details = "") {
     };
     
     dbObj.auditLogs.unshift(logEntry); // En yeni en üstte
-    if (dbObj.auditLogs.length > 500) dbObj.auditLogs.pop(); // Maksimum 500 kayıt
+    if (dbObj.auditLogs.length > 500) { // Maksimum 500 kayıt: en eskiler düşer
+        dbObj.auditLogs = dbObj.auditLogs.filter(Boolean).sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0)).slice(0, 500);
+    }
     
     // Local storage'a kaydet (saveToLocalStorage içinden zaten çağrılıyor olabilir ama garantiye alalım)
     if (typeof localStorage !== 'undefined' && localStorage.setItem) {
@@ -2254,7 +2256,7 @@ function cleanExpiredConstraints(silent = true) {
         // Profildeki "Kısıt Ayarlarım" listesi açıksa o da yenilensin
         const profilKisitTablosu = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#profile-table-constraints tbody') : null;
         if (profilKisitTablosu && profilKisitTablosu.offsetParent !== null && typeof renderProfileConstraints === 'function') renderProfileConstraints();
-        if (typeof logAction === 'function') logAction('admin', 'Kısıt Temizliği', `${deletedCount} adet tarihi geçmiş kısıt arşive taşındı.`);
+        if (typeof logAction === 'function') logAction('system', 'Kısıt Temizliği', `${deletedCount} adet tarihi geçmiş kısıt arşive taşındı.`);
         if (!silent && typeof showToast === 'function') showToast(`${deletedCount} adet tarihi geçmiş kısıt arşive taşındı.`, "success");
     } else {
         if (!silent && typeof showToast === 'function') showToast("Tarihi geçmiş kısıt bulunamadı.", "info");

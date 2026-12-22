@@ -12745,7 +12745,7 @@ window.setAuditFilter = function(patch) {
 function renderAuditLogs() {
     const tbody = document.querySelector('#table-audit tbody');
     if (!tbody) return;
-    const logs = Array.isArray(DB.auditLogs) ? DB.auditLogs : [];
+    const logs = (Array.isArray(DB.auditLogs) ? DB.auditLogs : []).filter(Boolean).sort((a, b) => auditTimeOf(b) - auditTimeOf(a)); // en yeni üstte
     const f = window._auditFilter;
     const now = Date.now();
     const DONEM = { all: Infinity, bugun: 24 * 3600e3, hafta: 7 * 24 * 3600e3, ay: 30 * 24 * 3600e3 };

@@ -68,6 +68,9 @@
          'checkIncomingBroadcastNotifications', 'updateNotifBadge'].forEach(fn => {
             try { if (typeof window[fn] === 'function') window[fn](); } catch (e) { console.warn(fn, e); }
         });
+        // İşlem Geçmişi açıksa yeni kayıtlar sayfa değiştirmeden görünsün
+        const gunluk = document.getElementById('section-audit');
+        if (gunluk && !gunluk.classList.contains('hidden') && typeof window.renderAuditLogs === 'function') window.renderAuditLogs();
     }
 
     function cacheLocally() {
@@ -221,6 +224,8 @@
             else v = l[k];
             if (v !== undefined) out[k] = clone(v);
         });
+        // Birleştirme yeni kayıtları sona ekler; işlem geçmişi hep en yeniden eskiye durmalı
+        if (Array.isArray(out.auditLogs)) out.auditLogs.sort((x, y) => (Number(y && y.id) || 0) - (Number(x && x.id) || 0));
         return out;
     }
 

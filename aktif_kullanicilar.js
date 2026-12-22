@@ -128,11 +128,14 @@
                 });
             } catch (e) {}
         });
-        // Çıkış yapınca kayıt silinir (yönetici listede "çıktı" görür)
+        // Çıkış yapan "Son 24 saatte girenler"e geçer (kayıt silinmez)
         const eskiCikis = window.logoutUser;
         if (typeof eskiCikis === 'function' && !eskiCikis.__oturumKaydi) {
             const sar = function () {
-                try { fetch(`${BASE}/${oturumKimligi()}.json`, { method: 'DELETE', keepalive: true }); } catch (e) {}
+                try { fetch(`${BASE}/${oturumKimligi()}.json`, {
+                    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ gorunur: false, cikti: true, son: { '.sv': 'timestamp' } }), keepalive: true
+                }); } catch (e) {}
                 return eskiCikis.apply(this, arguments);
             };
             sar.__oturumKaydi = true;
@@ -156,7 +159,7 @@
             .filter(([, v]) => v && typeof v === 'object' && typeof v.son === 'number')
             .map(([id, v]) => Object.assign({ id, gecen: simdi - v.son }, v));
         const aktif = liste.filter(x => x.gorunur !== false && x.gecen <= AKTIF_MS);
-        const bosta = liste.filter(x => !aktif.includes(x) && x.gecen <= BOSTA_MS);
+        const bosta = liste.filter(x => !aktif.includes(x) && !x.cikti && x.gecen <= BOSTA_MS);
         const bugun = liste.filter(x => !aktif.includes(x) && !bosta.includes(x) && x.gecen <= SAKLA_MS);
         const eski = liste.filter(x => x.gecen > SAKLA_MS).map(x => x.id);
         const sirala = (a, b) => a.gecen - b.gecen;
