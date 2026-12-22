@@ -367,7 +367,7 @@ test('Haftalık neden kuralları: zorunlu seçim, PS 6 / lisansüstü 12 / danı
     assert.equal(N.denetle('Arş. Gör. Ali', lu, []).asimlar.length, 1);
     assert.equal(N.denetle('Arş. Gör. Serdal ÇÖMLEKCİ', lu, []).asimlar.length, 0);
     assert.equal(N.denetle('Arş. Gör. Aysel ŞAHİN', lu, []).asimlar.length, 0);
-    const da = [b(1, '08:00', '18:00', 'danisman'), b(2, '09:00', '10:00', 'danisman')];
+    const da = [b(1, '09:00', '17:00', 'danisman'), b(2, '09:00', '12:00', 'danisman')];
     assert.equal(N.denetle('Ali', da, []).asimlar[0].k, 'danisman');
     assert.doesNotMatch(N.kisiUyarisi('Ali', da, []), /\d|Serdal|Aysel/, 'iletide sayı / istisna yok');
     // Bitişik yeni blok eski nedeni ezmez
@@ -403,4 +403,18 @@ test('Haftalıkta yalnızca PS, lisansüstü, danışman ve Özel seçilebilir',
     const N = w.KisitNeden;
     assert.deepEqual(N.KATEGORILER.filter(x => N.haftalikNedenMi(x.k)).map(x => x.k).sort(), ['danisman', 'lisansustu', 'ozel', 'ps']);
     ['izin', 'rapor', 'konferans', 'gorev'].forEach(k => assert.equal(N.denetle('Ali', [{ day: 1, start: '09:00', end: '10:00', neden: k }], []).eksik, true, k));
+});
+
+test('Saat sınırları yalnızca 09:00–17:00 arasını sayar; dışı serbest', () => {
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8'))(w);
+    const N = w.KisitNeden;
+    const b = (day, start, end, neden) => ({ day, start, end, neden });
+    const aksam = [1, 2, 3, 4, 5].map(g => b(g, '17:00', '23:00', 'ozel'));
+    assert.equal(N.haftalikDakika(aksam, 'ozel'), 0);
+    assert.equal(N.denetle('Ali', aksam, []).asimlar.length, 0);
+    assert.equal(N.haftalikDakika([b(1, '07:00', '10:00', 'ps'), b(2, '16:00', '20:00', 'ps')], 'ps'), 120);
+    assert.equal(N.haftalikDakika([{ day: 1, allDay: true, neden: 'ps' }], 'ps'), 480);
+    assert.equal(N.denetle('Ali', [...aksam, b(1, '09:00', '14:00', 'ozel')], []).asimlar[0].k, 'ozel');
+    assert.equal(N.denetle('Ali', [b(1, '18:00', '20:00')], []).eksik, true, 'neden akşam da zorunlu');
 });

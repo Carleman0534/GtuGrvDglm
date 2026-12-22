@@ -74,13 +74,17 @@
         });
     }
 
-    /** Kişinin bir nedene ayırdığı haftalık dakika (aynı gün çakışan süre bir kez) */
+    // Saat sınırları yalnızca bu aralığa düşen süreyi sayar; dışındaki saatler serbesttir
+    const SINIR_PENCERE = [9 * 60, 17 * 60];
+
+    /** Kişinin bir nedene ayırdığı, sınıra sayılan haftalık dakika (09:00–17:00; aynı gün çakışan süre bir kez) */
     function haftalikDakika(liste, neden) {
         const gunler = {};
         (liste || []).filter(c => haftalikMi(c) && c.neden === neden).forEach(c => {
             const g = String(c.day);
-            const [p, q] = aralik(c);
-            gunler[g] = cikar(gunler[g] || [], [p, q]).concat([[p, q]]);
+            const [b, e] = aralik(c);
+            const p = Math.max(b, SINIR_PENCERE[0]), q = Math.min(e, SINIR_PENCERE[1]);
+            if (q > p) gunler[g] = cikar(gunler[g] || [], [p, q]).concat([[p, q]]);
         });
         return Object.values(gunler).reduce((t, l) => t + l.reduce((s, [b, e]) => s + Math.max(0, e - b), 0), 0);
     }
@@ -122,7 +126,7 @@
         const r = denetle(kisiAdi, [...eski, kisit], eski);
         if (r.eksik) { alert('Haftalık tekrarlayan kısıt için neden seçin: PS, lisansüstü ders, danışman görüşmesi ya da Özel. Diğer nedenler özel tarih olarak girilir.'); return false; }
         if (!r.asimlar.length) return true;
-        return confirm(`⚠️ Haftalık sınır aşılıyor\n\n${r.asimlar.map(a => `${a.ad}: ${String(a.saat).replace('.', ',')} sa (sınır ${a.sinir} sa)`).join('\n')}\n\nYine de eklensin mi?`);
+        return confirm(`⚠️ Haftalık sınır aşılıyor\n\n${r.asimlar.map(a => `${a.ad}: ${String(a.saat).replace('.', ',')} sa (sınır ${a.sinir} sa, 09:00–17:00 arası)`).join('\n')}\n\nYine de eklensin mi?`);
     }
     /** Kısıt listelerinden kategori dağılımı: [{ k, ad, simge, adet, kisi }] (adet çoktan aza; belirtilmemiş sonda) */
     function dagilim(listeler) {
