@@ -111,7 +111,7 @@
          * Sınav dışı görevler analize katılmaz.
          */
         analyzeHistoricalTerms: function(examsList, currentTermKey) {
-            const rawExams = examsList || (typeof DB !== 'undefined' ? DB.exams : []) || [];
+            const rawExams = examsList || (typeof DB !== 'undefined' ? puanSinavlari(DB) : []) || [];
             // SADECE GERÇEK SINAVLARI DİKKATE AL (Sınav dışı görevleri tamamen filtrele)
             const exams = rawExams.filter(e => !this.isNonExamTask(e));
             const termsMap = {};
@@ -302,7 +302,7 @@
         calculateForecastData: function() {
             const db = typeof DB !== 'undefined' ? DB : (window.DB || {});
             const staffList = (db.staff || []);
-            const examsList = (db.exams || []);
+            const examsList = puanSinavlari(db);
 
             // Sınav gözetmenlikleri ile sınav dışı görevleri havuz bazında ayır
             const examDutiesOnly = examsList.filter(e => !this.isNonExamTask(e));

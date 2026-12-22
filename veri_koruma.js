@@ -34,7 +34,7 @@
     // Uygulama sürümü: index.html'deki dosyalar değişip eski sekmelerin kayıt yapması istenmediğinde artırılır.
     // Her kayıtta _surum ve _surumRev (= _rev) yazılır. Eski sürümler _rev'i artırıp _surumRev'i eski
     // bıraktığı için Firebase kuralı onların kaydını reddedebilir.
-    const SURUM = 121;
+    const SURUM = 123;
     const SURUM_YENILEME_KEY = 'gozetmenlik_surum_yenileme';
 
     let _base = null;            // Sunucudan en son okunan / yazılan ham veri
@@ -249,7 +249,11 @@
     function shrinkProblem(remote, next) {
         if (!isPlainObj(remote)) return null;
         for (const k of ['exams', 'staff', 'requests']) {
-            const before = (remote[k] || []).length;
+            let before = (remote[k] || []).length;
+            if (k === 'exams' && Array.isArray(next.sinavArsivi)) {   // arşivlenen sınav kayıp değildir
+                const arsivde = new Set(next.sinavArsivi.filter(Boolean).map(a => String(a.id)));
+                before = (remote.exams || []).filter(e => e && !arsivde.has(String(e.id))).length;
+            }
             const after = (next[k] || []).length;
             if (before >= SHRINK_MIN_COUNT && after < before * SHRINK_RATIO) {
                 return { key: k, before, after };

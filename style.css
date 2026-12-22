@@ -7486,3 +7486,12 @@ body:not(.dark-theme) .kt-plan th { background: #f1f5f9; }
 .cop-satir button { flex-shrink: 0; white-space: nowrap; }
 .cop-bos { padding: 1.5rem 0; text-align: center; opacity: 0.8; }
 @media (max-width: 560px) { .cop-satir { flex-direction: column; align-items: stretch; } }
+
+/* Geçmiş sınavları arşivleme penceresi */
+.arsiv-adim { margin: 1rem 0 0; padding-left: 1.4rem; display: grid; gap: 1rem; }
+.arsiv-adim small { display: block; margin-top: 0.3rem; opacity: 0.75; }
+.arsiv-adim label { cursor: pointer; }
+.arsiv-adim button:disabled { opacity: 0.45; cursor: not-allowed; }
+.arsiv-not { margin-top: 0.75rem; font-size: 0.9rem; opacity: 0.85; }
+.arsiv-tarih { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }
+.arsiv-tarih input { width: auto; }

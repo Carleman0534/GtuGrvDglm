@@ -171,6 +171,47 @@ function shouldCountAsNonExam(exam) {
     return examDate >= NON_EXAM_SPLIT_DATE;
 }
 
+/**
+ * ARŞİVLENMİŞ SINAVLAR (DB.sinavArsivi)
+ * Bilgisayara indirilip sistemden kaldırılan geçmiş sınavların yalnızca puan hesabına yeten özeti.
+ * Listelerde görünmez; puan ve istatistik hesapları DB.exams yerine puanSinavlari() kullanır.
+ * Aynı sınav DB.exams'ta da varsa (geri alma, yedek) özet sayılmaz: puan iki kez yazılmaz.
+ */
+const _arsivAcik = new WeakMap();
+function arsivOzeti(ex) {
+    const pids = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
+    const o = { id: ex.id, n: ex.name || '', d: ex.date, t: ex.time, s: parseFloat(ex.duration) || 60, y: ex.type || '', u: ex.score, k: ex.katsayi, p: pids };
+    if (ex.actualDuration && String(ex.actualDuration) !== String(ex.duration)) o.g = ex.actualDuration;
+    if (ex.isNonExam) o.x = 1;
+    const sureler = {};
+    Object.keys(ex).forEach(a => {
+        const m = /^gozetmenSuresi_(.+)$/.exec(a);
+        if (m && ex[a] && parseInt(ex[a].sure, 10) > 0) sureler[m[1]] = ex[a].saat ? [ex[a].sure, ex[a].saat] : [ex[a].sure];
+    });
+    // Kimlikler harfli önekle: Firebase sayı anahtarlı nesneleri diziye çevirebiliyor
+    if (Object.keys(sureler).length) o.z = Object.fromEntries(Object.entries(sureler).map(([p, v]) => ['p' + p, v]));
+    return o;
+}
+function arsivOzetiniAc(o) {
+    const p = Array.isArray(o.p) ? o.p : [];
+    const ex = { id: o.id, name: o.n || 'Arşivlenmiş görev', date: o.d, time: o.t, duration: o.s, type: o.y || '', score: o.u, katsayi: o.k,
+        proctorIds: p, proctorId: p.length ? p[0] : null, isNonExam: !!o.x, isDraft: false, durationConfirmed: true, arsivli: true };
+    if (o.g) ex.actualDuration = o.g;
+    Object.entries(o.z || {}).forEach(([a, v]) => { ex['gozetmenSuresi_' + a.slice(1)] = v[1] ? { sure: v[0], saat: v[1] } : { sure: v[0] }; });
+    return ex;
+}
+function puanSinavlari(db) {
+    const d = db || DB;
+    const canli = (d && d.exams) || [];
+    const ozet = d && d.sinavArsivi;
+    if (!Array.isArray(ozet) || !ozet.length) return canli;
+    let acik = _arsivAcik.get(ozet);
+    if (!acik || acik.length !== ozet.length) { acik = ozet.filter(Boolean).map(arsivOzetiniAc); _arsivAcik.set(ozet, acik); }
+    const varOlan = new Set(canli.filter(Boolean).map(e => String(e.id)));
+    return acik.filter(e => !varOlan.has(String(e.id))).concat(canli);
+}
+if (typeof window !== 'undefined') Object.assign(window, { arsivOzeti, puanSinavlari });
+
 const GLOBAL_LIMITS = {
     MIN_TASKS: 0,
     MAX_TASKS: 6
@@ -1511,7 +1552,7 @@ const _slotOnbellek = { key: null, value: null };
 /** Mesai içinde sık kullanılan sınav başlangıç saatleri (dakika, artan) */
 function sinavBaslangicSlotlari() {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
-    const exams = (db && Array.isArray(db.exams)) ? db.exams : [];
+    const exams = (db && Array.isArray(db.exams)) ? puanSinavlari(db) : [];
     const key = exams.length;
     if (_slotOnbellek.key === key && _slotOnbellek.value) return _slotOnbellek.value;
     // Mesai başından biraz önce (08:00) başlayan sınavlar da mesaiye taşabildiği için sayılır
@@ -2430,7 +2471,7 @@ function validateDatabaseIntegrity(targetDB = null) {
         computedTasks[String(s.id)] = 0;
     });
 
-    db.exams.forEach(ex => {
+    puanSinavlari(db).forEach(ex => {
         const score = parseFloat(ex.score) || 0;
         const isNon = shouldCountAsNonExam(ex);
         if (!isNon) {
@@ -2703,7 +2744,7 @@ function isProctorTrulyFree(staffId, date, time, duration, ignoreExamId = null, 
 
     // 4. Sınav Dışı Görev Tekrarı Kısıtı
     if (isNonExam && examName) {
-        const hasSameNonExam = DB.exams.some(ex => {
+        const hasSameNonExam = puanSinavlari().some(ex => {
             if (ignoreExamId && String(ex.id) === String(ignoreExamId)) return false;
             if (!shouldCountAsNonExam(ex)) return false;
             if (ex.name !== examName) return false;
@@ -4843,7 +4884,7 @@ function getDetailedStats() {
         };
 
         // Bu personelin görevlerini bul ve kategorize et
-        DB.exams.forEach(ex => {
+        puanSinavlari().forEach(ex => {
             const pIds = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
             if (pIds.includes(staff.id)) {
                 // Tarih formatını güvenli hale getir
@@ -5228,7 +5269,7 @@ function computeTimeScoreStats(opts = {}) {
     // gösterilir; sıralamadaki puanla farkı "eski sınav dışı" olarak ayrıca verilir.
     const eskiSinavDisi = (ex) => !shouldCountAsNonExam(ex) && (ex.isNonExam || ex.type === 'Diğer' || ex.type === 'Tercih Günü')
         && new Date(...String(ex.date).split('-').map((v, i) => i === 1 ? v - 1 : +v)) < NON_EXAM_SPLIT_DATE;
-    (dbObj.exams || []).forEach(ex => {
+    puanSinavlari(dbObj).forEach(ex => {
         if (!ex || !ex.date || !ex.time) return;
         if (curTerm && termOf(ex.date) !== curTerm) return;
         if (opts.ay && String(ex.date).slice(0, 7) !== opts.ay) return;   // ay seçimi: 'YYYY-AA' (Puan Karnem ile aynı: sınav tarihine göre)
@@ -5420,7 +5461,7 @@ function recalculateAllScores() {
     });
 
     // 2) Her sınavı yeni 17:00 parçalı formüle göre hesapla
-    dbObj.exams.forEach(ex => {
+    puanSinavlari(dbObj).forEach(ex => {
         const examDate = getSafeDate(ex.date, ex.time);
         if (isNaN(examDate.getTime())) return;
 

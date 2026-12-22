@@ -598,7 +598,7 @@ window.renderScorecard = function() {
     try { renderScorecardZamanOzeti(myStaffId); } catch (e) { console.warn('Görev zamanı özeti:', e); }
 
     // Personelin görevli olduğu tüm sinav ve görevleri topla
-    const myExams = DB.exams.filter(e => {
+    const myExams = puanSinavlari().filter(e => {
         if (typeof isStaffProctorById === 'function') {
             return isStaffProctorById(e, myStaffId);
         }
@@ -1122,7 +1122,7 @@ window.renderDekanlikReportData = function() {
 
     const filterType = document.getElementById('dekanlik-report-type-filter')?.value || 'all';
 
-    let filteredExams = (DB.exams || []).slice();
+    let filteredExams = puanSinavlari().slice();
     if (filterType !== 'all') {
         filteredExams = filteredExams.filter(e => {
             const t = (e.type || '').toLowerCase();
@@ -1198,7 +1198,7 @@ window.renderDekanlikReportData = function() {
 
 window.exportDekanlikReportExcel = function() {
     const filterType = document.getElementById('dekanlik-report-type-filter')?.value || 'all';
-    let filteredExams = (DB.exams || []).slice();
+    let filteredExams = puanSinavlari().slice();
     if (filterType !== 'all') {
         filteredExams = filteredExams.filter(e => (e.type || '').toLowerCase().includes(filterType));
     }
@@ -1293,7 +1293,7 @@ window.exportDekanlikReportExcel = function() {
 
 window.printDekanlikReportPDF = function() {
     const filterType = document.getElementById('dekanlik-report-type-filter')?.value || 'all';
-    let filteredExams = (DB.exams || []).slice();
+    let filteredExams = puanSinavlari().slice();
     if (filterType !== 'all') {
         filteredExams = filteredExams.filter(e => (e.type || '').toLowerCase().includes(filterType));
     }

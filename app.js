@@ -2639,7 +2639,7 @@ function renderDashboard() {
         stats[s.id] = { hiG: 0, hiA: 0, hsG: 0, hsA: 0, total: 0 };
     });
 
-    DB.exams.forEach(ex => {
+    puanSinavlari().forEach(ex => {
         const pIds = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
         pIds.forEach(pid => {
             if (!stats[pid]) return;
@@ -8491,7 +8491,7 @@ function updateProfileDashboard(staffId) {
 
     // 2. Dönemlik Sınav Gözetmenliği Yükü & Süresi (Yalnızca Sınav Gözetmenlikleri)
     const isNonExamFn = (e) => (typeof shouldCountAsNonExam === 'function' ? shouldCountAsNonExam(e) : !!e.isNonExam);
-    const allDuties = (DB.exams || []).filter(e => isStaffProctorById(e, staffId));
+    const allDuties = puanSinavlari().filter(e => isStaffProctorById(e, staffId));
     const myExams = allDuties.filter(e => !isNonExamFn(e));
     const myNonExams = allDuties.filter(e => isNonExamFn(e));
 
@@ -9484,7 +9484,7 @@ function getExamHistoricalDurationStats(examName, currentExamId = null) {
     const pastRecords = [];
     const seenSlots = new Set();
 
-    DB.exams.forEach(e => {
+    puanSinavlari().forEach(e => {
         if (currentExamId && String(e.id) === String(currentExamId)) return;
         const eClean = cleanCourseName(e.name);
         if (eClean === targetClean) {
@@ -9514,7 +9514,7 @@ function getExamHistoricalDurationStats(examName, currentExamId = null) {
         const prefixMatch = examName.match(/^([A-Za-zÇĞİÖŞÜçğıöşü]{3,5})/i);
         if (prefixMatch) {
             const prefix = prefixMatch[1].toLowerCase();
-            DB.exams.forEach(e => {
+            puanSinavlari().forEach(e => {
                 if (currentExamId && String(e.id) === String(currentExamId)) return;
                 const ePrefixMatch = (e.name || '').match(/^([A-Za-zÇĞİÖŞÜçğıöşü]{3,5})/i);
                 if (ePrefixMatch && ePrefixMatch[1].toLowerCase() === prefix) {
@@ -10685,11 +10685,11 @@ function getCourseFullExamHistory(courseName) {
     const targetClean = cleanCourseName(courseName);
     if (!targetClean) return { sessions: [], stats: null };
 
-    let matchedExams = DB.exams.filter(e => cleanCourseName(e.name) === targetClean);
+    let matchedExams = puanSinavlari().filter(e => cleanCourseName(e.name) === targetClean);
     if (matchedExams.length === 0) {
         const prefix = targetClean.split(/[\s-]+/)[0];
         if (prefix && prefix.length >= 3) {
-            matchedExams = DB.exams.filter(e => {
+            matchedExams = puanSinavlari().filter(e => {
                 const ec = cleanCourseName(e.name);
                 return ec.startsWith(prefix) || (e.courseCode && e.courseCode.toLowerCase().startsWith(prefix));
             });
@@ -10890,7 +10890,7 @@ window.openCourseHistoryArchiveModal = function(initialCourseName = null) {
     };
 
     const courseMap = new Map();
-    DB.exams.forEach(e => {
+    puanSinavlari().forEach(e => {
         const c = cleanCourseName(e.name);
         if (c) {
             courseMap.set(c.toLowerCase(), c);
@@ -13967,9 +13967,9 @@ function findHistoricalExamDuration(code, name) {
         .trim();
 
     // 1. Sistemde daha önce kayıtlı / geçmiş sınavlar (DB.exams)
-    if (typeof DB !== 'undefined' && Array.isArray(DB.exams) && DB.exams.length > 0) {
+    if (typeof DB !== 'undefined' && Array.isArray(DB.exams) && puanSinavlari().length > 0) {
         if (cleanCode) {
-            const matchCode = DB.exams.find(e => {
+            const matchCode = puanSinavlari().find(e => {
                 if (!e.duration || e.duration <= 0) return false;
                 const eCode = (e.code || (e.name ? e.name.split(' - ')[0] : '')).toUpperCase().replace(/[\s\-_]/g, '');
                 return eCode === cleanCode;
@@ -13978,7 +13978,7 @@ function findHistoricalExamDuration(code, name) {
         }
 
         if (cleanName) {
-            const matchName = DB.exams.find(e => {
+            const matchName = puanSinavlari().find(e => {
                 if (!e.duration || e.duration <= 0) return false;
                 const eName = (e.title || e.name || '').toLowerCase()
                     .replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c')
@@ -14285,7 +14285,7 @@ function gecmisGozetmenSayisi(code) {
         const ad = temiz(e.name);
         return ad.startsWith(hedef) && !/\d/.test(ad.charAt(hedef.length));
     };
-    const eslesen = DB.exams
+    const eslesen = puanSinavlari()
         .filter(e => ayniDers(e) && sayi(e) > 0)
         .sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
     return eslesen.length ? sayi(eslesen[0]) : 0;
@@ -15488,7 +15488,7 @@ window.generateDonemlikTaslak = function() {
 
     // Her ders için geçmiş döneme bakarak gün+saat deseni bul, yoksa haftalik dağit
     selectedCourses.forEach((courseName, courseIdx) => {
-        const pastExams = DB.exams.filter(e => e.name === courseName).sort((a,b) => a.date.localeCompare(b.date));
+        const pastExams = puanSinavlari().filter(e => e.name === courseName).sort((a,b) => a.date.localeCompare(b.date));
 
         // Geçmiş deseni: gün haftasi (0=Pazar .. 6=Cumartesi) ve saat
         let prefDay  = (courseIdx % 5) + 1; // Pazartesi-Cuma arasi dağit
@@ -15918,7 +15918,7 @@ window.showStaffReportModal = (id) => {
     
     // Bağimsiz helper fonksiyonu: isStaffProctorById'ye erişilememesine karşi
     const sid = String(staff.id);
-    const duties = DB.exams.filter(ex => {
+    const duties = puanSinavlari().filter(ex => {
         if (!ex || !sid) return false;
         if (String(ex.proctorId) === sid) return true;
         if (Array.isArray(ex.proctorIds) && ex.proctorIds.map(String).includes(sid)) return true;

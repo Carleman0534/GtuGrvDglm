@@ -342,7 +342,7 @@
         let term = null;
         try { if (window.FinalForecastEngine && FinalForecastEngine.getAcademicTerm) term = (d) => FinalForecastEngine.getAcademicTerm(d).key; } catch (e) {}
         const curTerm = term ? term(ex.date) : null;
-        const zorCount = (s) => (DB.exams || []).filter(e => e && proctorsOf(e).includes(S(s.id)) && isNonExamTask(e) === nonExam
+        const zorCount = (s) => puanSinavlari(DB).filter(e => e && proctorsOf(e).includes(S(s.id)) && isNonExamTask(e) === nonExam
             && (parseFloat(e.katsayi) || 1) >= 1.5 && (!term || term(e.date) === curTerm)).length;
 
         return {

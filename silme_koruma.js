@@ -82,9 +82,11 @@
         // Sınavlar: izinliyse çöp kutusuna, değilse yerine
         const kalan = new Set(dizi(yeni.exams).map(e => String(e.id)));
         const cope = [];
+        // Arşivlenen sınav silinmiş sayılmaz: puan özeti yeni.sinavArsivi'nde durur, ayrıntısı indirilen dosyadadır
+        const arsivde = new Set(dizi(yeni.sinavArsivi).map(a => String(a.id)));
         dizi(uzak.exams).forEach(e => {
             const id = String(e.id);
-            if (kalan.has(id)) return;
+            if (kalan.has(id) || arsivde.has(id)) return;
             if (izin.hepsi || izin.sinav[id]) { cope.push({ id: e.id, t: new Date(now).toISOString(), kim: s.kim || '', veri: kopya(e) }); return; }
             if (!Array.isArray(yeni.exams)) yeni.exams = [];
             yeni.exams.push(kopya(e));
