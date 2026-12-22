@@ -351,3 +351,56 @@ test('Planlama haritası: girilmemiş sınav için gün × saat müsait sayısı
     assert.equal(app.run('KisitTakvimi._durum.risk.tarih'), '2026-12-23');
     assert.match(govde.innerHTML, /kt-plan-h [^"]* secili/, 'seçili hücre işaretli');
 });
+
+test('Haftalık neden kuralları: zorunlu seçim, PS 6 / lisansüstü 12 / danışman 10 saat, istisnalar, gizli sınır', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8');
+    const w = {};
+    new Function('window', src)(w);
+    const N = w.KisitNeden;
+    const b = (day, start, end, neden) => ({ day, start, end, neden });
+    assert.equal(N.denetle('Ali', [b(1, '09:00', '11:00')], []).eksik, true, 'nedensiz yeni kısıt');
+    assert.equal(N.denetle('Ali', [b(1, '09:00', '11:00', 'ders')], []).eksik, true, 'genel "Ders" haftalıkta seçilemez');
+    assert.equal(N.denetle('Ali', [b(1, '09:00', '11:00')], [b(1, '09:00', '11:00')]).eksik, false, 'eski nedensiz kayıt kalır');
+    assert.equal(N.denetle('Ali', [b(1, '09:00', '15:00', 'ps')], []).asimlar.length, 0);
+    assert.equal(N.denetle('Ali', [b(1, '09:00', '15:00', 'ps'), b(2, '09:00', '10:00', 'ps')], []).asimlar[0].k, 'ps');
+    const lu = [b(1, '09:00', '17:00', 'lisansustu'), b(2, '09:00', '14:00', 'lisansustu')];
+    assert.equal(N.denetle('Arş. Gör. Ali', lu, []).asimlar.length, 1);
+    assert.equal(N.denetle('Arş. Gör. Serdal ÇÖMLEKCİ', lu, []).asimlar.length, 0);
+    assert.equal(N.denetle('Arş. Gör. Aysel ŞAHİN', lu, []).asimlar.length, 0);
+    const da = [b(1, '08:00', '18:00', 'danisman'), b(2, '09:00', '10:00', 'danisman')];
+    assert.equal(N.denetle('Ali', da, []).asimlar[0].k, 'danisman');
+    assert.doesNotMatch(N.kisiUyarisi('Ali', da, []), /\d|Serdal|Aysel/, 'iletide sayı / istisna yok');
+    // Bitişik yeni blok eski nedeni ezmez
+    const r = N.haftalikUygula([b(1, '09:00', '11:00', 'ps')], [{ day: 1, start: '09:00', end: '13:00', neden: undefined }].map(x => ({ day: x.day, start: x.start, end: x.end })), 'yok');
+    assert.deepEqual(r.map(x => [x.start, x.end, x.neden || '']), [['09:00', '11:00', 'ps'], ['11:00', '13:00', '']]);
+});
+
+test('"Özel" nedeni: haftalık en fazla 4 saat, herkes için', () => {
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8'))(w);
+    const N = w.KisitNeden;
+    const b = (day, start, end) => ({ day, start, end, neden: 'ozel' });
+    assert.equal(N.haftalikNedenMi('ozel'), true);
+    assert.equal(N.denetle('Ali', [b(1, '09:00', '13:00')], []).asimlar.length, 0);
+    assert.equal(N.denetle('Arş. Gör. Ömer DEMİR', [b(1, '09:00', '13:00'), b(2, '09:00', '10:00')], []).asimlar[0].k, 'ozel');
+});
+
+test('"Diğer" haftalık kısıtta seçilemez; eski "Diğer" kaydı kalır, tarihli kısıtta seçilebilir', () => {
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8'))(w);
+    const N = w.KisitNeden;
+    const eski = [{ day: 1, start: '09:00', end: '10:00', neden: 'diger' }];
+    assert.equal(N.haftalikNedenMi('diger'), false);
+    assert.equal(N.denetle('Ali', [{ day: 2, start: '09:00', end: '10:00', neden: 'diger' }], []).eksik, true);
+    assert.equal(N.denetle('Ali', eski, eski).eksik, false);
+    assert.equal(N.denetle('Ali', [{ date: '2027-03-01', neden: 'diger' }], []).eksik, false);
+    assert.equal(N.etiket('diger'), '✏️ Diğer');
+});
+
+test('Haftalıkta yalnızca PS, lisansüstü, danışman ve Özel seçilebilir', () => {
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8'))(w);
+    const N = w.KisitNeden;
+    assert.deepEqual(N.KATEGORILER.filter(x => N.haftalikNedenMi(x.k)).map(x => x.k).sort(), ['danisman', 'lisansustu', 'ozel', 'ps']);
+    ['izin', 'rapor', 'konferans', 'gorev'].forEach(k => assert.equal(N.denetle('Ali', [{ day: 1, start: '09:00', end: '10:00', neden: k }], []).eksik, true, k));
+});

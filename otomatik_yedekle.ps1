@@ -7,7 +7,7 @@ if (-not (Test-Path $backupDir)) {
     New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
 }
 
-$apiUrl = "https://gtumath-db-default-rtdb.europe-west1.firebasedatabase.app/gizli_yol_gtu_admin_data.json"
+$apiUrl = "https://gtugztmnlk-default-rtdb.europe-west1.firebasedatabase.app/gizli_yol_gtu_admin_data.json"
 $timestamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
 $outputFile = Join-Path $backupDir "Gozetmenlik_Yedek_$timestamp.json"
 

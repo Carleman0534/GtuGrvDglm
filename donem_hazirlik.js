@@ -302,6 +302,42 @@
         return lines.join('\n');
     }
 
+    /**
+     * Lisansüstü ders tahmini: kişinin "Lisansüstü dersim var" nedenli haftalık kısıtları, yüklenen ders
+     * programındaki 500+ kodlu derslerle gün ve saat olarak karşılaştırılır. Dersin haftalık süresinin
+     * en az yarısını kapsayan dersler aday sayılır. Kesin bilgi değildir.
+     * @returns Array<{ ad, saat, adaylar: Array<{ ders, oran }> }>
+     */
+    function lisansustuTahmini(db, today) {
+        const t = today || todayISO();
+        const dk = (s) => { const m = String(s || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
+        const dersler = new Map();
+        ((db && db.weeklyRoomBlocks) || []).forEach(w => {
+            const m = String((w && w.title) || '').match(/([A-ZÇĞİÖŞÜ]{2,5})\s*-?\s*([5-9]\d{2})(?!\d)/);
+            if (!m || (w.validTo && w.validTo < t)) return;
+            const b = dk(w.startTime), e = dk(w.endTime);
+            if (!(e > b)) return;
+            const kod = `${m[1]} ${m[2]}`;
+            const d = dersler.get(kod) || { ad: String(w.title).replace(/\s*\(\d\. sınıf\)$/, ''), saatler: new Map() };
+            d.saatler.set(`${Number(w.dayOfWeek) % 7}|${b}|${e}`, { gun: Number(w.dayOfWeek) % 7, b, e });
+            dersler.set(kod, d);
+        });
+        return Object.keys((db && db.constraints) || {}).sort((a, b) => a.localeCompare(b, 'tr')).map(ad => {
+            const kisit = (db.constraints[ad] || []).filter(c => c && c.neden === 'lisansustu' && c.day !== undefined && c.day !== '')
+                .map(c => ({ gun: Number(c.day) % 7, b: c.allDay ? 0 : (dk(c.start) || 0), e: c.allDay ? 1440 : (dk(c.end) || 1440) }));
+            if (!kisit.length) return null;
+            const adaylar = [...dersler.values()].map(d => {
+                let toplam = 0, kapsanan = 0;
+                d.saatler.forEach(s => {
+                    toplam += s.e - s.b;
+                    kapsanan += Math.min(s.e - s.b, kisit.filter(c => c.gun === s.gun).reduce((x, c) => x + Math.max(0, Math.min(c.e, s.e) - Math.max(c.b, s.b)), 0));
+                });
+                return { ders: d.ad, oran: Math.round(kapsanan / toplam * 100) };
+            }).filter(a => a.oran >= 50).sort((a, b) => b.oran - a.oran || a.ders.localeCompare(b.ders, 'tr'));
+            return { ad, saat: Math.round(kisit.reduce((x, c) => x + (c.e - c.b), 0) / 6) / 10, adaylar };
+        }).filter(Boolean);
+    }
+
     // ------------------------------------------------------------------ Tarayıcı UI
     function ui() {
         if (typeof document === 'undefined') return;
@@ -335,6 +371,12 @@
             if (!map.size) return '<p class="cp-sub-text">Henüz ders programı yok.</p>';
             return `<div class="table-container"><table><thead><tr><th>Bölüm</th><th>Ders bloğu</th><th>Dönem</th><th></th></tr></thead><tbody>${[...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'tr')).map(([k, e]) => `<tr><td>${esc(k)}</td><td>${e.n}</td><td>${esc([...e.terms].join(', ') || '—')}</td><td><button type="button" class="btn-secondary" onclick="DonemHazirlik.deleteDept(decodeURIComponent('${encodeURIComponent(k)}'))">🗑️ Sil</button></td></tr>`).join('')}</tbody></table></div>`;
         }
+        function tahminHtml(db) {
+            const l = lisansustuTahmini(db);
+            if (!l.length) return '<p class="cp-sub-text">Henüz "Lisansüstü dersim var" nedenli haftalık kısıt yok.</p>';
+            return `<div class="table-container"><table><thead><tr><th>Kişi</th><th>Haftalık saat</th><th>Tahmini ders(ler)</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(x.ad)}</td><td>${String(x.saat).replace('.', ',')}</td><td>${x.adaylar.map(a => `${esc(a.ders)} <span class="cp-sub-text">(%${a.oran} uyum)</span>`).join('<br>') || '<span class="cp-sub-text">Programda eşleşen ders yok</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+        }
+
         function render() {
             const sec = document.getElementById('section-term-prep');
             const db = getDB();
@@ -432,6 +474,11 @@
                         <div style="display:flex; justify-content:flex-end; margin-top:0.5rem;"><button type="button" class="btn-primary" onclick="DonemHazirlik.addManualCourse()">➕ Ekle</button></div>
                         <p class="cp-sub-text">Geçerlilik: yukarıdaki ders dönemi tarihleri kullanılır (girilmemişse tarihsiz kalır).</p>
                     </details>
+                </div>
+                <div class="cp-card" style="margin-top:1rem;">
+                    <h3>🎒 Lisansüstü Ders Tahmini</h3>
+                    <p class="cp-sub-text">Kısıt saatleri, yüklediğiniz ders programındaki 500 ve üzeri kodlu derslerle karşılaştırılır. Tahmindir, kesin kayıt değildir.</p>
+                    ${tahminHtml(db)}
                 </div>
                 ${groupsHtml}`;
             if (root.DersProgramiOkuyucu && typeof root.DersProgramiOkuyucu.panelCiz === 'function') root.DersProgramiOkuyucu.panelCiz('tp-pdf-okuyucu');
@@ -565,5 +612,5 @@
     }
 
     const browserApi = ui() || {};
-    return Object.assign({ MANUAL_ITEMS, GROUPS, AKADEMIK_TAKVIM, suggestTerm, applyAcademicTerm, runChecks, toTextReport }, browserApi);
+    return Object.assign({ MANUAL_ITEMS, GROUPS, AKADEMIK_TAKVIM, suggestTerm, applyAcademicTerm, lisansustuTahmini, runChecks, toTextReport }, browserApi);
 });

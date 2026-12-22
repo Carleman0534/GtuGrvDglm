@@ -143,3 +143,28 @@ test('Arayüz bağlantıları: geçmiş kaydı, dondurma, dönem damgası ve tat
     assert.match(rap, /kisitDegisikligiKaydet\(t\.ad, DB\.constraints\[t\.ad\]/);
     assert.match(html, /onclick="openResmiTatiller\(\)"/);
 });
+
+test('Dönem bitince haftalık ders kısıtları kalkar; izin vb. ve yeni döneme girilen kalır', () => {
+    const { app, ad } = app0(fx => {
+        fx.constraints = { [fx.staff[0].name]: [
+            { day: 1, start: '09:00', end: '11:00', donem: '2026-2027-guz' },
+            { day: 2, start: '09:00', end: '11:00', donem: '2026-2027-guz', neden: 'ders' },
+            { day: 3, start: '09:00', end: '11:00', donem: '2026-2027-guz', neden: 'izin' },
+            { day: 4, start: '09:00', end: '11:00', donem: '2026-2027-bahar' }
+        ] };
+    });
+    app.raw(`globalThis.DonemHazirlik = window.DonemHazirlik = { AKADEMIK_TAKVIM: require === undefined ? null : null };`.replace('require === undefined ? null : null', JSON.stringify(require(path.join(ROOT, 'donem_hazirlik.js')).AKADEMIK_TAKVIM)));
+    const A = JSON.stringify(ad);
+    assert.equal(app.run(`donemiBitenDersKisitlariniKaldir(new Date(2026, 11, 24, 12))`), 0, '24 Aralık: dersler sürüyor');
+    assert.equal(app.run(`dersKisitiGecersizMi({ day: 1, donem: '2026-2027-guz' }, '2027-01-04')`), true, 'final haftasında yok sayılır');
+    assert.equal(app.run(`dersKisitiGecersizMi({ day: 1, donem: '2026-2027-guz' }, '2026-12-21')`), false);
+    assert.equal(app.run(`dersKisitiGecersizMi({ day: 1, donem: '2026-2027-guz', neden: 'izin' }, '2027-01-04')`), false);
+    assert.equal(app.run(`isAvailable(${A}, '2027-01-04', '09:30', 60)`), true, 'ocak finalinde güz pazartesi dersi engellemez');
+    assert.equal(app.run(`isAvailable(${A}, '2026-12-21', '09:30', 60)`), false);
+    assert.equal(app.run(`haftalikKisitDonemi(new Date(2026, 11, 24, 12))`), '2026-2027-guz');
+    assert.equal(app.run(`haftalikKisitDonemi(new Date(2027, 0, 5))`), '2026-2027-bahar', 'dersler bitince yeni giriş sonraki döneme');
+    assert.equal(app.run(`donemiBitenDersKisitlariniKaldir(new Date(2026, 11, 25, 9))`), 2);
+    assert.deepEqual(app.run(`DB.constraints[${A}].map(c => c.day)`), [3, 4]);
+    assert.equal(app.run(`DB.haftalikKisitArsivi[${A}].length`), 2, 'arşivde saklanır');
+    assert.equal(app.run(`donemiBitenDersKisitlariniKaldir(new Date(2026, 11, 25, 9))`), 0);
+});

@@ -2097,11 +2097,82 @@ function simdikiDonem(now) {
     return { key: `${yil}-${yil + 1}-${ad}`, ad: `${yil}-${yil + 1} ${ad}` };
 }
 
+const _yerelGun = (now) => { const d = now ? new Date(now) : new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** '2026-2027-guz' → sıralanabilir sayı; tanınmayan anahtar için null */
+function _donemSirasi(key) {
+    const m = String(key || '').toLocaleLowerCase('tr-TR').match(/^(\d{4})-\d{4}-(güz|guz|bahar|yaz)$/);
+    return m ? Number(m[1]) * 10 + ({ 'güz': 1, guz: 1, bahar: 2, yaz: 3 })[m[2]] : null;
+}
+/** Akademik takvimdeki dönem kaydı (yoksa null) */
+function _takvimDonemi(key) {
+    const g = (typeof window !== 'undefined' && window.DonemHazirlik) || (typeof globalThis !== 'undefined' && globalThis.DonemHazirlik) || null;
+    return ((g && g.AKADEMIK_TAKVIM && g.AKADEMIK_TAKVIM.terms) || []).find(x => x.id === key) || null;
+}
+/** Dönemin derslerinin son günü (akademik takvimdeki "Derslerin Sonu"); takvimde yoksa null */
+function donemDersBitisi(key) {
+    const t = _takvimDonemi(key);
+    return t ? t.dersSonu : null;
+}
+const _dersNedenliHaftalik = (c) => !!c && c.day !== undefined && c.day !== null && c.day !== '' && !!c.donem && (!c.neden || ['ders', 'egitim', 'ps', 'lisansustu'].includes(c.neden));
+/**
+ * Haftalık ders kısıtı bu sınav tarihinde yok sayılır mı? Kendi döneminin ders aralığı dışında
+ * (dersler başlamadan önce ya da son ders gününden itibaren) ders olmadığı için atamayı engellemez.
+ */
+function dersKisitiGecersizMi(c, tarih) {
+    if (!_dersNedenliHaftalik(c)) return false;
+    const t = _takvimDonemi(c.donem);
+    if (!t || !tarih) return false;
+    const gun = String(tarih).slice(0, 10);
+    return gun >= t.dersSonu || gun < t.academicFrom;
+}
+/** Şimdi girilen haftalık kısıt hangi döneme ait? Dersler bittiyse (ya da yazsa) sonraki dönem. */
+function haftalikKisitDonemi(now) {
+    const key = simdikiDonem(now).key;
+    const sira = _donemSirasi(key);
+    if (sira === null) return key;
+    const yil = Math.floor(sira / 10), tur = sira % 10;
+    const bitis = donemDersBitisi(key);
+    if (tur === 3) return `${yil + 1}-${yil + 2}-guz`;
+    if (!bitis || _yerelGun(now) < bitis) return key;
+    return tur === 1 ? `${yil}-${yil + 1}-bahar` : `${yil + 1}-${yil + 2}-guz`;
+}
+/** Ders kaynaklı haftalık kısıt mı ve döneminin dersleri bitti mi? İzin, sağlık, görev vb. nedenli olanlar kalır. */
+function donemiBitenDersKisitiMi(c, now) {
+    if (!_dersNedenliHaftalik(c)) return false;
+    const bitis = donemDersBitisi(c.donem);
+    if (bitis) return _yerelGun(now) >= bitis;
+    const eski = _donemSirasi(c.donem), simdi = _donemSirasi(simdikiDonem(now).key);
+    return eski !== null && simdi !== null && eski < simdi;
+}
+/**
+ * Dersleri biten dönemin haftalık ders kısıtlarını kaldırır (DB.haftalikKisitArsivi'nde saklanır);
+ * kaldırılan sayısını döndürür. Kayıt/ekran işi çağırana kalır.
+ */
+function donemiBitenDersKisitlariniKaldir(now) {
+    const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    if (!db || !db.constraints) return 0;
+    let sayi = 0;
+    Object.keys(db.constraints).forEach(ad => {
+        const liste = db.constraints[ad];
+        if (!Array.isArray(liste)) return;
+        const biten = liste.filter(c => donemiBitenDersKisitiMi(c, now));
+        if (!biten.length) return;
+        const kalan = liste.filter(c => !biten.includes(c));
+        if (typeof kisitDegisikligiKaydet === 'function') kisitDegisikligiKaydet(ad, liste, kalan, 'Dönem bitti: haftalık ders kısıtları otomatik kaldırıldı', 'Sistem');
+        db.constraints[ad] = kalan;
+        if (!db.haftalikKisitArsivi || typeof db.haftalikKisitArsivi !== 'object') db.haftalikKisitArsivi = {};
+        const arsivT = (now ? new Date(now) : new Date()).toISOString();
+        db.haftalikKisitArsivi[ad] = (db.haftalikKisitArsivi[ad] || []).concat(biten.map(c => Object.assign({}, c, { arsivT })));
+        sayi += biten.length;
+    });
+    return sayi;
+}
+
 /** Damgasız haftalık kısıtları bu dönemle damgalar (ilk geçiş). Değişen kişi sayısını döndürür. */
 function haftalikKisitlariDamgala(now) {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
     if (!db || !db.constraints) return 0;
-    const donem = simdikiDonem(now).key;
+    const donem = haftalikKisitDonemi(now);
     let sayi = 0;
     Object.keys(db.constraints).forEach(ad => {
         let degisti = false;
@@ -2117,7 +2188,7 @@ function haftalikKisitlariDamgala(now) {
 function eskiDonemHaftalik(ad, now) {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
     const donem = simdikiDonem(now).key;
-    return ((db.constraints || {})[ad] || []).filter(c => c && c.day !== undefined && c.day !== null && c.day !== '' && c.donem && c.donem !== donem);
+    return ((db.constraints || {})[ad] || []).filter(c => c && c.day !== undefined && c.day !== null && c.day !== '' && c.donem && c.donem !== donem && c.donem !== haftalikKisitDonemi(now));
 }
 
 // =====================================================================
@@ -2193,7 +2264,7 @@ function takvimTatilleriniEkle(akademikYil) {
 }
 if (typeof window !== 'undefined') {
     Object.assign(window, { kisitFarki, kisitDegisikligiKaydet, kisitGecmisi, kisitOkunur, kisitDondurmaDurumu, haftalikEklemeVarMi,
-        tarihDondurmaKapsamindaMi, simdikiDonem, haftalikKisitlariDamgala, eskiDonemHaftalik, resmiTatilMi, haftaSonuVeyaTatil, sabitTatilleriEkle,
+        tarihDondurmaKapsamindaMi, simdikiDonem, haftalikKisitDonemi, donemDersBitisi, dersKisitiGecersizMi, donemiBitenDersKisitlariniKaldir, haftalikKisitlariDamgala, eskiDonemHaftalik, resmiTatilMi, haftaSonuVeyaTatil, sabitTatilleriEkle,
         takvimTatilleriniEkle, GTU_TAKVIM_TATILLERI });
 }
 
@@ -2277,7 +2348,9 @@ function cleanExpiredConstraints(silent = true) {
     if (!window.DB || !DB.constraints) return 0;
     if (!silent && typeof confirm === 'function' && !confirm("Tarihi geçmiş tüm kısıtlar silinecek. Emin misiniz?")) return 0;
 
-    const deletedCount = zamaniGecmisKisitlariSil(new Date());
+    const tarihiGecen = zamaniGecmisKisitlariSil(new Date());
+    const donemBiten = donemiBitenDersKisitlariniKaldir(new Date());
+    const deletedCount = tarihiGecen + donemBiten;
     // Damgasız haftalık kısıtlara bu dönemi yaz (yalnızca alan eklenir; dönem değişince uyarı için)
     const damgalanan = haftalikKisitlariDamgala(new Date());
     if (damgalanan > 0 && deletedCount === 0 && typeof saveToLocalStorage === 'function') saveToLocalStorage();
@@ -2455,7 +2528,7 @@ function validateDatabaseIntegrity(targetDB = null) {
                 let isClash = false;
                 let constraintDesc = '';
 
-                if (c.day !== undefined && isCurrentOrFall && parseInt(c.day) === dayOfWeek) {
+                if (c.day !== undefined && isCurrentOrFall && parseInt(c.day) === dayOfWeek && !dersKisitiGecersizMi(c, ex.date)) {
                     const cs = c.start ? timeToMins(c.start) : 0;
                     const ce = c.end ? timeToMins(c.end) : 1440;
                     if (sMin < ce && eMin > cs) {
@@ -2639,6 +2712,7 @@ function isAvailable(staffName, dateStr, timeStr, duration) {
     const examEnd = examStart + (parseInt(duration, 10) || 60);
 
     for (const c of constraints) {
+        if (dersKisitiGecersizMi(c, isoDateStr)) continue;
         let isDayMatch = (c.day !== undefined && parseInt(c.day, 10) === dayOfWeek);
         
         let isDateMatch = false;

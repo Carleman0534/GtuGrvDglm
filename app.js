@@ -830,7 +830,7 @@ function startPeriodicSync() {
                 remoteData.classroomPlannerSettings = DB.classroomPlannerSettings;
             }
             // Derslik planlama / dönem hazırlık ek verileri: sunucuda yoksa yerel kopya korunur
-            ['buildingDistances', 'courseConflicts', 'courseEnrollments', 'termPrep'].forEach(k => {
+            ['buildingDistances', 'courseConflicts', 'courseEnrollments', 'termPrep', 'haftalikKisitArsivi'].forEach(k => {
                 if (remoteData[k] === undefined && DB[k] !== undefined) remoteData[k] = DB[k];
             });
 
@@ -2828,7 +2828,7 @@ function addConstraint() {
 
     if (type === 'day') {
         newConstraint.day = parseInt(document.getElementById('constraint-day').value);
-        newConstraint.donem = simdikiDonem().key;
+        newConstraint.donem = haftalikKisitDonemi();
     } else {
         newConstraint.date = document.getElementById('constraint-date').value;
         if (!newConstraint.date) { alert("Lütfen bir tarih seçin!"); return; }
@@ -2839,6 +2839,7 @@ function addConstraint() {
     { const asim = typeof kisitKotaAsimMetni === 'function' ? kisitKotaAsimMetni(staffName, newConstraint) : '';
       if (asim && !confirm(`⚠️ Kota aşılıyor\n\n${asim}\n\nKişi bunu kendisi ekleyemez. Yönetici olarak istisna tanıyıp yine de eklensin mi?`)) return; }
     if (!DB.constraints[staffName]) DB.constraints[staffName] = [];
+    if (window.KisitNeden && KisitNeden.yoneticiOnayi && !KisitNeden.yoneticiOnayi(staffName, newConstraint, DB.constraints[staffName])) return;
     kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [...DB.constraints[staffName], newConstraint], 'Yönetici: kısıt ekleme', 'Yönetici');
     DB.constraints[staffName].push(newConstraint);
 
@@ -5961,7 +5962,7 @@ window.saveStaffConstraintAdmin = async function() {
     if (type === 'weekly') {
         const day = parseInt(document.getElementById('admin-constraint-day')?.value || 1, 10);
         newConstraint.day = day;
-        newConstraint.donem = simdikiDonem().key;
+        newConstraint.donem = haftalikKisitDonemi();
     } else if (type === 'single_date') {
         const date = document.getElementById('admin-constraint-date')?.value;
         if (!date) {
@@ -5987,6 +5988,7 @@ window.saveStaffConstraintAdmin = async function() {
     // Kota aşımı: kişinin kendisi ekleyemez; yönetici istisna olarak ekleyebilir (onaylarsa)
     { const asim = typeof kisitKotaAsimMetni === 'function' ? kisitKotaAsimMetni(staffName, newConstraint) : '';
       if (asim && !confirm(`⚠️ Kota aşılıyor\n\n${asim}\n\nKişi bunu kendisi ekleyemez. Yönetici olarak istisna tanıyıp yine de eklensin mi?`)) return; }
+    if (window.KisitNeden && KisitNeden.yoneticiOnayi && !KisitNeden.yoneticiOnayi(staffName, newConstraint, DB.constraints[staffName])) return;
     kisitDegisikligiKaydet(staffName, DB.constraints[staffName], [...DB.constraints[staffName], newConstraint], 'Yönetici: kısıt ekleme', 'Yönetici');
     DB.constraints[staffName].push(newConstraint);
     saveToLocalStorage();
@@ -11776,9 +11778,13 @@ window.vcgSaveAll = async function() {
     // Izgara 08:00–18:30'u gösterir: dışında kalan haftalık kısıt parçaları (akşam vb.) korunur
     const izgaraDisi = izgaraDisiParcalar(oldConstraints, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]);
     // Haftalık kısıtlar kaydedildikleri dönemle damgalanır (dönem değişince "yenileyin" uyarısı için)
-    const donem = simdikiDonem().key;
+    const donem = haftalikKisitDonemi();
     let haftalik = [...izgaraDisi, ...vcgHaftalikKisitlar()].map(c => Object.assign({}, c, { donem }));
     if (window.KisitNeden) haftalik = KisitNeden.haftalikUygula(oldConstraints, haftalik, 'vcg-neden');   // neden: eskisi korunur, yeniye seçim
+
+    // Haftalık kısıtta neden zorunlu; PS / lisansüstü / danışman saat sınırları (kisit_neden.js)
+    const nedenUyarisi = window.KisitNeden && KisitNeden.kisiUyarisi ? KisitNeden.kisiUyarisi(staff.name, haftalik, oldConstraints) : '';
+    if (nedenUyarisi) { alert(nedenUyarisi); return; }
 
     // Mesai içi haftalık kısıt sınırı (logic.js MESAI_KISIT.SINIR_SAAT, varsayılan 25 / 40 sa, etkin saat):
     // sınırı aşan kayıt engellenir. Zaten aşmış kişi yalnızca azaltarak kaydedebilir.
@@ -11949,7 +11955,13 @@ async function handleProfileConstraintAdd() {
         newConstraint.endDate = endVal;
     }
 
-    if (newConstraint.day !== undefined) newConstraint.donem = simdikiDonem().key;
+    if (newConstraint.day !== undefined) newConstraint.donem = haftalikKisitDonemi();
+
+    if (newConstraint.day !== undefined && window.KisitNeden && KisitNeden.kisiUyarisi) {
+        const kayitli = ((DB.constraints || {})[staff.name] || []).filter(c => c.day !== undefined);
+        const uyari = KisitNeden.kisiUyarisi(staff.name, [...kayitli, newConstraint], kayitli);
+        if (uyari) { alert(uyari); return; }
+    }
 
     // Haftalık kısıt formdan eklenirken de mesai içi sınır geçerli
     if (newConstraint.day !== undefined && typeof mesaiEtkinKisitDakika === 'function') {

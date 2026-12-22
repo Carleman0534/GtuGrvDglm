@@ -130,7 +130,7 @@ test('Entegrasyon: sayfa, gezinme, önbellek ve senkron koruması bağlı', () =
     const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     assert.match(app, /navButtons\.termPrep = document\.getElementById\('btn-term-prep'\)/);
     assert.match(app, /key === 'termPrep' && window\.DonemHazirlik/);
-    assert.match(app, /'buildingDistances', 'courseConflicts', 'courseEnrollments', 'termPrep'/);
+    assert.match(app, /'buildingDistances', 'courseConflicts', 'courseEnrollments', 'termPrep', 'haftalikKisitArsivi'/);
 });
 
 test('Akademik takvim: bahar 2027 tarihleri uygulanır, bayramlar tekrarsız eklenir', () => {
@@ -171,4 +171,20 @@ test('Bölüm ders programları: panel PDF okuyucu ve elle giriş alanı içerir
     assert.match(src, /addManualCourse/);
     const rd = fs.readFileSync(path.join(ROOT, 'ders_programi_okuyucu.js'), 'utf8');
     assert.match(rd, /O\.panelCiz = function \(kutuId\)/);
+});
+
+test('Lisansüstü ders tahmini: kısıt saatiyle örtüşen 500+ dersler aday olur', () => {
+    const db = baseDb({
+        weeklyRoomBlocks: [
+            { dayOfWeek: 1, startTime: '09:30', endTime: '12:20', roomName: 'A', title: 'MATH 541 — Analiz' },
+            { dayOfWeek: 2, startTime: '09:30', endTime: '12:20', roomName: 'A', title: 'MATH 542 — Cebir' },
+            { dayOfWeek: 1, startTime: '09:30', endTime: '12:20', roomName: 'B', title: 'MATH 101 — Lisans' }
+        ],
+        constraints: { 'Ali Veli': [{ day: 1, start: '09:00', end: '12:00', neden: 'lisansustu' }], 'Ayşe': [{ day: 2, start: '09:00', end: '12:00', neden: 'ps' }] }
+    });
+    const r = TP.lisansustuTahmini(db, today);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].ad, 'Ali Veli');
+    assert.deepEqual(r[0].adaylar.map(a => a.ders), ['MATH 541 — Analiz']);
+    assert.equal(r[0].adaylar[0].oran, 88);
 });
