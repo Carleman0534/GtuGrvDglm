@@ -2180,6 +2180,33 @@ function haftalikKisitDonemi(now) {
     if (!bitis || _yerelGun(now) < bitis) return key;
     return tur === 1 ? `${yil}-${yil + 1}-bahar` : `${yil + 1}-${yil + 2}-guz`;
 }
+/**
+ * Haftalık kısıtı mesai içi (Pzt–Cum 09:00–17:00) ve mesai dışı parçalara böler. Dönem sonunda yalnızca
+ * mesai içi parça kalkar / yok sayılır; akşam, sabah erken ve hafta sonu saatleri geçerli kalır.
+ */
+function mesaiyeGoreBol(c) {
+    const gun = Number(c.day);
+    if (gun === 0 || gun === 6) return { ic: null, dis: [c] };
+    const dk = (t, yoksa) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : yoksa; };
+    const saat = (m) => m >= 1440 ? '23:59' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const bas = c.allDay ? 0 : dk(c.start, 0);
+    const bit = c.allDay || c.end === '23:59' ? 1440 : dk(c.end, 1440);
+    const mb = dk(MESAI_KISIT.BAS), me = dk(MESAI_KISIT.BIT);
+    if (Math.max(bas, mb) >= Math.min(bit, me)) return { ic: null, dis: [c] };
+    const parca = (b, e) => {
+        const k = Object.assign({}, c, { start: saat(b), end: saat(e) });
+        delete k.allDay;
+        return k;
+    };
+    const dis = [];
+    if (bas < mb) dis.push(parca(bas, mb));
+    if (bit > me) dis.push(parca(me, bit));
+    return { ic: dis.length ? parca(Math.max(bas, mb), Math.min(bit, me)) : c, dis };
+}
+/** Sınav tarihinde geçerli kısıtlar: dersi olmayan tarihte ders kısıtının yalnızca mesai dışı parçası kalır */
+function tarihteGecerliKisitler(liste, tarih) {
+    return (liste || []).flatMap(c => dersKisitiGecersizMi(c, tarih) ? mesaiyeGoreBol(c).dis : [c]);
+}
 /** Ders kaynaklı haftalık kısıt mı ve döneminin dersleri bitti mi? İzin, sağlık, görev vb. nedenli olanlar kalır. */
 function donemiBitenDersKisitiMi(c, now) {
     if (!_dersNedenliHaftalik(c)) return false;
@@ -2189,8 +2216,8 @@ function donemiBitenDersKisitiMi(c, now) {
     return eski !== null && simdi !== null && eski < simdi;
 }
 /**
- * Dersleri biten dönemin haftalık ders kısıtlarını kaldırır (DB.haftalikKisitArsivi'nde saklanır);
- * kaldırılan sayısını döndürür. Kayıt/ekran işi çağırana kalır.
+ * Dersleri biten dönemin haftalık ders kısıtlarının mesai içi saatlerini kaldırır (DB.haftalikKisitArsivi'nde
+ * saklanır); mesai dışı parçalar kalır. Etkilenen kısıt sayısını döndürür. Kayıt/ekran işi çağırana kalır.
  */
 function donemiBitenDersKisitlariniKaldir(now) {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
@@ -2199,10 +2226,16 @@ function donemiBitenDersKisitlariniKaldir(now) {
     Object.keys(db.constraints).forEach(ad => {
         const liste = db.constraints[ad];
         if (!Array.isArray(liste)) return;
-        const biten = liste.filter(c => donemiBitenDersKisitiMi(c, now));
+        const biten = [];
+        const kalan = liste.flatMap(c => {
+            if (!donemiBitenDersKisitiMi(c, now)) return [c];
+            const { ic, dis } = mesaiyeGoreBol(c);
+            if (!ic) return dis;
+            biten.push(ic);
+            return dis;
+        });
         if (!biten.length) return;
-        const kalan = liste.filter(c => !biten.includes(c));
-        if (typeof kisitDegisikligiKaydet === 'function') kisitDegisikligiKaydet(ad, liste, kalan, 'Dönem bitti: haftalık ders kısıtları otomatik kaldırıldı', 'Sistem');
+        if (typeof kisitDegisikligiKaydet === 'function') kisitDegisikligiKaydet(ad, liste, kalan, 'Dönem bitti: mesai içi haftalık ders kısıtları otomatik kaldırıldı', 'Sistem');
         db.constraints[ad] = kalan;
         if (!db.haftalikKisitArsivi || typeof db.haftalikKisitArsivi !== 'object') db.haftalikKisitArsivi = {};
         const arsivT = (now ? new Date(now) : new Date()).toISOString();
@@ -2568,11 +2601,11 @@ function validateDatabaseIntegrity(targetDB = null) {
             const sObj = staffMap[pid];
             if (!sObj) return;
             const cList = (typeof getConstraintsForStaff === 'function') ? getConstraintsForStaff(sObj.name) : ((db.constraints && db.constraints[sObj.name]) || []);
-            cList.forEach(c => {
+            tarihteGecerliKisitler(cList, ex.date).forEach(c => {
                 let isClash = false;
                 let constraintDesc = '';
 
-                if (c.day !== undefined && isCurrentOrFall && parseInt(c.day) === dayOfWeek && !dersKisitiGecersizMi(c, ex.date)) {
+                if (c.day !== undefined && isCurrentOrFall && parseInt(c.day) === dayOfWeek) {
                     const cs = c.start ? timeToMins(c.start) : 0;
                     const ce = c.end ? timeToMins(c.end) : 1440;
                     if (sMin < ce && eMin > cs) {
@@ -2755,8 +2788,7 @@ function isAvailable(staffName, dateStr, timeStr, duration) {
     const examStart = timeToMins(timeStr);
     const examEnd = examStart + (parseInt(duration, 10) || 60);
 
-    for (const c of constraints) {
-        if (dersKisitiGecersizMi(c, isoDateStr)) continue;
+    for (const c of tarihteGecerliKisitler(constraints, isoDateStr)) {
         let isDayMatch = (c.day !== undefined && parseInt(c.day, 10) === dayOfWeek);
         
         let isDateMatch = false;

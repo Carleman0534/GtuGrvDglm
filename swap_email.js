@@ -1146,7 +1146,7 @@ Kısıt sayısı arttığında bazı sınavlara gözetmen bulmakta zorlanabiliyo
 Uygun olduğunuzda mevcut kısıtlarınıza da göz atıp artık ihtiyaç duymadıklarınızı kaldırabilirseniz çok sevinirim.
 
 Notlar:
-- Haftalık kısıtlarınız her dönem sonunda otomatik olarak sıfırlanır${tarih ? ` (bu dönem için ${tarih})` : ''}. Yalnızca "danışman" veya "özel" nedeni seçilerek girilenler sıfırlanmaz; bunlara ihtiyacınız kalmadığında lütfen kendiniz kaldırınız. Yeni dönemde ihtiyaç duyduğunuz diğer haftalık kısıtları yeniden girmeniz gerekir.
+- Hafta içi 09:00–17:00 saatlerindeki haftalık kısıtlarınız her dönem sonunda otomatik olarak sıfırlanır${tarih ? ` (bu dönem için ${tarih})` : ''}. Yalnızca "danışman" veya "özel" nedeni seçilerek girilenler sıfırlanmaz; bunlara ve 09:00–17:00 dışındaki ya da hafta sonuna ait kısıtlarınıza ihtiyacınız kalmadığında lütfen kendiniz kaldırınız. Yeni dönemde ihtiyaç duyduğunuz diğer haftalık kısıtları yeniden girmeniz gerekir.
 - Haftalık kısıtlarda sınırlama yalnızca hafta içi 09:00–17:00 saatleri için geçerlidir; bu saatler dışındaki haftalık kısıtlarınız sınırlamaya dâhil değildir.
 
 Sistem bağlantısı: ${systemUrl}

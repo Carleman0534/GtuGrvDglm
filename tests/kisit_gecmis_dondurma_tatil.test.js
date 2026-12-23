@@ -168,3 +168,26 @@ test('Dönem bitince haftalık ders kısıtları kalkar; izin vb. ve yeni dönem
     assert.equal(app.run(`DB.haftalikKisitArsivi[${A}].length`), 2, 'arşivde saklanır');
     assert.equal(app.run(`donemiBitenDersKisitlariniKaldir(new Date(2026, 11, 25, 9))`), 0);
 });
+
+test('Dönem sonunda yalnızca mesai içi silinir; akşam, sabah ve hafta sonu kalır', () => {
+    const { app, ad } = app0(fx => {
+        fx.constraints = { [fx.staff[0].name]: [
+            { day: 1, start: '08:00', end: '19:00', donem: '2026-2027-guz', neden: 'ps' },
+            { day: 2, start: '18:00', end: '21:00', donem: '2026-2027-guz', neden: 'lisansustu' },
+            { day: 6, start: '10:00', end: '12:00', donem: '2026-2027-guz', neden: 'ps' },
+            { day: 3, allDay: true, donem: '2026-2027-guz' }
+        ] };
+    });
+    app.raw(`globalThis.DonemHazirlik = window.DonemHazirlik = { AKADEMIK_TAKVIM: ${JSON.stringify(require(path.join(ROOT, 'donem_hazirlik.js')).AKADEMIK_TAKVIM)} };`);
+    const A = JSON.stringify(ad);
+    // Silinmeden önce de final haftasında yalnızca mesai dışı parça engeller
+    assert.equal(app.run(`isAvailable(${A}, '2027-01-04', '10:00', 60)`), true);
+    assert.equal(app.run(`isAvailable(${A}, '2027-01-04', '17:30', 60)`), false);
+    assert.equal(app.run(`donemiBitenDersKisitlariniKaldir(new Date(2026, 11, 25, 9))`), 2);
+    assert.deepEqual(app.run(`DB.constraints[${A}].map(c => [c.day, c.start, c.end])`), [
+        [1, '08:00', '09:00'], [1, '17:00', '19:00'], [2, '18:00', '21:00'], [6, '10:00', '12:00'],
+        [3, '00:00', '09:00'], [3, '17:00', '23:59']
+    ]);
+    assert.deepEqual(app.run(`DB.haftalikKisitArsivi[${A}].map(c => [c.day, c.start, c.end])`), [[1, '09:00', '17:00'], [3, '09:00', '17:00']]);
+    assert.equal(app.run(`donemiBitenDersKisitlariniKaldir(new Date(2026, 11, 26, 9))`), 0);
+});
