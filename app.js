@@ -365,6 +365,7 @@ function initNavigation() {
     navButtons.stats = document.getElementById('btn-stats');
     navButtons.classroomPlanner = document.getElementById('btn-classroom-planner');
     navButtons.termPrep = document.getElementById('btn-term-prep');
+    navButtons.rehber = document.getElementById('btn-rehber');
     navButtons.lecturerPortal = document.getElementById('btn-lecturer-portal');
     navButtons.feedback = document.getElementById('btn-feedback');
 
@@ -381,6 +382,7 @@ function initNavigation() {
     sections.stats = document.getElementById('section-stats');
     sections.classroomPlanner = document.getElementById('section-classroom-planner');
     sections.termPrep = document.getElementById('section-term-prep');
+    sections.rehber = document.getElementById('section-rehber');
     sections.lecturerPortal = document.getElementById('sec-lecturer-portal');
     sections.feedback = document.getElementById('section-feedback');
 
@@ -427,6 +429,7 @@ function initNavigation() {
             if (key === 'stats') renderStats();
             if (key === 'classroomPlanner' && typeof renderClassroomPlanner === 'function') renderClassroomPlanner();
             if (key === 'termPrep' && window.DonemHazirlik) window.DonemHazirlik.render();
+            if (key === 'rehber' && window.Rehber) window.Rehber.ciz();
             if (key === 'lecturerPortal') loadLecturerPortalStaff();
             if (key === 'feedback') renderFeedbackPage();
         });

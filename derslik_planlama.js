@@ -191,7 +191,7 @@
         if (['-', 'belirtilmedi', 'bilinmiyor', 'atanmadi', 'yok', 'merkez amfiler', 'amfiler', 'derslikler', 'ortak', 'havuz sinavi', 'havuz'].includes(clean)) return true;
         // "Ortak / Havuz Sınavı" ve derslik yerine yazılmış notlar ("dışardan gözet. ve derslik isteyelim")
         const ascii = clean.replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
-        return /ortak\s*\/?\s*havuz/.test(ascii) || /istey|istenecek|belirlenecek|bildirilecek|gozet/.test(ascii);
+        return /ortak\s*\/?\s*havuz/.test(ascii) || /istey|istenecek|belirlenecek|bildirilecek|gozet|derslikleri/.test(ascii);
     }
 
     /**
@@ -212,9 +212,15 @@
         const parts = raw.split(/\s*[\/,;+]\s*/).map(p => p.trim()).filter(Boolean);
         const out = [];
         let lastPrefix = '';
+        const KISA_KOD = /^[A-ZÇĞİÖŞÜ]?-?\d{1,3}[A-Za-z]?$/i;
 
-        parts.forEach(part => {
+        parts.forEach((part, i) => {
             if (isGenericLocation(part)) return;
+            // "Havacılık ve Uzay Fakültesi, Z03+Z04": ilk parça yalnızca bina adıdır, sonraki kodlar o binanındır
+            if (/(fakültesi|enstitüsü|yüksekokulu|bölümü|mühendisliği|müh\.?)$/i.test(part) && parts[i + 1] && KISA_KOD.test(parts[i + 1])) {
+                lastPrefix = part;
+                return;
+            }
             // "Elektronik Müh. Z02" gibi bina + oda kodu varsa ön eki sonraki kısa kodlara (+Z03+Z09) taşı
             const mPref = part.match(/^(.+?)\s+([A-ZÇĞİÖŞÜ]?\s*-?\s*\d{1,3}[A-Za-z]?)$/);
             if (mPref && !/^(merkez\s+amfi|amfi|derslik|salon|lab)/i.test(part)) {
@@ -312,6 +318,9 @@
                     type = 'Salon';
                 } else if (/lab/i.test(tok)) {
                     type = 'Lab';
+                } else {
+                    const bina = tok.match(/^(.*(?:fakültesi|enstitüsü|yüksekokulu|bölümü|mühendisliği|müh\.?))\s+\S+$/i);
+                    if (bina) building = bina[1];
                 }
 
                 discovered.push({
@@ -1034,7 +1043,7 @@
         const active = (db.classrooms || []).filter(r => r.active !== false)
             .map(r => ({ ...r, effectiveCapacity: resolveRoomCapacity(r, settings) }))
             .filter(r => effCap(r) > 0);
-        if (active.length === 0) return 'Kapasitesi girilmiş aktif derslik yok. "Derslik Havuzu"ndan kapasite girin.';
+        if (active.length === 0) return 'Kapasitesi girilmiş aktif derslik yok. "Derslikler ve Kapasite" sekmesinden kapasite girin.';
         const eligible = active.filter(r => roomHasFeatures(r, reqF));
         if (reqF.length && eligible.length === 0) return `Gerekli özelliğe (${reqF.join(', ')}) sahip derslik yok.`;
         const total = eligible.reduce((a, r) => a + effCap(r), 0);
@@ -1379,9 +1388,9 @@
         const need = Math.max(0, parseInt(minCap, 10) || 0);
         const reqF = normalizeFeatures(opts.features);
         return day.classrooms
-            .filter(c => isRoomFreeAt(c, startMin, endMin) && effCap(c.room) > 0 && effCap(c.room) >= need && roomHasFeatures(c.room, reqF))
+            .filter(c => isRoomFreeAt(c, startMin, endMin) && (effCap(c.room) > 0 ? effCap(c.room) >= need : !!opts.kapasitesizDahil) && roomHasFeatures(c.room, reqF))
             .map(c => ({ room: c.room, capacity: effCap(c.room), waste: effCap(c.room) - need, occupancyPct: c.occupancyPct }))
-            .sort((a, b) => a.waste - b.waste);
+            .sort((a, b) => (b.capacity > 0) - (a.capacity > 0) || a.waste - b.waste);
     }
 
     /** Bir dönemin haftalık ders bloklarını yeni tarih aralığına kopyalar (aynı blok varsa atlar). */
@@ -1669,7 +1678,7 @@
 
     // ------------------------------------------------------------------ Tarayıcı UI Katmanı
     let _cpState = {
-        activeTab: 'timeline',
+        activeTab: 'bul',
         selectedDate: '',
         buildingFilter: 'all',
         minCapacityFilter: 0,
@@ -1755,39 +1764,22 @@
             building: _cpState.buildingFilter,
             minCapacity: _cpState.minCapacityFilter
         });
-        const totalGapCount = daySched.classrooms.reduce((a, c) => a + c.gaps.length, 0);
-        const totalFreeHours = Math.round(daySched.classrooms.reduce((a, c) => a + c.totalFreeMinutes, 0) / 6) / 10;
         const needingRooms = getUnplacedOrConflictingExams(db);
 
         // KPI Şeridi
         const kpiEl = document.getElementById('cp-kpi-strip');
         if (kpiEl) {
             kpiEl.innerHTML = `
-                <div class="cp-kpi-card">
-                    <span class="cp-kpi-label">Aktif Derslik</span>
-                    <strong class="cp-kpi-val">${activeRooms.length}</strong>
-                    <span class="cp-kpi-sub">${new Set(activeRooms.map(r => r.building)).size} farklı bina</span>
-                </div>
-                <div class="cp-kpi-card">
-                    <span class="cp-kpi-label">Toplam Sınav Kapasitesi</span>
-                    <strong class="cp-kpi-val">${totalSeats.toLocaleString('tr-TR')}</strong>
-                    <span class="cp-kpi-sub">${kapasitesiz ? `⚠️ ${kapasitesiz} dersliğin kapasitesi girilmedi (önerilere katılmaz)` : 'eşzamanlı öğrenci'}</span>
-                </div>
-                <div class="cp-kpi-card cp-kpi-green">
-                    <span class="cp-kpi-label">Seçili Gün Boşlukları</span>
-                    <strong class="cp-kpi-val">${totalGapCount} <small>aralık</small></strong>
-                    <span class="cp-kpi-sub">${totalFreeHours} saat müsait slot</span>
-                </div>
-                <div class="cp-kpi-card ${needingRooms.length > 0 ? 'cp-kpi-amber' : 'cp-kpi-green'}">
-                    <span class="cp-kpi-label">Derslik Bekleyen / Çakışan</span>
-                    <strong class="cp-kpi-val">${needingRooms.length + _cpState.customQueue.length}</strong>
-                    <span class="cp-kpi-sub">${needingRooms.length} sistem · ${_cpState.customQueue.length} kuyruk</span>
-                </div>
+                <span><b>${activeRooms.length}</b> aktif derslik</span>
+                <span class="${kapasitesiz ? 'cp-ozet-uyari' : ''}">${kapasitesiz ? `<b>${kapasitesiz}</b> dersliğin kapasitesi girilmedi` : `toplam <b>${totalSeats.toLocaleString('tr-TR')}</b> kişilik yer`}</span>
+                <span class="${needingRooms.length ? 'cp-ozet-uyari' : ''}"><b>${needingRooms.length}</b> sınav derslik bekliyor</span>
+                <span><b>${(db.weeklyRoomBlocks || []).length}</b> haftalık ders saati kayıtlı</span>
             `;
         }
 
         // Sekme içeriklerini güncelle
-        if (_cpState.activeTab === 'timeline') renderTimelineTab(db, daySched, needingRooms);
+        if (_cpState.activeTab === 'bul') { if (window.DerslikYardim) window.DerslikYardim.bulCiz(); }
+        else if (_cpState.activeTab === 'timeline') renderTimelineTab(db, daySched, needingRooms);
         else if (_cpState.activeTab === 'ai-solver') renderAiSolverTab(db, needingRooms);
         else if (_cpState.activeTab === 'weekly') renderWeeklyTab(db);
         else if (_cpState.activeTab === 'heatmap') renderHeatmapTab(db);
@@ -1861,7 +1853,7 @@
             binaGruplari.get(b).push(entry);
         });
         const rowsHtml = daySched.classrooms.length === 0
-            ? `<div class="cp-empty">Seçili filtreye uygun aktif derslik bulunamadı. "Derslik Havuzu" sekmesinden derslik ekleyebilirsiniz.</div>`
+            ? `<div class="cp-empty">Seçili filtreye uygun aktif derslik bulunamadı. "Derslikler ve Kapasite" sekmesinden derslik ekleyebilirsiniz.</div>`
             : [...binaGruplari.entries()].map(([bina, list]) => {
                 const dolu = list.filter(e => e.busyBlocks.length > 0);
                 const bos = list.filter(e => e.busyBlocks.length === 0);
@@ -1911,7 +1903,7 @@
             </div>
             ${kapasiteNotu}
             ${unmatchedNote}
-            ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Yeşil boşluklara tıklayarak bu sınavları hemen yerleştirebilir veya <b>"AI Otomatik Yerleştirme"</b> sekmesini kullanabilirsiniz.</div>` : ''}
+            ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Yeşil boşluklara tıklayarak bu sınavları hemen yerleştirebilir veya <b>"Otomatik Yerleştir"</b> sekmesini kullanabilirsiniz.</div>` : ''}
             <div class="cp-timeline-wrap">
                 <div class="cp-timeline-header">
                     <div class="cp-room-meta"><strong>Derslik / Kapasite</strong></div>
@@ -2167,7 +2159,7 @@
 
         let gridHtml = '';
         if (!sel) {
-            gridHtml = `<div class="cp-empty">Bu hafta (${esc(wk.dates[0])} – ${esc(wk.dates[6])}) ${wk.filtered ? 'filtreye uyan blok yok.' : 'hiçbir derslikte ders, sınav veya dış doluluk yok. "Dış Doluluk & Rutin Program" sekmesinden ders programı ekleyin; eklediğiniz anda burada görünür.'}</div>`;
+            gridHtml = `<div class="cp-empty">Bu hafta (${esc(wk.dates[0])} – ${esc(wk.dates[6])}) ${wk.filtered ? 'filtreye uyan blok yok.' : 'hiçbir derslikte ders, sınav veya dış doluluk yok. "Ders Programı" sekmesinden ders programı ekleyin; eklediğiniz anda burada görünür.'}</div>`;
         } else {
             const hours = [];
             for (let m = Math.ceil(wk.dayStart / 60) * 60; m < wk.dayEnd; m += 60) hours.push(m);
@@ -2211,24 +2203,7 @@
                         <td style="text-align:center; font-size:0.72rem; padding:2px 8px;"><b>${r.avgPct}</b></td>
                     </tr>`).join('')}</tbody></table></div>`;
 
-        const fs = _cpState.freeSearch;
-        const freeCard = `
-            <div class="cp-card no-print" style="margin-bottom:0.75rem;">
-                <h4>🔎 Boş Derslik Ara</h4>
-                <div class="cp-form-row cp-form-5" style="margin-top:0.4rem;">
-                    <input type="date" id="cp-fr-date" class="cp-input" value="${esc(fs ? fs.date : wk.dates[3])}">
-                    <input type="time" id="cp-fr-time" class="cp-input" value="${esc(fs ? fs.time : '10:00')}">
-                    <input type="number" id="cp-fr-dur" class="cp-input" value="${fs ? fs.dur : 90}" min="15" step="5" title="Süre (dk)">
-                    <input type="number" id="cp-fr-cap" class="cp-input" value="${fs ? fs.cap : ''}" min="0" placeholder="En az kişi">
-                    <button type="button" class="btn-primary" onclick="runFreeRoomSearch()">Ara</button>
-                </div>
-                ${fs ? (fs.results.length === 0
-                    ? `<p class="cp-sub-text" style="margin-top:0.4rem;">${esc(fs.date)} ${esc(fs.time)} (${fs.dur} dk) için uygun boş derslik yok.</p>`
-                    : `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:0.5rem;">${fs.results.map(r => `<button type="button" class="btn-secondary" style="font-size:0.78rem;" onclick="weeklyJump('${esc(r.room.id)}','${esc(fs.date)}')" title="Haftalık planda aç">${esc(r.room.name)} · ${r.capacity} kişi${r.waste > 0 && fs.cap ? ` (+${r.waste})` : ''}</button>`).join('')}</div>`) : ''}
-            </div>`;
-
         container.innerHTML = `
-            ${freeCard}
             <div class="cp-card">
                 <div class="cp-toolbar">
                     <div class="cp-toolbar-group">
@@ -2299,38 +2274,20 @@
         const container = document.getElementById('cp-tab-rooms');
         if (!container) return;
 
-        const rows = db.classrooms.map(r => `
-            <tr>
-                <td><strong>${esc(r.name)}</strong>${r.aliases && r.aliases.length ? `<div class="cp-sub-text">Takma adlar: ${esc(r.aliases.join(', '))}</div>` : ''}</td>
-                <td>${esc(r.building || 'Genel')}</td>
-                <td>${esc(r.floor || '-')}</td>
-                <td>${Number(r.capacity) > 0 ? `<strong>${Number(r.capacity)}</strong> kişi${resolveRoomCapacity(r, db.classroomPlannerSettings) !== Number(r.capacity) ? `<div class="cp-sub-text">sınavda ${resolveRoomCapacity(r, db.classroomPlannerSettings)}</div>` : ''}` : '<span style="color:#f59e0b; font-weight:700;" title="Kapasitesi girilmeyen derslik önerilere katılmaz">⚠️ girilmedi</span>'}</td>
-                <td>${esc(r.type || 'Derslik')}${Array.isArray(r.features) && r.features.length ? `<div class="cp-sub-text">${esc(r.features.join(', '))}</div>` : ''}</td>
-                <td>
-                    <label class="switch" style="margin:0;">
-                        <input type="checkbox" ${r.active !== false ? 'checked' : ''} onchange="togglePlannerRoomActive('${esc(r.id)}', this.checked)">
-                        <span class="slider round"></span>
-                    </label>
-                </td>
-                <td style="text-align:right;">
-                    <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:0.75rem;" onclick="editPlannerRoomCap('${esc(r.id)}')">Kapasite</button>
-                    <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:0.75rem;" onclick="editPlannerRoomFeatures('${esc(r.id)}')" title="Özellikler: lab, projeksiyon, erişilebilir...">Özellik</button>
-                    <button type="button" class="btn-delete" style="padding:3px 8px; font-size:0.75rem;" onclick="deletePlannerRoom('${esc(r.id)}')">Sil</button>
-                </td>
-            </tr>
-        `).join('');
-
         container.innerHTML = `
-            <div class="cp-card">
+            <div id="cp-derslik-temizle"></div>
+            <div id="cp-derslik-tablo"></div>
+            <details class="cp-card cp-katla">
+                <summary>➕ Yeni derslik ekle</summary>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                    <h3>Yeni Derslik Ekle</h3>
+                    <span class="cp-sub-text">Kapasiteyi bilmiyorsanız boş bırakın.</span>
                     <button type="button" class="btn-secondary" onclick="discoverAndAddRoomsFromExams()">🔍 Kayıtlı Sınavlardan Derslikleri Keşfet</button>
                 </div>
                 <div class="cp-form-row cp-form-5" style="margin-top:0.75rem;">
                     <input type="text" id="cp-room-name" class="cp-input" placeholder="Derslik Adı (ör. Amfi 5)">
                     <input type="text" id="cp-room-building" class="cp-input" placeholder="Bina (ör. Merkez Amfiler)">
                     <input type="text" id="cp-room-floor" class="cp-input" placeholder="Kat (ör. Zemin)">
-                    <input type="number" id="cp-room-cap" class="cp-input" placeholder="Kapasite" value="60" min="5" max="1000">
+                    <input type="number" id="cp-room-cap" class="cp-input" placeholder="Kapasite" min="5" max="1000">
                     <button type="button" class="btn-primary" onclick="addPlannerRoom()">+ Derslik Ekle</button>
                 </div>
                 <div style="margin-top:0.5rem;">
@@ -2339,15 +2296,9 @@
                 <div style="margin-top:0.5rem;">
                     <input type="text" id="cp-room-features" class="cp-input" placeholder="Özellikler (virgülle: lab, projeksiyon, erişilebilir)" style="width:100%;">
                 </div>
-            </div>
-            <div class="cp-card" style="margin-top:1rem;">
-                <h3>🚶 Bina Arası Yürüme Süreleri</h3>
-                <p class="cp-sub-text">Aynı gözetmen art arda iki binada görevlendirilirse aradaki süre yetmiyorsa uyarılır. Her satır: <code>Bina A|Bina B=dakika</code></p>
-                <textarea id="cp-bld-dist" rows="3" class="cp-input" style="width:100%;" placeholder="İşletme Fakültesi|Merkez Amfiler=8&#10;Merkez Amfiler|Elektronik Müh.=5">${esc(Object.keys(db.buildingDistances || {}).filter(k => k < k.split('|').reverse().join('|')).map(k => `${k}=${db.buildingDistances[k]}`).join('\n'))}</textarea>
-                <div style="display:flex; justify-content:flex-end; margin-top:0.5rem;"><button type="button" class="btn-primary" onclick="saveBuildingDistances()">Süreleri Kaydet</button></div>
-            </div>
-            <div class="cp-card" style="margin-top:1rem;">
-                <h3>⚡ Toplu Kapasite Girişi</h3>
+            </details>
+            <details class="cp-card cp-katla">
+                <summary>⚡ Kapasiteleri metinle gir, sınav düzeni oranı</summary>
                 <p class="cp-sub-text">Kapasitesi girilmeyen derslik önerilere katılmaz. <code>Ad=Kapasite</code> biçiminde yazın (virgül veya satır ile ayırın), ör: <code>Z02=60, MA1=300, Derslik 3=45</code></p>
                 <textarea id="cp-bulk-cap" rows="3" class="cp-input" style="width:100%;" placeholder="Z02=60, Z03=60, MA1=300"></textarea>
                 <div style="display:flex; gap:12px; align-items:center; justify-content:space-between; margin-top:0.5rem; flex-wrap:wrap;">
@@ -2358,24 +2309,15 @@
                     </label>
                     <button type="button" class="btn-primary" onclick="applyBulkCapacityInput()">Kapasiteleri Uygula</button>
                 </div>
-            </div>
-            <div class="table-container" style="margin-top:1rem;">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Derslik</th>
-                            <th>Bina</th>
-                            <th>Kat</th>
-                            <th>Sınav Kapasitesi</th>
-                            <th>Tür</th>
-                            <th>Aktif</th>
-                            <th style="text-align:right;">İşlem</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows}</tbody>
-                </table>
-            </div>
+            </details>
+            <details class="cp-card cp-katla">
+                <summary>🚶 Bina arası yürüme süreleri</summary>
+                <p class="cp-sub-text">Aynı gözetmen art arda iki binada görevlendirilirse aradaki süre yetmiyorsa uyarılır. Her satır: <code>Bina A|Bina B=dakika</code></p>
+                <textarea id="cp-bld-dist" rows="3" class="cp-input" style="width:100%;" placeholder="İşletme Fakültesi|Merkez Amfiler=8&#10;Merkez Amfiler|Elektronik Müh.=5">${esc(Object.keys(db.buildingDistances || {}).filter(k => k < k.split('|').reverse().join('|')).map(k => `${k}=${db.buildingDistances[k]}`).join('\n'))}</textarea>
+                <div style="display:flex; justify-content:flex-end; margin-top:0.5rem;"><button type="button" class="btn-primary" onclick="saveBuildingDistances()">Süreleri Kaydet</button></div>
+            </details>
         `;
+        if (window.DerslikYardim) window.DerslikYardim.dersliklerCiz();
     }
 
     function renderBlocksTab(db) {
@@ -2416,7 +2358,9 @@
 
         container.innerHTML = `
             <div class="cp-card" id="cp-pdf-okuyucu" style="margin-bottom:1rem;"></div>
-            <div class="cp-solver-grid">
+            <details class="cp-card cp-katla" ${_cpState.parsedImportPreview.length || _cpState.extPasteText ? 'open' : ''}>
+            <summary>✍️ Elle ekle: diğer bölümlerin sınavları ve tek ders saati</summary>
+            <div class="cp-solver-grid" style="margin-top:0.75rem;">
                 <div class="cp-card">
                     <h3>📥 Dış Bölüm Sınavlarını / Doluluklarını İçe Aktar</h3>
                     <p class="cp-sub-text">Fakülte sınav programı metnini yapıştırın veya Excel (.xlsx/.csv) / PDF yükleyin; derslikler bu saatlerde dolu işaretlenir.</p>
@@ -2458,6 +2402,7 @@
                     <p class="cp-sub-text">Tarih boş bırakılırsa blok süresiz olur ve final haftalarında da dolu sayılır.</p>
                 </div>
             </div>
+            </details>
 
             <div class="cp-solver-grid" style="margin-top:1rem;">
                 <div class="cp-card">
@@ -2477,7 +2422,9 @@
                 </div>
             </div>
 
-            <div class="cp-solver-grid" style="margin-top:1rem;">
+            <details class="cp-card cp-katla">
+            <summary>🎓 Dönem tarihleri ve önceki dönemden kopyalama</summary>
+            <div class="cp-solver-grid" style="margin-top:0.75rem;">
                 <div class="cp-card">
                     <h3>🎓 Sınav Dönemi ve Geçerlilik</h3>
                     <p class="cp-sub-text">Sınav dönemi tarihlerinde rutin dersleri otomatik gizleyin (final haftasında odalar boş sayılır).</p>
@@ -2513,6 +2460,7 @@
                     </div>
                 </div>
             </div>
+            </details>
         `;
         if (typeof window !== 'undefined' && window.DersProgramiOkuyucu && typeof window.DersProgramiOkuyucu.panelCiz === 'function') window.DersProgramiOkuyucu.panelCiz();
     }
@@ -2532,16 +2480,25 @@
         }
     };
 
-    window.switchClassroomPlannerTab = function (tabName, btnEl) {
-        _cpState.activeTab = tabName || 'timeline';
-        document.querySelectorAll('#cp-subtabs .tab-btn').forEach(b => b.classList.remove('active'));
-        if (btnEl) btnEl.classList.add('active');
-        ['timeline', 'weekly', 'heatmap', 'ai-solver', 'rooms', 'blocks'].forEach(t => {
+    const TAKVIM_SEKMELERI = ['timeline', 'weekly', 'heatmap'];
+    window.switchClassroomPlannerTab = function (tabName) {
+        const tab = tabName || 'bul', takvim = TAKVIM_SEKMELERI.includes(tab);
+        _cpState.activeTab = tab;
+        if (takvim) _cpState.sonTakvim = tab;
+        document.querySelectorAll('#cp-subtabs .tab-btn, #cp-takvim-sekmeleri .tab-btn').forEach(b => b.classList.remove('active'));
+        ['btn-cp-tab-' + (tab === 'ai-solver' ? 'ai' : tab), takvim ? 'btn-cp-grup-takvim' : ''].forEach(id => {
+            const b = id && document.getElementById(id);
+            if (b) b.classList.add('active');
+        });
+        const alt = document.getElementById('cp-takvim-sekmeleri');
+        if (alt) alt.classList.toggle('hidden', !takvim);
+        ['bul', ...TAKVIM_SEKMELERI, 'ai-solver', 'rooms', 'blocks'].forEach(t => {
             const pane = document.getElementById('cp-tab-' + t);
-            if (pane) pane.classList.toggle('hidden', t !== _cpState.activeTab);
+            if (pane) pane.classList.toggle('hidden', t !== tab);
         });
         renderClassroomPlanner();
     };
+    window.openPlannerTakvim = function () { switchClassroomPlannerTab(_cpState.sonTakvim || 'timeline'); };
 
     window.setWeeklyRoom = function (id) { _cpState.weeklyRoomId = id; renderClassroomPlanner(); };
     window.setWeeklyDate = function (d) { if (d) _cpState.weeklyDate = d; renderClassroomPlanner(); };
@@ -3010,6 +2967,8 @@
 
     window.deletePlannerRoom = function (roomId) {
         const db = typeof DB !== 'undefined' ? DB : window.DB;
+        const oda = (db.classrooms || []).find(r => r.id === roomId);
+        if (!oda || !confirm(`"${oda.name}" listeden silinsin mi?\n\nKullanılmayan yerleri silmek yerine "Aktif" işaretini kaldırmanız yeterlidir.`)) return;
         db.classrooms = (db.classrooms || []).filter(r => r.id !== roomId);
         if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
         renderClassroomPlanner();
@@ -3024,7 +2983,7 @@
         }
         db.classrooms.push(...found);
         if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
-        if (typeof showToast === 'function') showToast(`✅ ${found.length} yeni derslik eklendi. Önerilere katılması için "Derslik Havuzu"ndan kapasitelerini girin.`, 'success');
+        if (typeof showToast === 'function') showToast(`✅ ${found.length} yeni derslik eklendi. Önerilere katılması için "Derslikler ve Kapasite" sekmesinden kapasitelerini girin.`, 'success');
         renderClassroomPlanner();
     };
 
@@ -3269,18 +3228,6 @@
         renderClassroomPlanner();
     };
 
-    window.runFreeRoomSearch = function () {
-        const db = typeof DB !== 'undefined' ? DB : window.DB;
-        const date = document.getElementById('cp-fr-date')?.value;
-        const time = document.getElementById('cp-fr-time')?.value;
-        const dur = parseInt(document.getElementById('cp-fr-dur')?.value, 10) || DEFAULT_EXAM_MINUTES;
-        const cap = parseInt(document.getElementById('cp-fr-cap')?.value, 10) || 0;
-        const start = parseTimeToMins(time);
-        if (!date || isNaN(start)) { if (typeof showToast === 'function') showToast('Tarih ve saat girin.', 'error'); return; }
-        _cpState.freeSearch = { date, time, dur, cap, results: findFreeRooms(db, date, start, start + dur, cap) };
-        renderClassroomPlanner();
-    };
-
     function downloadRows(rows, baseName) {
         if (window.XLSX && window.XLSX.utils && typeof window.XLSX.writeFile === 'function') {
             const ws = window.XLSX.utils.aoa_to_sheet(rows);
@@ -3361,6 +3308,7 @@
         ensureClassroomPlannerData,
         matchClassroom,
         discoverClassroomsFromExams,
+        isoDayOfWeek,
         getCourseCodeKey,
         getCourseYearLevel,
         getBusyBlocksForDate,

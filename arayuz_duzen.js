@@ -48,7 +48,7 @@
     });
 
     // ------------------------------------------------------------------ Sekmeler: "Daha fazla ▾" (masaüstü, yönetici)
-    const DAHA_FAZLA = ['btn-classroom-planner', 'btn-term-prep', 'btn-announcements', 'btn-feedback'];
+    const DAHA_FAZLA = ['btn-classroom-planner', 'btn-term-prep', 'btn-rehber', 'btn-announcements', 'btn-feedback'];
     function sekmeleriDuzenle() {
         const nav = document.querySelector('.main-nav-tabs');
         if (!nav) return;

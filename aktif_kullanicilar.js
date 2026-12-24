@@ -43,7 +43,7 @@
     }
 
     const NAV_IDS = ['btn-dashboard', 'btn-schedule', 'btn-exams', 'btn-staff', 'btn-availability', 'btn-requests',
-        'btn-profile', 'btn-announcements', 'btn-timeline', 'btn-audit', 'btn-stats', 'btn-classroom-planner', 'btn-term-prep',
+        'btn-profile', 'btn-announcements', 'btn-timeline', 'btn-audit', 'btn-stats', 'btn-classroom-planner', 'btn-term-prep', 'btn-rehber',
         'btn-lecturer-portal', 'btn-feedback'];
     // Düğme metni (sayaç rozetleri hariç): "👤 Profilim 0 0" yerine "👤 Profilim"
     function duguAdi(b) {

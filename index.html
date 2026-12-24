@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261223a">
+    <link rel="stylesheet" href="style.css?v=20261224a">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -249,6 +249,7 @@
                     <button id="btn-term-prep" class="admin-only">🎓 Dönem Hazırlık</button>
                     <button id="btn-staff" class="admin-only">👥 Personel</button>
                     <button id="btn-availability" class="user-only">⏳ Müsaitlik</button>
+                    <button id="btn-rehber" class="admin-only">📖 Nasıl Kullanılır?</button>
                     <button id="btn-announcements">📢 Duyurular <span id="announcement-badge" class="badge-count hidden">0</span></button>
                     <button id="btn-feedback">💬 Öneri & Şikayet <span id="feedback-badge" class="badge-count hidden">0</span></button>
                     <button id="btn-lecturer-portal" class="lecturer-only hidden" style="background: rgba(99,102,241,0.15); color: var(--primary); font-weight: 600;">✍️ Hoca Paneli (Mesaj Gönder)</button>
@@ -302,8 +303,8 @@
                     <button id="btn-nav-final-forecast" class="admin-tool-pill tool-forecast" onclick="openFinalForecastModal()" title="Final Dönemi Sonuna Kadar Tahmini Görev ve Süre Analizi" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.2)); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7;">
                         <span class="icon" style="margin:0; margin-right:4px;">🔮</span>Final & Mazeret Tahmini
                     </button>
-                    <button id="btn-nav-classroom-planner" class="admin-tool-pill tool-forecast" onclick="openClassroomPlannerSection()" title="Yapay Zeka Destekli Derslik & Boşluk Planlama" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(16, 185, 129, 0.18)); border-color: rgba(99, 102, 241, 0.45); color: #a5b4fc;">
-                        <span class="icon" style="margin:0; margin-right:4px;">🏫</span>Derslik & Boşluk AI
+                    <button id="btn-nav-classroom-planner" class="admin-tool-pill tool-forecast" onclick="openClassroomPlannerSection()" title="Boş derslik bulma, kapasiteler ve ders programı" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(16, 185, 129, 0.18)); border-color: rgba(99, 102, 241, 0.45); color: #a5b4fc;">
+                        <span class="icon" style="margin:0; margin-right:4px;">🏫</span>Derslik Planlama
                     </button>
                     <button id="btn-aktif-kullanicilar" class="admin-tool-pill tool-aktif" onclick="openAktifKullanicilar()" title="Şu an sitede kimler var?">
                         <span class="icon" style="margin:0; margin-right:4px;">🟢</span>Aktif: <b id="aktif-kullanici-sayac" style="margin-left:3px;">–</b>
@@ -1809,31 +1810,36 @@
             <!-- Dönem Hazırlık Paneli -->
             <section id="section-term-prep" class="content-section hidden"></section>
 
+            <!-- Yönetici kullanım rehberi (rehber.js) -->
+            <section id="section-rehber" class="content-section hidden"></section>
+
             <!-- Classroom & Gap AI Planner Section -->
             <section id="section-classroom-planner" class="content-section hidden">
                 <div class="section-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
                     <div>
-                        <h2>🏫 Akıllı Derslik & Boşluk Planlama</h2>
-                        <p class="cp-header-desc">Sınıflardaki boş saatleri analiz edin; boşluklara uygun sınavları yapay zeka puanıyla yerleştirin.</p>
+                        <h2>🏫 Derslik Planlama</h2>
+                        <p class="cp-header-desc">Hangi derslik ne zaman boş görün, sınavlara derslik verin.</p>
                     </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" class="btn-secondary" onclick="discoverAndAddRoomsFromExams()">🔍 Sınavlardan Derslik Keşfet</button>
-                        <button type="button" class="btn-primary" onclick="switchClassroomPlannerTab('ai-solver', document.getElementById('btn-cp-tab-ai'))">🧠 AI Otomatik Yerleştir</button>
-                    </div>
+                    <button type="button" class="btn-secondary" onclick="rehberAc('derslik-bul')">📖 Nasıl kullanılır?</button>
                 </div>
 
-                <div id="cp-kpi-strip" class="cp-kpi-strip"></div>
+                <div id="cp-kpi-strip" class="cp-ozet"></div>
 
-                <div id="cp-subtabs" class="profile-tabs" style="margin-bottom: 1.25rem;">
-                    <button type="button" class="tab-btn active" id="btn-cp-tab-timeline" onclick="switchClassroomPlannerTab('timeline', this)">📅 Günlük Derslik & Boşluk Haritası</button>
-                    <button type="button" class="tab-btn" id="btn-cp-tab-weekly" onclick="switchClassroomPlannerTab('weekly', this)">🗓️ Haftalık Plan</button>
-                    <button type="button" class="tab-btn" id="btn-cp-tab-heatmap" onclick="switchClassroomPlannerTab('heatmap', this)">🔥 Isı Haritası</button>
-                    <button type="button" class="tab-btn" id="btn-cp-tab-ai" onclick="switchClassroomPlannerTab('ai-solver', this)">🤖 AI Otomatik Yerleştirme</button>
-                    <button type="button" class="tab-btn" id="btn-cp-tab-rooms" onclick="switchClassroomPlannerTab('rooms', this)">🏫 Derslik Havuzu & Kapasiteler</button>
-                    <button type="button" class="tab-btn" id="btn-cp-tab-blocks" onclick="switchClassroomPlannerTab('blocks', this)">📥 Dış Doluluk & Rutin Program</button>
+                <div id="cp-subtabs" class="profile-tabs" style="margin-bottom: 1rem;">
+                    <button type="button" class="tab-btn active" id="btn-cp-tab-bul" onclick="switchClassroomPlannerTab('bul')">🔎 Boş Derslik Bul</button>
+                    <button type="button" class="tab-btn" id="btn-cp-grup-takvim" onclick="openPlannerTakvim()">📅 Doluluk</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-ai" onclick="switchClassroomPlannerTab('ai-solver')">🤖 Otomatik Yerleştir</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-rooms" onclick="switchClassroomPlannerTab('rooms')">🏫 Derslikler ve Kapasite</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-blocks" onclick="switchClassroomPlannerTab('blocks')">📥 Ders Programı</button>
+                </div>
+                <div id="cp-takvim-sekmeleri" class="profile-tabs cp-alt-sekme hidden">
+                    <button type="button" class="tab-btn" id="btn-cp-tab-timeline" onclick="switchClassroomPlannerTab('timeline')">Gün</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-weekly" onclick="switchClassroomPlannerTab('weekly')">Hafta</button>
+                    <button type="button" class="tab-btn" id="btn-cp-tab-heatmap" onclick="switchClassroomPlannerTab('heatmap')">Yoğunluk</button>
                 </div>
 
-                <div id="cp-tab-timeline" class="cp-tab-pane"></div>
+                <div id="cp-tab-bul" class="cp-tab-pane"></div>
+                <div id="cp-tab-timeline" class="cp-tab-pane hidden"></div>
                 <div id="cp-tab-weekly" class="cp-tab-pane hidden"></div>
                 <div id="cp-tab-heatmap" class="cp-tab-pane hidden"></div>
                 <div id="cp-tab-ai-solver" class="cp-tab-pane hidden"></div>
@@ -3481,7 +3487,7 @@
     <script src="logic.js?v=20261223m"></script>
     <script src="sinav_duzenleme.js?v=20261215d"></script>
     <script src="donem_panel.js?v=20261222h"></script>
-    <script src="app.js?v=20261223b"></script>
+    <script src="app.js?v=20261224a"></script>
     <script src="raporlar.js?v=20261222d"></script>
     <script src="duyuru_hatirlatma.js?v=20261129m"></script>
     <script src="adalet_simulator.js?v=20261202e"></script>
@@ -3491,7 +3497,9 @@
     <script src="swap_market.js?v=20261215b"></script>
     <script src="smart_doc_parser.js?v=20261112b"></script>
     <script src="final_forecast_engine.js?v=20261222d"></script>
-    <script src="derslik_planlama.js?v=20261215b"></script>
+    <script src="derslik_planlama.js?v=20261224a"></script>
+    <script src="derslik_yardim.js?v=20261224a"></script>
+    <script src="rehber.js?v=20261224a"></script>
     <script src="donem_hazirlik.js?v=20261222i"></script>
     <script src="ders_programi_okuyucu.js?v=20261212a"></script>
 
@@ -3509,7 +3517,7 @@
     <script src="mobil_tablo.js"></script>
     <script src="mobil_baslik.js?v=20261129b"></script>
     <script src="atama_gerekce.js?v=20261222d"></script>
-    <script src="aktif_kullanicilar.js?v=20261223b"></script>
+    <script src="aktif_kullanicilar.js?v=20261224a"></script>
     <script src="kim_ne_yapti.js?v=20261223b"></script>
 
     <script src="silme_koruma.js?v=20261222d"></script>
@@ -3519,7 +3527,7 @@
     <script src="anket.js?v=20261215f"></script>
     <script src="kisit_neden.js?v=20261223a"></script>
     <script src="kisit_takvimi.js?v=20261217e"></script>
-    <script src="arayuz_duzen.js?v=20261222h"></script>
+    <script src="arayuz_duzen.js?v=20261224a"></script>
 
     <!-- E-posta Taslağı / İstemci Seçimi Modalı (swap_market.js) -->
     <div id="modal-mail-draft" class="modal hidden">

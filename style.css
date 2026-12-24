@@ -7515,3 +7515,55 @@ body:not(.dark-theme) .kt-plan th { background: #f1f5f9; }
 .kny-bos, .kny-not { color: var(--text-muted); font-size: 0.8rem; margin-top: 12px; }
 #modal-kim-ne-yapti .audit-tools select { background: transparent !important; color: inherit !important; }
 #modal-kim-ne-yapti select option { color: #0f172a !important; background: #fff; }
+
+/* Derslik Planlama: boş derslik arama, kapasite tablosu, temizlik (derslik_yardim.js) */
+.cp-ozet { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 1rem; font-size: 0.84rem; color: var(--text-secondary); }
+.cp-ozet-uyari { color: #b45309; }
+body.dark-theme .cp-ozet-uyari { color: #fbbf24; }
+.cp-alt-sekme { margin: -0.4rem 0 1rem; }
+.cp-katla { margin-top: 1rem; }
+.cp-katla > summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; color: var(--text-primary); padding: 2px 0; }
+.cp-katla[open] > summary { margin-bottom: 0.6rem; }
+.cp-katla h4 { margin: 0.9rem 0 0.2rem; font-size: 0.86rem; }
+#cp-tab-rooms > div + .cp-card, #cp-derslik-tablo { margin-top: 1rem; }
+.dy-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 0.9rem; }
+.dy-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-secondary); }
+.dy-form .cp-input { width: 100%; }
+.dy-baslik { margin: 0.6rem 0; }
+.dy-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.dy-oda { display: flex; align-items: flex-start; gap: 8px; padding: 0.55rem 0.7rem; border: 1px solid var(--glass-border); border-radius: 10px; font-size: 0.87rem; }
+.dy-oda:has(input) { cursor: pointer; }
+.dy-secili { border-color: #10b981; background: rgba(16, 185, 129, 0.1); }
+.dy-oda small, .dy-bekleyen small, .dy-satir small, .dy-oneri small { display: block; font-size: 0.74rem; font-weight: 400; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
+.dy-sinav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dy-yaz { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 0.9rem; font-size: 0.86rem; }
+.dy-yaz button:disabled { opacity: 0.45; cursor: not-allowed; }
+.dy-bekleyen { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0.55rem 0; border-top: 1px solid var(--glass-border); font-size: 0.87rem; }
+.dy-bekleyen button { flex: none; }
+.dy-satir { display: grid; grid-template-columns: minmax(0, 1fr) 190px 90px 74px 34px 34px; align-items: center; gap: 8px; padding: 0.45rem 0; border-top: 1px solid var(--glass-border); font-size: 0.87rem; }
+.dy-satir .cp-input { width: 100%; min-width: 0; }
+.dy-satir label { font-size: 0.78rem; white-space: nowrap; }
+#cp-derslik-temizle details { columns: 340px; column-gap: 28px; }
+#cp-derslik-temizle details > summary, #cp-derslik-temizle details > p, #cp-derslik-temizle .dy-yaz { column-span: all; }
+#cp-derslik-temizle h4 { break-after: avoid; }
+.dy-oneri { break-inside: avoid; display: flex; gap: 8px; align-items: flex-start; padding: 0.3rem 0; font-size: 0.86rem; cursor: pointer; }
+@media (max-width: 720px) {
+    .dy-satir { grid-template-columns: minmax(0, 1fr) 90px 34px 34px; }
+    .dy-satir > span { grid-column: 1 / -1; }
+    .dy-satir label { grid-column: 1 / 2; grid-row: 3; }
+}
+
+/* Yönetici rehberi (rehber.js) */
+.rh-ara { width: 100%; max-width: 520px; margin: 0.9rem 0; }
+.rh-grup { margin: 1.2rem 0 0.4rem; font-size: 0.95rem; }
+.rh-konu { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 12px; margin-bottom: 8px; }
+.rh-konu > summary { cursor: pointer; padding: 0.75rem 1rem; font-weight: 600; font-size: 0.92rem; }
+.rh-ic { padding: 0 1rem 1rem; font-size: 0.89rem; line-height: 1.6; max-width: 75ch; }
+.rh-ic ol { margin: 0 0 0.7rem; padding-left: 1.3rem; }
+.rh-ic li { margin-bottom: 0.35rem; }
+.rh-not { padding: 0.55rem 0.8rem; border-radius: 8px; background: rgba(245, 158, 11, 0.12); margin: 0 0 0.7rem; }
+#cp-subtabs .tab-btn.active, #cp-takvim-sekmeleri .tab-btn.active { color: #fff !important; }
+.dy-yapis { position: sticky; bottom: 0; z-index: 4; order: 99; background: var(--bg-card, #fff); padding: 0.6rem 0; margin: 0; border-top: 1px solid var(--glass-border); }
+#cp-derslik-tablo .cp-card { display: flex; flex-direction: column; }
+body.dark-theme .dy-yapis { background: #1e293b; }
+@media (max-width: 768px) { .dy-yapis { bottom: 64px; } }
