@@ -265,3 +265,13 @@ test('Geçmiş tercih ve mevcut tahmini: aynı ders önceki derslik / sayıyı h
     assert.equal(res.placements[0].neededCap, 85, 'mevcut otomatik tahmin edildi');
     assert.equal(res.placements[0].rooms[0].id, 'b', 'önceki derslik tercih edildi');
 });
+
+test('Haftalık birleşik görünüm: çok derslikli sınav tek blok, aynı saattekiler yan yana', () => {
+    const b = (id, s, e) => ({ kind: 'exam', id, startMin: s, endMin: e });
+    const gun = (l) => [{ blocks: l }, null, null, null, null, null, null];
+    const g = DP.mergeWeekRooms([
+        { room: { name: 'D1' }, days: gun([b(1, 600, 700), b(3, 700, 760)]) },
+        { room: { name: 'D3' }, days: gun([b(1, 600, 700), b(2, 630, 690)]) }
+    ])[0];
+    assert.deepEqual(g.map(x => [x.id, x.odalar.join('+'), x.serit, x.seritSayisi]), [[1, 'D1+D3', 0, 2], [2, 'D3', 1, 2], [3, 'D1', 0, 1]]);
+});

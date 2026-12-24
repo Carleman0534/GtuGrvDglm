@@ -1386,6 +1386,32 @@
         return { ...wk, rooms, filtered: true };
     }
 
+    /**
+     * Birden çok dersliğin haftası tek takvimde: gün başına bloklar. Çok derslikli sınav tek blok olur (odalar birleşir);
+     * aynı saate denk gelenler yan yana şeritlere (serit / seritSayisi) ayrılır.
+     */
+    function mergeWeekRooms(rooms) {
+        return Array.from({ length: 7 }, (_, i) => {
+            const tek = new Map();
+            rooms.forEach(r => ((r.days[i] && r.days[i].blocks) || []).forEach(b => {
+                const k = `${b.kind}|${b.id}`, v = tek.get(k);
+                if (v) { v.odalar.push(r.room.name); v.conflict = v.conflict || b.conflict; }
+                else tek.set(k, { ...b, odalar: [r.room.name] });
+            }));
+            const l = [...tek.values()].sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+            let grup = [], son = -1;
+            const kapat = () => { const n = Math.max(0, ...grup.map(b => b.serit + 1)); grup.forEach(b => { b.seritSayisi = n; }); grup = []; };
+            l.forEach(b => {
+                if (b.startMin >= son) kapat();
+                const dolu = new Set(grup.filter(x => x.endMin > b.startMin).map(x => x.serit));
+                b.serit = 0; while (dolu.has(b.serit)) b.serit++;
+                grup.push(b); son = grup.length === 1 ? b.endMin : Math.max(son, b.endMin);
+            });
+            kapat();
+            return l;
+        });
+    }
+
     /** Belirli gün/saat aralığında, en az `minCap` kişilik boş derslikler (tamponlu boşluklar üzerinden). */
     function findFreeRooms(db, dateStr, startMin, endMin, minCap, opts = {}) {
         const day = getRoomGapsForDate(db, dateStr, opts);
@@ -2149,13 +2175,29 @@
         const container = document.getElementById('cp-tab-weekly');
         if (!container) return;
         const anchor = _cpState.weeklyDate || _cpState.selectedDate || getDefaultPlannerDate();
-        const wkAll = getWeekOccupancy(db, anchor, { building: _cpState.buildingFilter });
+        // Bütün derslikler listelenir (o hafta boş olanlar da); "Gün" görünümündeki bina seçimi burayı etkilemez
+        const wkAll = getWeekOccupancy(db, anchor, { allRooms: true });
         const wk = filterWeekOccupancy(wkAll, { text: _cpState.weeklyFilterText, year: _cpState.weeklyFilterYear });
         const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
         const showWeekend = wk.rooms.some(r => [5, 6].some(i => r.days[i] && r.days[i].blocks.length));
         const nCols = showWeekend ? 7 : 5;
 
-        let sel = wk.rooms.find(r => r.room.id === _cpState.weeklyRoomId) || [...wk.rooms].sort((a, b) => b.totalBlocks - a.totalBlocks)[0];
+        const binaAdi = (o) => o.building || 'Genel';
+        const secim = String(_cpState.weeklyRoomId || 'all'), bulunan = wkAll.rooms.find(r => r.room.id === secim);
+        const bina = !bulunan && secim.startsWith('bina:') ? secim.slice(5) : '';
+        const grup = bina ? wk.rooms.filter(r => binaAdi(r.room) === bina) : wk.rooms;
+        const bosHafta = (r) => ({ ...r, totalBlocks: 0, days: r.days.map(d => d && { ...d, blocks: [], pct: 0, overlaps: 0 }) });
+        const sel = !wkAll.rooms.length ? null : bulunan ? (wk.rooms.find(r => r.room.id === secim) || bosHafta(bulunan)) : {
+            coklu: true, room: { id: '', name: bina || 'Bütün derslikler' }, totalBlocks: grup.reduce((a, r) => a + r.totalBlocks, 0),
+            days: mergeWeekRooms(grup).map(blocks => ({ blocks }))
+        };
+        const sayac = new Map(wk.rooms.map(r => [r.room.id, r.totalBlocks]));
+        const binalar = [...new Set(wkAll.rooms.map(r => binaAdi(r.room)))].sort((a, b) => a.localeCompare(b, 'tr'));
+        const secenek = (v, ad) => `<option value="${esc(v)}" ${(sel && !sel.coklu ? sel.room.id : bina ? 'bina:' + bina : 'all') === v ? 'selected' : ''}>${esc(ad)}</option>`;
+        const odaSecimi = secenek('all', 'Bütün derslikler') + binalar.map(b => {
+            const l = wkAll.rooms.filter(r => binaAdi(r.room) === b).sort((x, y) => x.room.name.localeCompare(y.room.name, 'tr', { numeric: true }));
+            return `<optgroup label="${esc(b)}">${l.length > 1 ? secenek('bina:' + b, `${b} (hepsi)`) : ''}${l.map(r => { const n = sayac.get(r.room.id) || 0; return secenek(r.room.id, `${r.room.name} ${n ? `(${n} kayıt)` : '(boş)'}`); }).join('')}</optgroup>`;
+        }).join('');
         const PX = 0.9; // dakika başına piksel
         const span = Math.max(60, wk.dayEnd - wk.dayStart);
         const color = (b) => b.kind === 'weekly' ? '#bfdbfe' : (b.kind === 'external' ? '#fde68a' : (b.isDraft ? '#fed7aa' : '#fecaca'));
@@ -2164,7 +2206,7 @@
 
         let gridHtml = '';
         if (!sel) {
-            gridHtml = `<div class="cp-empty">Bu hafta (${esc(wk.dates[0])} – ${esc(wk.dates[6])}) ${wk.filtered ? 'filtreye uyan blok yok.' : 'hiçbir derslikte ders, sınav veya dış doluluk yok. "Ders Programı" sekmesinden ders programı ekleyin; eklediğiniz anda burada görünür.'}</div>`;
+            gridHtml = '<div class="cp-empty">Aktif derslik yok. "Derslikler ve Kapasite" sekmesinden ekleyin.</div>';
         } else {
             const hours = [];
             for (let m = Math.ceil(wk.dayStart / 60) * 60; m < wk.dayEnd; m += 60) hours.push(m);
@@ -2177,17 +2219,18 @@
                     const h = Math.max(14, (Math.min(wk.dayEnd, b.endMin) - Math.max(wk.dayStart, b.startMin)) * PX - 1);
                     const tip = `${label(b)}: ${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})${b.lecturer ? ' · ' + b.lecturer : ''}${b.conflict ? ' · ÇAKIŞMA!' : ''}`;
                     const bid = String(b.id).replace(/'/g, '');
-                    return `<div draggable="true" ondragstart="weeklyDragStart(event,'${b.kind}','${esc(bid)}',${PX})" onclick="DerslikYardim.blokAc('${b.kind}','${esc(bid)}','${esc(date)}')" title="${esc(tip)} · Düzenlemek için tıklayın"
-                        style="position:absolute; left:2px; right:2px; top:${top.toFixed(1)}px; height:${h.toFixed(1)}px; background:${color(b)}; border-radius:4px; font-size:0.68rem; line-height:1.15; padding:2px 4px; overflow:hidden; color:#1e293b; cursor:pointer; border:${b.conflict ? '2px solid #dc2626' : '1px solid rgba(0,0,0,0.12)'}; ${b.conflict ? 'box-shadow:0 0 0 2px rgba(220,38,38,0.25);' : ''}">
-                        ${b.conflict ? '⚠️ ' : ''}<b>${esc(b.title)}</b><br>${minsToTime(b.startMin)}–${minsToTime(b.endMin)}</div>`;
+                    const n = b.seritSayisi || 1, yer = n > 1 ? `left:calc(${(100 * b.serit / n).toFixed(2)}% + 1px); width:calc(${(100 / n).toFixed(2)}% - 2px);` : 'left:2px; right:2px;';
+                    return `<div ${sel.coklu ? '' : `draggable="true" ondragstart="weeklyDragStart(event,'${b.kind}','${esc(bid)}',${PX})"`} onclick="DerslikYardim.blokAc('${b.kind}','${esc(bid)}','${esc(date)}')" title="${esc(tip)}${b.odalar ? ' · ' + esc(b.odalar.join(' + ')) : ''} · Düzenlemek için tıklayın"
+                        style="position:absolute; box-sizing:border-box; ${yer} top:${top.toFixed(1)}px; height:${h.toFixed(1)}px; background:${color(b)}; border-radius:4px; font-size:0.68rem; line-height:1.15; padding:2px 4px; overflow:hidden; color:#1e293b; cursor:pointer; border:${b.conflict ? '2px solid #dc2626' : '1px solid rgba(0,0,0,0.12)'}; ${b.conflict ? 'box-shadow:0 0 0 2px rgba(220,38,38,0.25);' : ''}">
+                        ${b.conflict ? '⚠️ ' : ''}<b>${esc(b.title)}</b><br>${minsToTime(b.startMin)}–${minsToTime(b.endMin)}${b.odalar ? `<br>${esc(b.odalar.join(' + '))}` : ''}</div>`;
                 }).join('');
                 const lines = hours.map(m => `<div style="pointer-events:none; position:absolute; left:0; right:0; top:${((m - wk.dayStart) * PX).toFixed(1)}px; border-top:1px dashed rgba(100,116,139,0.25);"></div>`).join('');
-                cols.push(`<div onclick="weeklyColClick(event,'${esc(date)}','${esc(sel.room.id)}',${wk.dayStart},${PX})" ondragover="weeklyDragOver(event)" ondrop="weeklyColDrop(event,'${esc(date)}','${esc(sel.room.id)}',${wk.dayStart},${PX})"
+                cols.push(`<div onclick="weeklyColClick(event,'${esc(date)}','${esc(sel.room.id)}',${wk.dayStart},${PX})" ${sel.coklu ? '' : `ondragover="weeklyDragOver(event)" ondrop="weeklyColDrop(event,'${esc(date)}','${esc(sel.room.id)}',${wk.dayStart},${PX})"`}
                     title="Boş alana tıklayın: ders/sınav ekle" style="flex:1; min-width:110px; position:relative; height:${(span * PX).toFixed(0)}px; border-left:1px solid rgba(100,116,139,0.3); cursor:cell;">${lines}${blocks}</div>`);
             }
             gridHtml = `
                 <div style="display:flex; margin-left:48px; font-size:0.78rem; font-weight:700;">
-                    ${wk.dates.slice(0, nCols).map((d, i) => `<div style="flex:1; min-width:110px; text-align:center; padding:2px 0;">${dayNames[i]} ${d.slice(8, 10)}.${d.slice(5, 7)} <span class="cp-sub-text">%${sel.days[i] ? sel.days[i].pct : 0}</span>${sel.days[i] && sel.days[i].overlaps ? ' <span style="color:#dc2626;" title="Bu günde çakışma var">⚠️</span>' : ''}</div>`).join('')}
+                    ${wk.dates.slice(0, nCols).map((d, i) => `<div style="flex:1; min-width:110px; text-align:center; padding:2px 0;">${dayNames[i]} ${d.slice(8, 10)}.${d.slice(5, 7)} <span class="cp-sub-text">${sel.coklu ? sel.days[i].blocks.length + ' kayıt' : '%' + (sel.days[i] ? sel.days[i].pct : 0)}</span>${sel.days[i] && sel.days[i].overlaps ? ' <span style="color:#dc2626;" title="Bu günde çakışma var">⚠️</span>' : ''}</div>`).join('')}
                 </div>
                 <div style="display:flex; overflow:auto;">
                     <div style="width:48px; position:relative; height:${(span * PX).toFixed(0)}px; font-size:0.68rem;">
@@ -2197,11 +2240,12 @@
                 </div>`;
         }
 
-        const matrix = wk.rooms.length === 0 ? '' : `
-            <h4 style="margin-top:1rem;">Bu hafta tüm derslikler (doluluk %)</h4>
+        const dolular = wk.rooms.filter(r => r.totalBlocks > 0);
+        const matrix = dolular.length === 0 ? '' : `
+            <h4 style="margin-top:1rem;">Bu hafta kullanılan derslikler (doluluk %)</h4>
             <div style="overflow:auto;"><table style="border-collapse:collapse;">
                 <thead><tr><th></th>${wk.dates.slice(0, nCols).map((d, i) => `<th style="font-size:0.72rem; padding:2px 6px;">${dayNames[i]} ${d.slice(8, 10)}.${d.slice(5, 7)}</th>`).join('')}<th style="font-size:0.72rem;">Ort.</th></tr></thead>
-                <tbody>${wk.rooms.map(r => `
+                <tbody>${dolular.map(r => `
                     <tr style="cursor:pointer; ${sel && sel.room.id === r.room.id ? 'outline:2px solid #6366f1;' : ''}" onclick="setWeeklyRoom('${esc(r.room.id)}')">
                         <td style="white-space:nowrap; font-size:0.8rem; padding:2px 8px;"><strong>${esc(r.room.name)}</strong>${r.overlapCount ? ' <span style="color:#dc2626;" title="Çakışma">⚠️' + r.overlapCount + '</span>' : ''}</td>
                         ${r.days.slice(0, nCols).map(d => { const p = d ? d.pct : 0; const hue = Math.round(130 - Math.min(100, p) * 1.3); return `<td title="${p}% dolu" style="background:${p === 0 ? 'transparent' : `hsl(${hue},65%,62%)`}; text-align:center; font-size:0.7rem; padding:2px 8px;">${p || ''}</td>`; }).join('')}
@@ -2217,7 +2261,7 @@
                         <button type="button" class="btn-secondary" onclick="shiftWeeklyPlan(7)">Sonraki Hafta ▶</button>
                     </div>
                     <div class="cp-toolbar-group">
-                        ${sel ? `<select class="cp-input" onchange="setWeeklyRoom(this.value)">${wk.rooms.map(r => `<option value="${esc(r.room.id)}" ${r.room.id === sel.room.id ? 'selected' : ''}>${esc(r.room.name)} (${r.totalBlocks} blok)</option>`).join('')}</select>` : ''}
+                        ${sel ? `<select class="cp-input" aria-label="Derslik" onchange="setWeeklyRoom(this.value)">${odaSecimi}</select>` : ''}
                         <input type="text" class="cp-input" placeholder="Ders / hoca ara…" value="${esc(_cpState.weeklyFilterText || '')}" onchange="setWeeklyFilter(this.value, null)" style="width:150px;">
                         <select class="cp-input" onchange="setWeeklyFilter(null, this.value)" title="Sınıf düzeyi">
                             ${yearOpts.map(y => `<option value="${y}" ${(_cpState.weeklyFilterYear || 'all') === y ? 'selected' : ''}>${y === 'all' ? 'Tüm sınıflar' : (y === 'Lisansüstü' ? y : y + '. sınıf')}</option>`).join('')}
@@ -2236,7 +2280,8 @@
                     </div>
                 </div>
                 ${wk.overlapTotal ? `<div class="cp-alert-banner">⚠️ Bu hafta <b>${wk.overlapTotal}</b> derslik çakışması var (kırmızı çerçeveli bloklar). Bloğu sürükleyerek başka saate taşıyabilirsiniz.</div>` : ''}
-                <p class="cp-sub-text">Hafta: ${esc(wk.dates[0])} – ${esc(wk.dates[6])}. Boş alana tıklayarak ekleyin, bloğa tıklayarak düzenleyin, sürükleyerek taşıyın. Bütün derslikleri birlikte görmek için "Gün" görünümünü açın. Ders programı eklediğinizde bu görünüm otomatik açılır.${wk.unmatched ? ` <span style="color:#dc2626;">${wk.unmatched} kayıt havuzdaki hiçbir dersliğe eşleşmedi.</span>` : ''}</p>
+                <p class="cp-sub-text">Hafta: ${esc(wk.dates[0])} – ${esc(wk.dates[6])}. Boş alana tıklayarak ekleyin, bloğa tıklayarak düzenleyin. Tek derslik seçiliyken blokları sürükleyerek taşıyabilirsiniz. Ders programı eklediğinizde bu görünüm otomatik açılır.${wk.unmatched ? ` <span style="color:#dc2626;">${wk.unmatched} kayıt havuzdaki hiçbir dersliğe eşleşmedi.</span>` : ''}</p>
+                ${sel && !sel.totalBlocks ? `<div class="cp-info-banner">${esc(sel.room.name)}: bu hafta ${wk.filtered ? 'aramaya uyan kayıt yok.' : 'kayıt yok.'}</div>` : ''}
                 ${gridHtml}
                 ${matrix}
             </div>`;
@@ -3166,10 +3211,9 @@
         if (ev.target !== ev.currentTarget && !ev.target.dataset.col) return;   // blok üstüne tıklama sayılmaz
         const db = typeof DB !== 'undefined' ? DB : window.DB;
         const room = (db.classrooms || []).find(r => r.id === roomId);
-        if (!room) return;
         const rect = ev.currentTarget.getBoundingClientRect();
         const startMin = Math.floor(snapMin(ev.clientY - rect.top, dayStart, px) / 15) * 15;
-        window.DerslikYardim.takvimEkle({ tarih: dateStr, saat: minsToTime(startMin), odaId: roomId });
+        window.DerslikYardim.takvimEkle({ tarih: dateStr, saat: minsToTime(startMin), odaId: room ? room.id : null });
     };
 
     window.weeklyJump = function (roomId, dateStr) { _cpState.weeklyRoomId = roomId; _cpState.weeklyDate = dateStr; renderClassroomPlanner(); };
@@ -3235,7 +3279,7 @@
     window.exportWeeklyExcel = function () {
         const db = typeof DB !== 'undefined' ? DB : window.DB;
         const anchor = _cpState.weeklyDate || _cpState.selectedDate || getDefaultPlannerDate();
-        const wk = filterWeekOccupancy(getWeekOccupancy(db, anchor, { building: _cpState.buildingFilter }),
+        const wk = filterWeekOccupancy(getWeekOccupancy(db, anchor),
             { text: _cpState.weeklyFilterText, year: _cpState.weeklyFilterYear });
         const dn = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
         const rows = [['Derslik', 'Bina', 'Gün', 'Tarih', 'Başlangıç', 'Bitiş', 'Tür', 'Başlık', 'Hoca', 'Çakışma']];
@@ -3319,6 +3363,7 @@
         getWeekStartISO,
         markOverlaps,
         filterWeekOccupancy,
+        mergeWeekRooms,
         findFreeRooms,
         cloneWeeklyBlocks,
         countUnlimitedWeekly,

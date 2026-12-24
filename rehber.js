@@ -54,7 +54,7 @@
             '"Derslik seç" düğmesine basın, o saatte boş dersliklerden bir veya birkaçını işaretleyin.',
             '"Sınava yaz" düğmesine basıp onaylayın.' ] },
         { id: 'derslik-takvim', grup: 'Derslik planlama', baslik: 'Takvim üzerinden sınav ya da ders eklemek', planla: 'weekly', ara: 'hafta katalog tıkla', adim: [
-            '"Doluluk" sekmesinde "Hafta" görünümünü açıp dersliği seçin ve boş bir saate tıklayın.',
+            '"Doluluk" sekmesinde "Hafta" görünümünü açın. Listeden bütün derslikleri, bir binayı ya da tek dersliği seçip boş bir saate tıklayın.',
             '"Sınav" ya da "Ders / diğer" seçin. Dersi yazın veya "Ders kataloğu" düğmesiyle listeden alın.',
             'Başlangıç ve bitiş saatini isterseniz elle yazın (12:15, 1215 ya da 9 yazılabilir).',
             'O saatte müsait derslikler altta listelenir. Tıkladığınız derslik işaretli gelir; başka derslik de ekleyebilirsiniz.',
