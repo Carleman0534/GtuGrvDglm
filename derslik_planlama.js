@@ -85,10 +85,17 @@
         return f;
     }
 
+    // İşletme Fakültesi: Amfi 1–4 ve Derslik 1–17. Kayıtlarda yalnız "Amfi 1" yazan yer burasıdır; Merkez Amfi 1 ayrıdır.
+    const isletmeOda = (id, name, type, aliases) => ({ id, name, building: 'İşletme Fakültesi', floor: '-', capacity: null, type, aliases, active: true, notes: '' });
+    const ISLETME_DERSLIKLERI = [
+        ...['I', 'II', 'III', 'IV'].map((r, i) => isletmeOda(`cls_isl_amfi${i + 1}`, `İşletme Fakültesi Amfi ${i + 1}`, 'Amfi', [`Amfi ${i + 1}`, `Amfi ${r}`, `Amfi${i + 1}`, `Amfi-${i + 1}`])),
+        ...Array.from({ length: 17 }, (_, i) => i + 1).map(n => isletmeOda(`cls_d${n}`, `Derslik ${n}`, 'Derslik', [`D${n}`, `D-${n}`, `İşletme Derslik ${n}`, `İşletme Fakültesi Derslik ${n}`]))
+    ];
+
     // Kapasiteler yönetici tarafından girilir (null = girilmedi; kapasitesi girilmeyen derslik önerilere katılmaz).
     // Bölüm kayıtlarındaki "Amfi 2", "Amfi II", "Amfi2" İşletme Fakültesi Amfi 2'dir (Merkez Amfi 2 ayrı derslik).
     const DEFAULT_CLASSROOMS = [
-        { id: 'cls_isl_amfi2', name: 'İşletme Fakültesi Amfi 2', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Amfi', aliases: ['Amfi 2', 'Amfi II', 'Amfi2', 'Amfi-2'], active: true, notes: '' },
+        ...ISLETME_DERSLIKLERI.filter(r => r.type === 'Amfi'),
         { id: 'cls_ma1', name: 'Merkez Amfi 1', building: 'Merkez Amfiler', floor: 'Zemin', capacity: null, type: 'Amfi', aliases: ['MA1', 'MA-1'], active: true, notes: 'Geniş merkezi amfi' },
         { id: 'cls_ma2', name: 'Merkez Amfi 2', building: 'Merkez Amfiler', floor: 'Zemin', capacity: null, type: 'Amfi', aliases: ['MA2', 'MA-2'], active: true, notes: 'Geniş merkezi amfi' },
         { id: 'cls_ma3', name: 'Merkez Amfi 3', building: 'Merkez Amfiler', floor: '1. Kat', capacity: null, type: 'Amfi', aliases: ['MA3', 'MA-3'], active: true, notes: '' },
@@ -103,10 +110,7 @@
         { id: 'cls_em_z42', name: 'Elektronik Müh. Z42', building: 'Elektronik Müh.', floor: 'Zemin', capacity: null, type: 'Derslik', aliases: ['Z42', 'Z-42'], active: true, notes: '' },
         { id: 'cls_em_z46', name: 'Elektronik Müh. Z46', building: 'Elektronik Müh.', floor: 'Zemin', capacity: null, type: 'Derslik', aliases: ['Z46', 'Z-46'], active: true, notes: '' },
         { id: 'cls_em_z50', name: 'Elektronik Müh. Z50', building: 'Elektronik Müh.', floor: 'Zemin', capacity: null, type: 'Derslik', aliases: ['Z50', 'Z-50'], active: true, notes: '' },
-        { id: 'cls_d1', name: 'Derslik 1', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D1', 'D-1', 'İşletme Derslik 1', 'İşletme Fakültesi Derslik 1'], active: true, notes: '' },
-        { id: 'cls_d2', name: 'Derslik 2', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D2', 'D-2', 'İşletme Derslik 2', 'İşletme Fakültesi Derslik 2'], active: true, notes: '' },
-        { id: 'cls_d3', name: 'Derslik 3', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D3', 'D-3', 'İşletme Derslik 3', 'İşletme Fakültesi Derslik 3'], active: true, notes: '' },
-        { id: 'cls_d4', name: 'Derslik 4', building: 'İşletme Fakültesi', floor: '-', capacity: null, type: 'Derslik', aliases: ['D4', 'D-4', 'İşletme Derslik 4', 'İşletme Fakültesi Derslik 4'], active: true, notes: '' }
+        ...ISLETME_DERSLIKLERI.filter(r => r.type === 'Derslik')
     ];
 
     const MONTH_MAP = {
@@ -3297,6 +3301,7 @@
 
     return {
         DEFAULT_CLASSROOMS,
+        ISLETME_DERSLIKLERI,
         DEFAULT_SETTINGS,
         STANDARD_EXAM_TIMES,
         normalizeRoomKey,

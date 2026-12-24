@@ -77,11 +77,16 @@
                 : { id: 'a:' + K(a.eski), tur: 'ad', baslik: `${r.name} → ${a.yeni}`, neden: a.neden, secili: true, oda: r.id, yeni: a.yeni, bina: a.bina, takmaYok: a.takmaYok });
         });
         const yeniAdlar = new Set(l.filter(o => o.tur === 'ad').map(o => K(o.yeni)));
-        E.discoverClassroomsFromExams(db).filter(o => !yeniAdlar.has(K(o.name))).forEach(o => {
-            l.push({ id: 'e:' + K(o.name), tur: 'ekle', baslik: o.name, neden: 'Sınavlarda yazıyor ama listede yok', secili: true, yeniOda: o });
+        // İşletme Fakültesi'nin tam listesi: eksikler eklenir, var olanların binası ve kısa adları tamamlanır
+        const isl = E.ISLETME_DERSLIKLERI, islVar = (o) => bul(o.name) || AD_DUZELT.map(a => K(a.yeni) === K(o.name) && bul(a.eski)).find(Boolean);
+        const eksik = isl.filter(o => !islVar(o));
+        if (eksik.length) l.push({ id: 'i:ekle', tur: 'ekle', baslik: eksik.map(o => o.name).join(', '), neden: 'İşletme Fakültesi: Amfi 1–4 ve Derslik 1–17', secili: true, yeniOdalar: eksik });
+        const duzelt = isl.map(o => ({ o, r: islVar(o) })).filter(x => x.r && x.r.building !== x.o.building);
+        if (duzelt.length) l.push({ id: 'i:bina', tur: 'bina', baslik: `${duzelt.map(x => x.o.name).join(', ')}: binası "İşletme Fakültesi" olur`, neden: 'D5 gibi kısa adları da tanınır', secili: true, odalar: duzelt.map(x => ({ id: x.r.id, takma: x.o.aliases })), bina: 'İşletme Fakültesi' });
+        const islAd = new Set(isl.map(o => K(o.name)));
+        E.discoverClassroomsFromExams(db).filter(o => !yeniAdlar.has(K(o.name)) && !islAd.has(K(o.name)) && !isl.some(x => x.aliases.some(a => K(a) === K(o.name)))).forEach(o => {
+            l.push({ id: 'e:' + K(o.name), tur: 'ekle', baslik: o.name, neden: 'Sınavlarda yazıyor ama listede yok', secili: true, yeniOdalar: [o] });
         });
-        const binasiz = db.classrooms.filter(r => (/^Derslik (5|6|7|9|1\d)$/.test(r.name) || ['D9', 'Deslik 12'].includes(r.name)) && r.building === 'Genel');
-        if (binasiz.length) l.push({ id: 'n:derslik', tur: 'bina', baslik: `${binasiz.map(r => r.name).join(', ')}: binası "İşletme Fakültesi" olsun`, neden: 'Derslik 1–4 gibi İşletme\'deyse işaretleyin', secili: false, odalar: binasiz.map(r => r.id), bina: 'İşletme Fakültesi' });
         db.classrooms.forEach(r => {
             if (!r || r.active === false || tasinan.has(r.id)) return;
             const e = SINAV_YERI_DEGIL.find(([re]) => re.test(String(r.name).trim()));
@@ -116,8 +121,8 @@
                 r.name = o.yeni;
                 if (!o.takmaYok) takma(r, [eski]);
                 if (o.bina) r.building = o.bina;
-            } else if (o.tur === 'ekle') liste.push(o.yeniOda);
-            else if (o.tur === 'bina') o.odalar.map(oda).filter(Boolean).forEach(r => { r.building = o.bina; });
+            } else if (o.tur === 'ekle') liste.push(...o.yeniOdalar.map(r => ({ ...r, aliases: [...(r.aliases || [])] })));
+            else if (o.tur === 'bina') o.odalar.forEach(x => { const r = oda(x.id); if (r) { r.building = o.bina; takma(r, x.takma); } });
             else if (o.tur === 'pasif') oda(o.oda).active = false;
         });
         const sonra = eslesen(liste);

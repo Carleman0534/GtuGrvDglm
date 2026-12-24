@@ -88,3 +88,16 @@ test('Sekmeler: beş ana sekme, arama önde; eski düğme id\'leri duruyor; yeni
     assert.ok(h.indexOf('derslik_planlama.js?v') < h.indexOf('derslik_yardim.js?v'));
     ['derslik_yardim.js', 'rehber.js'].forEach(f => assert.ok(oku('sw.js').includes(`'./${f}'`), f));
 });
+
+test('İşletme Fakültesi: Amfi 1–4 ve Derslik 1–17; "Amfi 1" Merkez Amfi 1 sayılmaz', () => {
+    const db = { exams: [], classrooms: [oda('m1', 'Merkez Amfi 1', 'Merkez Amfiler'), oda('d1', 'Derslik 1', 'İşletme Fakültesi'), oda('d5', 'Derslik 5'), oda('k5', 'D5'), oda('d9', 'D9'), oda('d13', 'Derslik 13', '', { capacity: 40 })] };
+    E.ensureClassroomPlannerData(db);
+    assert.equal(Y.uygula(db, Y.oneriler(db).filter(o => o.secili).map(o => o.id)).ok, true);
+    const isl = db.classrooms.filter(r => r.building === 'İşletme Fakültesi').map(r => r.name);
+    assert.deepEqual([...isl].sort(), E.ISLETME_DERSLIKLERI.map(r => r.name).sort());
+    assert.equal(isl.length, 21);
+    const ad = t => E.matchClassroom(t, db.classrooms).name;
+    assert.deepEqual(['Amfi 1', 'Amfi III', 'D17', 'D9', 'D5', 'Merkez Amfi 1'].map(ad), ['İşletme Fakültesi Amfi 1', 'İşletme Fakültesi Amfi 3', 'Derslik 17', 'Derslik 9', 'Derslik 5', 'Merkez Amfi 1']);
+    assert.equal(db.classrooms.find(r => r.id === 'd13').capacity, 40);
+    assert.deepEqual(Y.oneriler(db), []);
+});
