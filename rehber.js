@@ -56,9 +56,19 @@
         { id: 'derslik-takvim', grup: 'Derslik planlama', baslik: 'Takvim üzerinden sınav ya da ders eklemek', planla: 'weekly', ara: 'hafta katalog tıkla', adim: [
             '"Doluluk" sekmesinde "Hafta" görünümünü açıp dersliği seçin ve boş bir saate tıklayın.',
             '"Sınav" ya da "Ders / diğer" seçin. Dersi yazın veya "Ders kataloğu" düğmesiyle listeden alın.',
+            'Başlangıç ve bitiş saatini isterseniz elle yazın (12:15, 1215 ya da 9 yazılabilir).',
             'O saatte müsait derslikler altta listelenir. Tıkladığınız derslik işaretli gelir; başka derslik de ekleyebilirsiniz.',
-            '"Kaydet" düğmesine basın.' ],
-          not: 'Gözetmen bu pencerede atanmaz; sınavın gözetmenini "Sınavlar" sayfasından atarsınız.' },
+            'Sınavda derslik seçince müsait gözetmenler de çıkar. İsterseniz buradan seçin, sonra "Kaydet" düğmesine basın.' ],
+          not: 'Seçilen gözetmenlere kaydedince bildirim gider. Bütün derslikleri bir arada görmek için "Gün" görünümünde yeşil boşluğa tıklayın.' },
+        { id: 'derslik-takvim-duzenle', grup: 'Derslik planlama', baslik: 'Takvimdeki bir sınavı ya da dersi değiştirmek', planla: 'weekly', ara: 'silmek taşımak blok gözetmen', adim: [
+            '"Doluluk" sekmesinde "Gün" ya da "Hafta" görünümünde sınavın veya dersin üzerine tıklayın.',
+            'Tarihi, saati, dersliği ya da sınavın gözetmenlerini değiştirip "Kaydet" düğmesine basın.',
+            'Silmek için aynı pencerede "Sil" düğmesini kullanın.' ],
+          not: 'Haftalık derste değişiklik bütün haftalara uygulanır.' },
+        { id: 'derslik-form', grup: 'Derslik planlama', baslik: 'Sınav eklerken müsait derslikleri görmek', ac: 'btn-exams', ara: 'yeni sınav düzenle', adim: [
+            'Yeni sınav ya da düzenleme penceresinde tarih, saat ve süreyi yazın.',
+            'Yer kutusunun altındaki "Müsait derslikler" düğmesine basıp işaretleyin.',
+            'Önerilmeyen bir dersliği altındaki seçim kutusundan ekleyin. Orada da yoksa adını yer kutusuna elle yazın.' ] },
         { id: 'derslik-kapasite', grup: 'Derslik planlama', baslik: 'Derslik listesini ve kapasiteleri düzenlemek', planla: 'rooms', ara: 'temizlik birleştir takma ad', adim: [
             '"Derslikler ve Kapasite" sekmesini açın.',
             '"Liste temizliği" önerilerini okuyun, emin olmadıklarınızın işaretini kaldırın ve "İşaretlileri uygula" deyin.',

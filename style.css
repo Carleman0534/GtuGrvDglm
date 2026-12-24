@@ -7578,4 +7578,18 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .dy-elle { padding: 0.4rem 0 1rem; }
 .te-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .te-ust label { margin: 0; }
-.te-ders { grid-column: 1 / -1; }
+.te-ders { grid-column: 1 / -1 !important; }
+.dy-ac { margin-top: 6px; font-size: 0.8rem; padding: 6px 12px; }
+.form-group:has(.dy-liste) { grid-column: 1 / -1 !important; }
+.te-yer { display: flex; gap: 8px; margin: 0.6rem 0 1rem; }
+.te-yer .cp-input { flex: 1; min-width: 0; }
+.te-dugme { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 0.8rem; }
+.te-sil { color: #f87171 !important; }
+#te-goz .dy-oda { flex-direction: column; }
+.cp-slot-block { cursor: pointer; }
+.dy-secmeli { width: 100%; margin: 0.6rem 0; }
+#te-islem:not(:empty) { margin-bottom: 0.7rem; }
+.form-group label.dy-oda { display: flex; margin: 0; text-transform: none; letter-spacing: normal; }
+.form-group .dy-oda input[type="checkbox"], #te-odalar .dy-oda input, #te-goz .dy-oda input { width: auto; flex: none; margin: 2px 0 0; }
+.form-group .dy-ac { margin-bottom: 8px; }
+.modal .cp-ozet-uyari { color: #fbbf24; }

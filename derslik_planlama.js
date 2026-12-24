@@ -1817,7 +1817,7 @@
                     const width = ((e - s) / span) * 100;
                     const cls = b.kind === 'exam' ? (b.isDraft ? 'cp-block-draft' : 'cp-block-exam') : (b.kind === 'external' ? 'cp-block-external' : 'cp-block-weekly');
                     const titleAttr = `${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})`;
-                    return `<div class="cp-slot-block ${cls}" style="left:${left.toFixed(2)}%; width:${Math.max(2, width).toFixed(2)}%;" title="${esc(titleAttr)}">
+                    return `<div class="cp-slot-block ${cls}" role="button" tabindex="0" onkeydown="if(event.key==='Enter')this.click()" onclick="DerslikYardim.blokAc('${b.kind}','${esc(String(b.id).replace(/'/g, ''))}','${esc(_cpState.selectedDate)}')" style="left:${left.toFixed(2)}%; width:${Math.max(2, width).toFixed(2)}%;" title="${esc(titleAttr)}">
                         <span class="cp-slot-text">${esc(b.title)}</span>
                         <span class="cp-slot-time">${minsToTime(b.startMin)}–${minsToTime(b.endMin)}</span>
                     </div>`;
@@ -1827,8 +1827,8 @@
                     const left = ((g.startMin - startM) / span) * 100;
                     const width = ((g.endMin - g.startMin) / span) * 100;
                     return `<button type="button" class="cp-slot-gap" style="left:${left.toFixed(2)}%; width:${Math.max(3, width).toFixed(2)}%;"
-                        onclick="openGapRecommendModal('${esc(room.id)}','${esc(g.date)}',${g.startMin},${g.endMin})"
-                        title="Boşluk: ${minsToTime(g.startMin)}–${minsToTime(g.endMin)} (${g.duration} dk). Uygun sınavları görmek için tıklayın!">
+                        onclick="DerslikYardim.gunTikla(event,'${esc(room.id)}','${esc(g.date)}',${g.startMin},${g.endMin})"
+                        title="Boşluk: ${minsToTime(g.startMin)}–${minsToTime(g.endMin)} (${g.duration} dk). Eklemek istediğiniz saate tıklayın.">
                         <span>+ ${g.duration} dk</span>
                     </button>`;
                 }).join('');
@@ -1899,7 +1899,7 @@
                     </select>
                 </div>
                 <div class="cp-legend">
-                    <span><i class="cp-dot cp-dot-gap"></i> Boşluk (Tıkla → AI Öner)</span>
+                    <span><i class="cp-dot cp-dot-gap"></i> Boş (tıklayıp ekleyin)</span>
                     <span><i class="cp-dot cp-dot-exam"></i> Sınav</span>
                     <span><i class="cp-dot cp-dot-ext"></i> Dış Bölüm</span>
                     <span><i class="cp-dot cp-dot-wk"></i> Rutin Ders</span>
@@ -1907,7 +1907,7 @@
             </div>
             ${kapasiteNotu}
             ${unmatchedNote}
-            ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Yeşil boşluklara tıklayarak bu sınavları hemen yerleştirebilir veya <b>"Derslik Yerleştir"</b> sekmesini kullanabilirsiniz.</div>` : ''}
+            ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Bunları <b>"Derslik Yerleştir"</b> sekmesinden yerleştirebilirsiniz.</div>` : ''}
             <div class="cp-timeline-wrap">
                 <div class="cp-timeline-header">
                     <div class="cp-room-meta"><strong>Derslik / Kapasite</strong></div>
@@ -2177,8 +2177,8 @@
                     const h = Math.max(14, (Math.min(wk.dayEnd, b.endMin) - Math.max(wk.dayStart, b.startMin)) * PX - 1);
                     const tip = `${label(b)}: ${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})${b.lecturer ? ' · ' + b.lecturer : ''}${b.conflict ? ' · ÇAKIŞMA!' : ''}`;
                     const bid = String(b.id).replace(/'/g, '');
-                    return `<div draggable="true" ondragstart="weeklyDragStart(event,'${b.kind}','${esc(bid)}',${PX})" title="${esc(tip)}"
-                        style="position:absolute; left:2px; right:2px; top:${top.toFixed(1)}px; height:${h.toFixed(1)}px; background:${color(b)}; border-radius:4px; font-size:0.68rem; line-height:1.15; padding:2px 4px; overflow:hidden; color:#1e293b; cursor:grab; border:${b.conflict ? '2px solid #dc2626' : '1px solid rgba(0,0,0,0.12)'}; ${b.conflict ? 'box-shadow:0 0 0 2px rgba(220,38,38,0.25);' : ''}">
+                    return `<div draggable="true" ondragstart="weeklyDragStart(event,'${b.kind}','${esc(bid)}',${PX})" onclick="DerslikYardim.blokAc('${b.kind}','${esc(bid)}','${esc(date)}')" title="${esc(tip)} · Düzenlemek için tıklayın"
+                        style="position:absolute; left:2px; right:2px; top:${top.toFixed(1)}px; height:${h.toFixed(1)}px; background:${color(b)}; border-radius:4px; font-size:0.68rem; line-height:1.15; padding:2px 4px; overflow:hidden; color:#1e293b; cursor:pointer; border:${b.conflict ? '2px solid #dc2626' : '1px solid rgba(0,0,0,0.12)'}; ${b.conflict ? 'box-shadow:0 0 0 2px rgba(220,38,38,0.25);' : ''}">
                         ${b.conflict ? '⚠️ ' : ''}<b>${esc(b.title)}</b><br>${minsToTime(b.startMin)}–${minsToTime(b.endMin)}</div>`;
                 }).join('');
                 const lines = hours.map(m => `<div style="pointer-events:none; position:absolute; left:0; right:0; top:${((m - wk.dayStart) * PX).toFixed(1)}px; border-top:1px dashed rgba(100,116,139,0.25);"></div>`).join('');
@@ -2236,7 +2236,7 @@
                     </div>
                 </div>
                 ${wk.overlapTotal ? `<div class="cp-alert-banner">⚠️ Bu hafta <b>${wk.overlapTotal}</b> derslik çakışması var (kırmızı çerçeveli bloklar). Bloğu sürükleyerek başka saate taşıyabilirsiniz.</div>` : ''}
-                <p class="cp-sub-text">Hafta: ${esc(wk.dates[0])} – ${esc(wk.dates[6])}. Boş alana tıklayarak ekleyin, bloğu sürükleyerek taşıyın. Ders programı eklediğinizde bu görünüm otomatik açılır.${wk.unmatched ? ` <span style="color:#dc2626;">${wk.unmatched} kayıt havuzdaki hiçbir dersliğe eşleşmedi.</span>` : ''}</p>
+                <p class="cp-sub-text">Hafta: ${esc(wk.dates[0])} – ${esc(wk.dates[6])}. Boş alana tıklayarak ekleyin, bloğa tıklayarak düzenleyin, sürükleyerek taşıyın. Bütün derslikleri birlikte görmek için "Gün" görünümünü açın. Ders programı eklediğinizde bu görünüm otomatik açılır.${wk.unmatched ? ` <span style="color:#dc2626;">${wk.unmatched} kayıt havuzdaki hiçbir dersliğe eşleşmedi.</span>` : ''}</p>
                 ${gridHtml}
                 ${matrix}
             </div>`;

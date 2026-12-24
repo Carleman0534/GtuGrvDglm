@@ -2989,7 +2989,7 @@ function getRecommendedProctors(dateStr, timeStr, duration, ignoreExamId = null,
         else if (score < avgScore) reason = "⚖️ Düşük Puanlı";
 
         return { ...s, reason, _key: key(s) };
-    }).sort((a, b) => a._key - b._key).slice(0, 5);
+    }).sort((a, b) => a._key - b._key).slice(0, examCtx && examCtx._hepsi ? undefined : 5);
 }
 window.getRecommendedProctors = getRecommendedProctors;
 
@@ -4021,10 +4021,13 @@ function updateExam(id, newData, skipSave = false) {
 
     if ((changeLog.length > 0 || proctorChanged) && shouldNotifyNow) {
         const allAffected = new Set([...oldPIds, ...newPIds]);
-        sendExamChangeNotification(Array.from(allAffected), oldExam.name, changeLog);
+        // Toplu derslik yerleştirmede kişi başına tek bildirim/e-posta gider (bkz. topluDerslikDegisikligi)
+        const topluya = _topluDerslik && !proctorChanged && changeLog.every(k => k === 'location' || k === 'capacity');
+        if (topluya) _topluDerslik.push({ pids: newPIds.slice(), sinav: { ...oldExam, ...newData }, alanlar: changeLog });
+        else sendExamChangeNotification(Array.from(allAffected), oldExam.name, changeLog);
         
         // E-posta Gönder
-        newPIds.forEach(pid => {
+        if (!topluya) newPIds.forEach(pid => {
             sendAssignmentEmail(pid, { ...oldExam, ...newData }, proctorChanged ? 'new' : 'update');
         });
 
@@ -4064,6 +4067,46 @@ function updateExam(id, newData, skipSave = false) {
             logAction('admin', 'Sınav Güncelleme', `${newData.name || oldExam.name} sınav bilgileri güncellendi.`);
         }
     }
+}
+
+/**
+ * fn içindeki derslik değişikliklerini biriktirir; birden çok görevi etkilenen kişiye tek bildirim ve tek e-posta gider.
+ */
+let _topluDerslik = null;
+function topluDerslikDegisikligi(fn) {
+    _topluDerslik = [];
+    let liste;
+    try { fn(); } finally { liste = _topluDerslik; _topluDerslik = null; }
+    const kisi = new Map();
+    liste.forEach(d => d.pids.forEach(pid => { const k = String(pid); if (!kisi.has(k)) kisi.set(k, { pid, l: [] }); kisi.get(k).l.push(d); }));
+    kisi.forEach(({ pid, l }) => {
+        if (l.length === 1) {
+            sendExamChangeNotification([pid], l[0].sinav.name, l[0].alanlar);
+            sendAssignmentEmail(pid, l[0].sinav, 'update');
+            return;
+        }
+        const satir = l.map(d => `${d.sinav.name} (${formatTarih(d.sinav.date)} ${d.sinav.time}) → ${d.sinav.location}`);
+        if (!DB.notifications) DB.notifications = {};
+        if (!Array.isArray(DB.notifications[pid])) DB.notifications[pid] = [];
+        DB.notifications[pid].unshift({
+            id: Date.now() + Math.random(), message: `📋 ${l.length} görevinizin dersliği güncellendi: ${satir.join('; ')}`,
+            type: 'exam_change', createdAt: new Date().toISOString(), isRead: false
+        });
+        sendTopluDerslikEmail(pid, satir);
+    });
+}
+if (typeof window !== 'undefined') window.topluDerslikDegisikligi = topluDerslikDegisikligi;
+
+async function sendTopluDerslikEmail(staffId, satirlar) {
+    const a = DB.emailSettings, s = (DB.staff || []).find(x => String(x.id) === String(staffId));
+    if (!a || !a.enabled || !s || !s.email) return;
+    const kacis = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const subject = `Derslik değişikliği: ${satirlar.length} göreviniz`;
+    const body = `<div style="font-family:sans-serif; padding:20px;"><p>Sayın ${kacis(s.name)},</p><p>Aşağıdaki görevlerinizin dersliği güncellendi. Tarih ve saat değişmedi.</p><ul>${satirlar.map(x => `<li>${kacis(x)}</li>`).join('')}</ul><p>İyi çalışmalar dileriz.</p></div>`;
+    try {
+        if (a.provider === 'smtpjs' && a.smtpToken && window.Email) await window.Email.send({ SecureToken: a.smtpToken, To: s.email, From: a.fromEmail, Subject: subject, Body: body });
+        else if (a.provider === 'api' && a.apiEndpoint) await fetch(a.apiEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: s.email, subject, body, isHtml: true }) });
+    } catch (e) { console.error('Toplu derslik e-postası gönderilemedi:', e); }
 }
 
 /**

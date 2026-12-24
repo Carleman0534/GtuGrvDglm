@@ -162,3 +162,29 @@ test('Takvimde boş saate tıklamak tarayıcı kutusu değil katalog penceresi a
     const y = fs.readFileSync(path.join(__dirname, '..', 'derslik_yardim.js'), 'utf8');
     assert.match(y, /openCourseCatalogPicker\('te-ad'/);
 });
+
+test('Elle yazılan saat okunur', () => {
+    const c = { '9': '09:00', '930': '09:30', '1215': '12:15', '12.15': '12:15', '12:15': '12:15', ' 8:05 ': '08:05', '24:00': '', '12:75': '', '12:1': '', 'abc': '', '': '' };
+    Object.entries(c).forEach(([k, v]) => assert.equal(Y.saatOku(k), v, k));
+});
+
+test('Yer metni: seçim ekler/çıkarır, elle yazılan ad korunur, benzer adlar karışmaz', () => {
+    const db = { exams: [] };
+    E.ensureClassroomPlannerData(db);
+    assert.equal(Y.yerDegistir(db, 'Belirtilmedi', 'cls_d1', true), 'Derslik 1');
+    assert.equal(Y.yerDegistir(db, 'D1 + Uzay Salonu X', 'cls_d3', true), 'D1 + Uzay Salonu X + Derslik 3');
+    assert.equal(Y.yerDegistir(db, 'D1 + Uzay Salonu X', 'cls_d1', false), 'Uzay Salonu X');
+    assert.deepEqual(Y.yerCoz(db, 'D1 + Uzay Salonu X'), { idler: ['cls_d1'], ek: ['Uzay Salonu X'] });
+    assert.equal(Y.ayniDerslik(db, 'D1', 'Amfi II + Derslik 1'), true);
+    assert.equal(Y.ayniDerslik(db, 'Derslik 1', 'Derslik 10'), false);
+    assert.equal(Y.ayniDerslik(db, 'Belirtilmedi', '-'), false);
+});
+
+test('Düzenlenen kayıt kendi dersliğini kapatmaz', () => {
+    const db = { exams: [{ id: 7, name: 'MATH 111', date: '2099-01-08', time: '10:00', duration: 90, location: 'Derslik 1' }] };
+    E.ensureClassroomPlannerData(db);
+    const q = { tarih: '2099-01-08', saat: '10:30', sure: 60 };
+    assert.equal(Y.doluHaftalar(db, q, ['cls_d1'], 1).length, 1);
+    assert.equal(Y.doluHaftalar(Y.kayitsiz(db, 'exam', '7'), q, ['cls_d1'], 1).length, 0);
+    assert.equal(db.exams.length, 1);
+});

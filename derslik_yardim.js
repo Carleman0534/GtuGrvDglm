@@ -245,7 +245,39 @@
         return l;
     }
 
-    const api = { dersBilgisi, doluHaftalar, yerlesecekler, ogrenci, ortakMi, dagit, oneriler, uygula, kullanim, bosAra, dersVarMi, dersGunuMu };
+    /** Elle yazılan saat: "9", "930", "12.15", "12:15" → "HH:MM"; anlaşılmazsa '' */
+    function saatOku(v) {
+        const m = String(v || '').trim().match(/^(\d{1,2})(?:\s*[:., ]\s*(\d{2})|(\d{2}))?$/);
+        if (!m || +m[1] > 23 || +(m[2] || m[3] || 0) > 59) return '';
+        return `${m[1].padStart(2, '0')}:${m[2] || m[3] || '00'}`;
+    }
+
+    /** Yer metnindeki derslikler: { idler: [havuzdaki derslikler], ek: [listede olmayan adlar] } */
+    function yerCoz(db, metin) {
+        const idler = [], ek = [];
+        E.parseLocationTokens(metin).forEach(t => { const o = E.matchClassroom(t, db.classrooms); if (!o) ek.push(t); else if (!idler.includes(o.id)) idler.push(o.id); });
+        return { idler, ek };
+    }
+    /** Yer metnine derslik ekler/çıkarır; elle yazılmış diğer adlar aynen kalır */
+    function yerDegistir(db, metin, odaId, ekle) {
+        const l = E.parseLocationTokens(metin).filter(t => { const o = E.matchClassroom(t, db.classrooms); return !o || o.id !== odaId; });
+        const o = db.classrooms.find(r => r.id === odaId);
+        if (ekle && o) l.push(o.name);
+        return l.join(' + ');
+    }
+    /** İki yer metninde ortak derslik var mı ("D1" ile "Derslik 1" aynıdır, "Derslik 1" ile "Derslik 10" değildir) */
+    function ayniDerslik(db, a, b) {
+        const anahtar = (m) => E.parseLocationTokens(m).map(t => { const o = E.matchClassroom(t, db.classrooms || []); return o ? o.id : E.compactRoomKey(t); });
+        const x = new Set(anahtar(a));
+        return anahtar(b).some(k => x.has(k));
+    }
+    /** Düzenlenen kayıt kendi yerini kapatmasın diye onsuz bir görünüm */
+    function kayitsiz(db, tur, id) {
+        const alan = { exam: 'exams', external: 'externalRoomBlocks', weekly: 'weeklyRoomBlocks' }[tur];
+        return { ...db, [alan]: (db[alan] || []).filter(x => String(x.id) !== String(id)) };
+    }
+
+    const api = { yerCoz, yerDegistir, ayniDerslik, kayitsiz, saatOku, dersBilgisi, doluHaftalar, yerlesecekler, ogrenci, ortakMi, dagit, oneriler, uygula, kullanim, bosAra, dersVarMi, dersGunuMu };
     if (typeof document === 'undefined') return api;
 
     // ------------------------------------------------------------------ Ekran
@@ -337,7 +369,7 @@
 
     function elleHtml(db, x) {
         const e = x.sinav, id = esc(e.id), acik = String(P.acik) === String(e.id);
-        const ust = `<div class="dy-bekleyen" id="dy-s-${id}"><span>${sinavMetni(db, x)}</span>${acik ? kisiKutusu(db, e) : ''}<button type="button" class="btn-secondary" onclick="DerslikYardim.elleAc('${acik ? '' : id}')">${acik ? 'Kapat' : 'Derslik seç'}</button></div>`;
+        const ust = `<div class="dy-bekleyen" id="dy-s-${id}"><span>${sinavMetni(db, x)}</span>${acik ? kisiKutusu(db, e) : ''}<button type="button" class="btn-secondary" onclick="DerslikYardim.elleAc('${acik ? '' : id}')">${acik ? 'Kapat' : 'Derslik seç'}</button><button type="button" class="btn-secondary" onclick="DerslikYardim.blokAc('exam','${id}')" title="Saat, elle derslik, gözetmen">Düzenle</button></div>`;
         if (!acik) return ust;
         const sure = parseInt(e.duration, 10) || E.DEFAULT_EXAM_MINUTES, o = ogrenci(db, e, P.kisi[e.id]);
         const s = bosAra(db, { tarih: e.date, saat: e.time, sure, kisi: 0, sinavId: e.id });
@@ -356,48 +388,179 @@
                 <button type="button" class="btn-primary" ${sec.length ? '' : 'disabled'} onclick="DerslikYardim.sinavaYaz()">Sınava yaz</button></div></div>`;
     }
 
+    /** Bütün derslikler seçmeli kutuda (önerilmeyenler dahil): boş, dolu (nedeniyle), kapalı */
+    function odaSecmeli(db, s, secili, cagri) {
+        const bos = new Set(s.bos.filter(b => !b.dolu).map(b => b.oda.id)), dolu = new Map(s.dolu.map(d => [d.oda.id, d.neden]));
+        const l = db.classrooms.filter(o => !secili.has(o.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+        const grup = (ad, f, ek) => { const x = l.filter(f); return x.length ? `<optgroup label="${ad}">${x.map(o => `<option value="${esc(o.id)}">${esc(o.name)}${ek(o)}</option>`).join('')}</optgroup>` : ''; };
+        return `<select class="cp-input dy-secmeli" aria-label="Listeden derslik ekle" onchange="${cagri}"><option value="">➕ Bütün dersliklerden seçip ekle…</option>
+            ${grup('Müsait', o => bos.has(o.id), () => '')}${grup('Bu saatte dolu', o => dolu.has(o.id), o => ' — ' + esc(dolu.get(o.id)))}${grup('Diğer (kapalı ya da saat dışı)', o => !bos.has(o.id) && !dolu.has(o.id), () => '')}</select>`;
+    }
+
     // ---- Takvimde boş saate tıklayınca: ders kataloğu + müsait derslikler
-    const T = { tur: 'sinav', oda: null, secim: new Set(), hepsi: false, elle: {} };
+    const T = { tur: 'sinav', oda: null, secim: new Set(), hepsi: false, elle: {}, duz: null, zorla: new Set(), goz: new Map(), gozHepsi: false };
+    const tDb = () => (T.duz ? kayitsiz(getDB(), T.duz.tur, T.duz.id) : getDB());
     const tDeger = (id) => (el(id) ? el(id).value.trim() : '');
-    const tSorgu = () => ({ tarih: tDeger('te-tarih'), saat: tDeger('te-saat'), sure: sayi(tDeger('te-sure')), kisi: 0 });
+    const tSorgu = () => ({ tarih: tDeger('te-tarih'), saat: saatOku(tDeger('te-saat')), sure: sayi(tDeger('te-sure')), kisi: 0 });
+
+    const tAnahtar = () => JSON.stringify([tSorgu(), tDeger('te-kisi')]);
+    /** Bitiş kutusunu başlangıç + süreye göre yazar */
+    function tBitisYaz() {
+        const q = tSorgu();
+        if (q.saat && q.sure) el('te-bitis').value = E.minsToTime(E.parseTimeToMins(q.saat) + q.sure);
+    }
 
     function takvimOdaCiz() {
-        const kap = el('te-odalar'), db = getDB(), q = tSorgu();
+        const kap = el('te-odalar'), db = tDb(), q = tSorgu();
         if (!kap) return;
-        if (!q.tarih || !q.saat || !q.sure) { kap.innerHTML = '<p class="cp-sub-text">Tarih, saat ve süreyi yazınca müsait derslikler listelenir.</p>'; return; }
+        if (!q.tarih || !q.saat || !q.sure) { T.son = ''; kap.innerHTML = '<p class="cp-sub-text">Tarih, başlangıç ve bitiş saatini yazınca müsait derslikler listelenir (ör. 12:15). Bitiş, başlangıçtan sonra olmalı.</p>'; el('te-goz').innerHTML = ''; return; }
+        T.son = tAnahtar();
         const s = bosAra(db, q), kisi = sayi(tDeger('te-kisi'));
+        // Kayıtta zaten yazan ya da elle eklenen derslik dolu olsa da listede kalır; uyarıyla gösterilir
+        const say = kullanim(db), dolular = [...T.zorla].filter(i => !s.bos.some(b => b.oda.id === i)).map(i => {
+            const oda = db.classrooms.find(x => x.id === i), d = s.dolu.find(x => x.oda.id === i);
+            return oda && { oda, kapasite: Number(oda.capacity) || 0, kadar: '', kul: (say[i] || {}).toplam || 0, dolu: d ? d.neden : 'bu saatte kullanılamıyor' };
+        }).filter(Boolean);
+        s.bos = dolular.concat(s.bos);
         T.secim = new Set([...T.secim].filter(i => s.bos.some(b => b.oda.id === i)));
         const sigar = (b) => !kisi || b.kapasite >= kisi;
-        const bos = s.bos.slice().sort((a, b) => (b.oda.id === T.oda) - (a.oda.id === T.oda) || (kisi ? sigar(b) - sigar(a) : 0) || b.kul - a.kul);
+        const one = (b) => b.oda.id === T.oda || T.zorla.has(b.oda.id);
+        const bos = s.bos.slice().sort((a, b) => one(b) - one(a) || (kisi ? sigar(b) - sigar(a) : 0) || b.kul - a.kul);
         const sec = bos.filter(b => T.secim.has(b.oda.id)), yer = sec.reduce((t, b) => t + b.kapasite, 0), bilinmez = sec.some(b => !(b.kapasite > 0));
-        const kutu = (b) => `<label class="dy-oda ${T.secim.has(b.oda.id) ? 'dy-secili' : ''}"><input type="checkbox" ${T.secim.has(b.oda.id) ? 'checked' : ''} onchange="DerslikYardim.takvimSec('${esc(b.oda.id)}', this.checked)"><span>${odaMetni(b)}</span></label>`;
-        const tik = s.dolu.find(d => d.oda.id === T.oda);
+        const kutu = (b) => `<label class="dy-oda ${T.secim.has(b.oda.id) ? 'dy-secili' : ''}"><input type="checkbox" ${T.secim.has(b.oda.id) ? 'checked' : ''} onchange="DerslikYardim.takvimSec('${esc(b.oda.id)}', this.checked)"><span>${odaMetni(b)}${b.dolu ? `<small class="cp-ozet-uyari">Dolu: ${esc(b.dolu)}</small>` : ''}</span></label>`;
+        const tik = !T.zorla.has(T.oda) && s.dolu.find(d => d.oda.id === T.oda);
         kap.innerHTML = `
             ${tik ? `<div class="cp-alert-banner">⚠️ ${esc(tik.oda.name)} bu saatte dolu: ${esc(tik.neden)}</div>` : ''}
             ${s.gunDisi ? `<div class="cp-alert-banner">Saat ${s.gunBas}–${s.gunBit} dışında; derslik önerilemiyor.</div>` : ''}
             ${dersVarMi(db, q.tarih) || !dersGunuMu(db, q.tarih) ? '' : '<div class="cp-alert-banner">⚠️ Bu tarih için ders programı yüklü değil; boş görünen derslikte ders olabilir.</div>'}
             <div class="dy-liste">${bos.slice(0, 8).map(kutu).join('')}</div>
             ${bos.length > 8 ? `<details class="cp-katla" ${T.hepsi ? 'open' : ''} ontoggle="DerslikYardim.takvimHepsi(this.open)"><summary>Müsait diğer ${bos.length - 8} derslik</summary><div class="dy-liste">${bos.slice(8).map(kutu).join('')}</div></details>` : ''}
+            ${odaSecmeli(db, s, T.secim, 'DerslikYardim.odaEkle(this.value)')}
             <p class="cp-sub-text">${sec.length ? `Seçilen: <b>${esc(sec.map(b => b.oda.name).join(' + '))}</b>${bilinmez ? ' · kapasitesi bilinmeyen derslik var' : ` · toplam ${yer} kişi${kisi > yer ? ` <span class="cp-ozet-uyari">(${kisi - yer} öğrenci açıkta kalıyor)</span>` : ''}`}` : 'Derslik seçilmedi.'}</p>`;
+        gozCiz();
+    }
+
+    // ---- Müsait gözetmenler (derslik seçilince)
+    function gozAdaylar() {
+        const q = tSorgu(), ad = tDeger('te-ad'), hoca = tDeger('te-hoca'), id = T.duz ? T.duz.id : null;
+        const k = JSON.stringify([q, ad, hoca, id]);
+        if (T.gozAnahtar === k) return T.gozListe;
+        const kayit = id != null ? getDB().exams.find(e => String(e.id) === String(id)) : null;
+        T.gozCtx = { ...(kayit || {}), name: ad, lecturer: hoca, date: q.tarih, time: q.saat, duration: q.sure, proctorIds: [], _hepsi: true };
+        T.gozAnahtar = k;
+        T.gozListe = typeof getRecommendedProctors === 'function' ? getRecommendedProctors(q.tarih, q.saat, q.sure, id, !!(kayit && kayit.isNonExam), ad, T.gozCtx) : [];
+        return T.gozListe;
+    }
+    const seciliOdalar = () => getDB().classrooms.filter(x => T.secim.has(x.id));
+    const odaAdlari = () => seciliOdalar().map(o => o.name).concat(yerCoz(getDB(), tDeger('te-yer')).ek);
+    const gozUygun = (s) => T.goz.has(s.id) || !root.AtamaDestek || root.AtamaDestek.uygunMu(s, T.gozCtx, { ekler: [...T.goz.keys()] });
+
+    function gozCiz() {
+        const kap = el('te-goz'), db = getDB();
+        if (!kap) return;
+        if (T.tur !== 'sinav' || (!odaAdlari().length && !T.goz.size)) { kap.innerHTML = '<p class="cp-sub-text">Derslik seçince müsait gözetmenler burada listelenir.</p>'; return; }
+        const aday = gozAdaylar(), musait = new Set(aday.map(s => String(s.id))), odalar = seciliOdalar(), adlar = odaAdlari();
+        const secili = [...T.goz.keys()].map(id => aday.find(s => s.id === id) || db.staff.find(s => s.id === id)).filter(Boolean);
+        const diger = aday.filter(s => !T.goz.has(s.id) && gozUygun(s));
+        const gerek = Math.max(1, E.estimateProctorNeed(odalar, sayi(tDeger('te-kisi'))));
+        const kutu = (s) => {
+            const sec = T.goz.has(s.id), uygun = musait.has(String(s.id));
+            return `<div class="dy-oda ${sec ? 'dy-secili' : ''}"><label class="dy-oneri"><input type="checkbox" ${sec ? 'checked' : ''} onchange="DerslikYardim.gozSec('${esc(s.id)}', this.checked)"><span><strong>${esc(s.name)}</strong><small>${typeof donemPuani === 'function' ? donemPuani(s).toFixed(1) + ' puan · ' : ''}${uygun ? esc(String(s.reason || 'Müsait').replace(/^[^\p{L}]+/u, '')) : '<span class="cp-ozet-uyari">Bu saatte müsait değil</span>'}</small></span></label>
+                ${sec && adlar.length > 1 ? `<select class="cp-input" aria-label="${esc(s.name)} dersliği" onchange="DerslikYardim.gozOda('${esc(s.id)}', this.value)"><option value="">Derslik…</option>${adlar.map(o => `<option ${T.goz.get(s.id) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}</div>`;
+        };
+        kap.innerHTML = `
+            <div class="te-ust"><h3 class="dy-baslik">Müsait gözetmenler</h3>${diger.length && T.goz.size < gerek ? `<button type="button" class="btn-secondary" onclick="DerslikYardim.gozOner(${gerek})">En uygun ${gerek - T.goz.size} kişiyi seç</button>` : ''}</div>
+            <p class="cp-sub-text">Sıralama, sınavlardaki öneriyle aynıdır: en uygun kişi başta. ${T.goz.size ? `${T.goz.size} kişi seçili; kaydedince bildirim gider.` : 'Seçmezseniz sınav gözetmensiz kaydedilir.'}</p>
+            ${secili.length || diger.length ? `<div class="dy-liste">${secili.map(kutu).join('')}${diger.slice(0, 6).map(kutu).join('')}</div>` : '<p class="cp-ozet-uyari">Bu saatte müsait gözetmen yok.</p>'}
+            ${diger.length > 6 ? `<details class="cp-katla" ${T.gozHepsi ? 'open' : ''} ontoggle="DerslikYardim.gozHepsi(this.open)"><summary>Müsait diğer ${diger.length - 6} kişi</summary><div class="dy-liste">${diger.slice(6).map(kutu).join('')}</div></details>` : ''}`;
+    }
+    /** Birden çok derslikte gözetmeni en az gözetmeni olan dersliğe yazar */
+    function gozEkle(id) {
+        const say = (ad) => [...T.goz.values()].filter(x => x === ad).length, l = odaAdlari();
+        T.goz.set(id, l.length > 1 ? l.sort((a, b) => say(a) - say(b))[0] : '');
+    }
+    /** Kayda yazılacak gözetmen alanları */
+    function gozAlanlari(eskiler) {
+        const v = { proctorIds: [...T.goz.keys()] }, B = root.BildirimKurallari, l = odaAdlari();
+        if (B) {
+            (eskiler || []).forEach(id => { v[B.derslikAlani(id)] = ''; });
+            T.goz.forEach((oda, id) => { if (l.length > 1 && l.includes(oda)) v[B.derslikAlani(id)] = oda; });
+        }
+        return v;
+    }
+    /** "Listede yoksa yazın" kutusu: tanınan derslikler seçime geçer, diğerleri kutuda kalır */
+    function elleYer() {
+        const { idler, ek } = yerCoz(getDB(), tDeger('te-yer'));
+        idler.forEach(i => { T.secim.add(i); T.zorla.add(i); });
+        el('te-yer').value = ek.join(' + ');
+        if (idler.length) takvimOdaCiz();
+        return ek;
+    }
+
+    function duzenleKaydet(q, ad, yer, odalar) {
+        const db = getDB(), { tur, id, ilk, ilkEk } = T.duz;
+        if (tur === 'exam') {
+            const e = db.exams.find(x => String(x.id) === String(id));
+            if (!e) return false;
+            const eski = (e.proctorIds || (e.proctorId ? [e.proctorId] : [])), v = {};
+            const koy = (k, y, x) => { if (String(y) !== String(x == null ? '' : x)) v[k] = y; };
+            koy('name', ad, e.name); koy('type', tDeger('te-tip'), e.type); koy('lecturer', tDeger('te-hoca') || '-', e.lecturer || '-');
+            koy('date', q.tarih, e.date); koy('time', q.saat, e.time); koy('duration', q.sure, e.duration);
+            if (sayi(tDeger('te-kisi')) !== sayi(e.capacity)) v.capacity = tDeger('te-kisi') || '-';
+            // Derslik değişmediyse yazılı metin ("Amfi II + D1") olduğu gibi kalır
+            const ayni = ilk.length === T.secim.size && ilk.every(i => T.secim.has(i)) && tDeger('te-yer') === ilkEk;
+            if (!ayni) v.location = yer || 'Belirtilmedi';
+            const kisiDegisti = eski.map(String).sort().join() !== [...T.goz.keys()].map(String).sort().join();
+            if (kisiDegisti || T.gozOdaDegisti) Object.assign(v, gozAlanlari(eski));
+            if (!kisiDegisti) delete v.proctorIds;
+            if (!Object.keys(v).length) { hideModal(); toast('Değişiklik yok.', 'info'); return false; }
+            updateExam(e.id, v, true);
+            if (typeof logAction === 'function') logAction('admin', 'Sınav Güncelleme', `${ad}: derslik takviminden düzenlendi (${trTarih(q.tarih)} ${q.saat}, ${v.location || e.location || '-'}).`);
+            return true;
+        }
+        const alan = tur === 'weekly' ? 'weeklyRoomBlocks' : 'externalRoomBlocks', b = db[alan].find(x => String(x.id) === String(id));
+        if (!b) return false;
+        Object.assign(b, { title: ad, lecturer: tDeger('te-hoca') }, tur === 'weekly'
+            ? { dayOfWeek: E.isoDayOfWeek(q.tarih), startTime: q.saat, endTime: E.minsToTime(E.parseTimeToMins(q.saat) + q.sure) }
+            : { date: q.tarih, time: q.saat, duration: q.sure });
+        odalar.forEach((o, i) => {
+            if (i === 0) b.roomName = o.name;
+            else db[alan].push({ ...b, id: `${tur === 'weekly' ? 'wk' : 'ext'}_${Date.now()}_${i}_${Math.floor(Math.random() * 1e6)}`, roomName: o.name });
+        });
+        if (typeof logAction === 'function') logAction('admin', 'Derslik Takvimi', `${ad}: düzenlendi (${odalar.map(o => o.name).join(' + ')}, ${trTarih(q.tarih)} ${q.saat}).`);
+        return true;
     }
 
     function takvimKaydet(ev) {
         ev.preventDefault();
-        const db = getDB(), q = tSorgu(), ad = tDeger('te-ad'), odalar = db.classrooms.filter(r => T.secim.has(r.id));
-        if (!ad || !q.tarih || !q.saat || !q.sure) { toast('Ders, tarih, saat ve süre gerekli.', 'error'); return; }
-        const yer = odalar.map(r => r.name).join(' + ');
+        const ekYer = elleYer();
+        const db = getDB(), q = tSorgu(), ad = tDeger('te-ad'), odalar = seciliOdalar();
+        if (!ad || !q.tarih || !q.saat || !q.sure) { toast('Ders, tarih ve geçerli bir saat aralığı gerekli (ör. 12:15 – 13:45).', 'error'); return; }
+        const yer = odalar.map(r => r.name).concat(T.tur === 'sinav' ? ekYer : []).join(' + ');
         if (T.tur === 'sinav') {
-            if (!yer && !confirm('Derslik seçmediniz. Sınav dersliksiz eklensin mi?')) return;
-            if (T.secim.size && doluHaftalar(db, q, [...T.secim], 1).length) { toast('Seçilen derslik az önce doldu; listeden yeniden seçin.', 'error'); takvimOdaCiz(); return; }
-            // Gözetmen burada atanmaz: allowUnassigned otomatik atamayı durdurur, sonra silinir ki sınav "gözetmensiz" uyarılarında görünsün
-            const yeni = addExam({ isNonExam: false, type: tDeger('te-tip'), name: ad, lecturer: tDeger('te-hoca') || '-', capacity: tDeger('te-kisi'), location: yer, date: q.tarih, time: q.saat, duration: q.sure, proctorIds: [], allowUnassigned: true }, true);
+            if (!yer && !confirm('Derslik seçmediniz. Sınav dersliksiz kaydedilsin mi?')) return;
+            const musait = new Set(gozAdaylar().map(s => String(s.id)));
+            // Zamanı değişmeyen sınavda zaten görevli olanlar yeniden sorulmaz
+            const e0 = T.duz && db.exams.find(x => String(x.id) === String(T.duz.id));
+            const zamanAyni = e0 && e0.date === q.tarih && e0.time === q.saat && (parseInt(e0.duration, 10) || 0) === q.sure;
+            const vardi = new Set(zamanAyni ? (e0.proctorIds || [e0.proctorId]).map(String) : []);
+            const engel = db.staff.filter(s => T.goz.has(s.id) && !musait.has(String(s.id)) && !vardi.has(String(s.id))).map(s => s.name);
+            if (engel.length && !confirm(`⚠️ ${engel.join(', ')} bu saatte müsait değil. Yine de kaydedilsin mi?`)) return;
+        } else if (!odalar.length) { toast(ekYer.length ? `"${ekYer.join(', ')}" derslik listesinde yok. Önce "Derslikler ve Kapasite" sekmesinden ekleyin.` : 'En az bir derslik seçin.', 'error'); return; }
+        // Çakışma: haftalık derste bütün haftalar, diğerlerinde yalnız o gün
+        const w = T.duz && T.duz.tur === 'weekly' ? db.weeklyRoomBlocks.find(x => String(x.id) === String(T.duz.id)) : null;
+        const hafta = T.tur === 'sinav' ? 1 : w ? Math.max(1, Math.min(20, w.validTo ? Math.floor((new Date(w.validTo) - new Date(q.tarih)) / 6048e5) + 1 : 1)) : T.duz ? 1 : Math.max(1, Math.min(20, sayi(tDeger('te-hafta')) || 1));
+        const dolu = doluHaftalar(tDb(), q, [...T.secim], hafta);
+        if (dolu.length && !confirm(`⚠️ ${dolu.length} çakışma var:\n${dolu.slice(0, 5).map(d => `${trTarih(d.tarih)} · ${d.neden}`).join('\n')}\n\nYine de kaydedilsin mi?`)) return;
+        if (T.duz) {
+            if (!duzenleKaydet(q, ad, yer, odalar)) return;
+        } else if (T.tur === 'sinav') {
+            // Gözetmen seçilmediyse allowUnassigned otomatik atamayı durdurur; sonra silinir ki sınav "gözetmensiz" uyarılarında görünsün
+            const yeni = addExam({ isNonExam: false, type: tDeger('te-tip'), name: ad, lecturer: tDeger('te-hoca') || '-', capacity: tDeger('te-kisi'), location: yer, date: q.tarih, time: q.saat, duration: q.sure, ...gozAlanlari(), allowUnassigned: !T.goz.size }, true);
             if (!yeni) return;
             delete yeni.allowUnassigned;
             if (typeof logAction === 'function') logAction('admin', 'Sınav Ekleme', `${ad} (${trTarih(q.tarih)} ${q.saat}, ${yer || 'dersliksiz'}) derslik takviminden eklendi.`);
         } else {
-            if (!odalar.length) { toast('En az bir derslik seçin.', 'error'); return; }
-            const hafta = Math.max(1, Math.min(20, sayi(tDeger('te-hafta')) || 1)), dolu = doluHaftalar(db, q, [...T.secim], hafta);
-            if (dolu.length && !confirm(`⚠️ ${dolu.length} çakışma var:\n${dolu.slice(0, 5).map(d => `${trTarih(d.tarih)} · ${d.neden}`).join('\n')}\n\nYine de eklensin mi?`)) return;
             const bit = E.minsToTime(E.parseTimeToMins(q.saat) + q.sure), hoca = tDeger('te-hoca');
             odalar.forEach((r, i) => {
                 const id = `${Date.now()}_${i}_${Math.floor(Math.random() * 1e6)}`;
@@ -408,26 +571,59 @@
         }
         kaydet();
         hideModal();
-        if (T.tur === 'sinav') ['renderExams', 'renderSchedule', 'renderDashboard'].forEach(f => { if (typeof root[f] === 'function') root[f](); });
-        toast(`✅ ${ad} eklendi${yer ? ': ' + yer : ''}.`, 'success'); ciz();
+        if (T.tur === 'sinav') ['renderExams', 'renderSchedule', 'renderDashboard', 'updateNotificationBadge'].forEach(f => { if (typeof root[f] === 'function') root[f](); });
+        toast(`✅ ${ad} ${T.duz ? 'güncellendi' : 'eklendi'}${yer ? ': ' + yer : ''}.`, 'success'); ciz();
+    }
+
+    function formCiz(on) {
+        const kap = el(on + '-derslik'), db0 = getDB(), oku = (a) => tDeger(`${on}-${a}`);
+        if (!kap || !kap.dataset.acik) return;
+        E.ensureClassroomPlannerData(db0);
+        const id = on === 'edit-exam' ? tDeger('edit-exam-id') : '', db = id ? kayitsiz(db0, 'exam', id) : db0;
+        const q = { tarih: oku('date'), saat: oku('time'), sure: sayi(oku('duration')), kisi: 0 }, kisi = sayi(oku('capacity'));
+        if (!q.tarih || !q.saat || !q.sure) { kap.innerHTML = '<p class="cp-sub-text">Önce tarih, saat ve süreyi yazın.</p>'; return; }
+        const s = bosAra(db, q), secili = new Set(yerCoz(db, oku('location')).idler);
+        if (kap.dataset.ilk === undefined) kap.dataset.ilk = [...secili].join('|');   // açılışta yazılı olanlar başta; tıkladıkça sıra oynamasın
+        const ilk = new Set(kap.dataset.ilk.split('|'));
+        const bos = s.bos.slice().sort((a, b) => ilk.has(b.oda.id) - ilk.has(a.oda.id) || (kisi ? (b.kapasite >= kisi) - (a.kapasite >= kisi) : 0) || b.kul - a.kul);
+        const dolu = s.dolu.filter(d => secili.has(d.oda.id)), sec = bos.filter(b => secili.has(b.oda.id)), yer = sec.reduce((t, b) => t + b.kapasite, 0);
+        const kutu = (b) => `<label class="dy-oda ${secili.has(b.oda.id) ? 'dy-secili' : ''}"><input type="checkbox" ${secili.has(b.oda.id) ? 'checked' : ''} onchange="DerslikYardim.formSec('${on}','${esc(b.oda.id)}', this.checked)"><span>${odaMetni(b)}</span></label>`;
+        kap.innerHTML = `${dolu.map(d => `<div class="cp-alert-banner">⚠️ ${esc(d.oda.name)} bu saatte dolu: ${esc(d.neden)}</div>`).join('')}
+            ${s.gunDisi ? `<div class="cp-alert-banner">Saat ${s.gunBas}–${s.gunBit} dışında; derslik önerilemiyor, elle yazabilirsiniz.</div>` : ''}
+            ${dersVarMi(db, q.tarih) || !dersGunuMu(db, q.tarih) ? '' : '<div class="cp-alert-banner">⚠️ Bu tarih için ders programı yüklü değil; boş görünen derslikte ders olabilir.</div>'}
+            <div class="dy-liste">${bos.slice(0, 8).map(kutu).join('')}</div>
+            ${bos.length > 8 ? `<details class="cp-katla" ${kap.dataset.hepsi ? 'open' : ''} ontoggle="DerslikYardim.formHepsi('${on}', this.open)"><summary>Müsait diğer ${bos.length - 8} derslik</summary><div class="dy-liste">${bos.slice(8).map(kutu).join('')}</div></details>` : ''}
+            ${odaSecmeli(db, s, secili, `DerslikYardim.formSec('${on}', this.value, true)`)}<p class="cp-sub-text">Burada da yoksa derslik adını yukarıdaki kutuya elle yazın.</p>
+            ${kisi && sec.length && sec.every(b => b.kapasite > 0) && yer < kisi ? `<p class="cp-ozet-uyari">${kisi - yer} öğrenci açıkta kalıyor.</p>` : ''}`;
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('input', (ev) => {
+            const m = /^(edit-exam|exam)-(date|time|duration|capacity|location)$/.exec((ev.target && ev.target.id) || '');
+            if (m) formCiz(m[1]);
+        });
+        // Takvim açıkken "Bütün bilgileri aç" ile yapılan değişiklik takvime de yansısın
+        document.addEventListener('submit', (ev) => {
+            if (ev.target && ev.target.id === 'edit-modal-form') setTimeout(() => { const s = el('cp-subtabs'); if (s && s.offsetParent) ciz(); }, 300);
+        });
     }
 
     /** Derslikleri sınavlara yazar: [{ id, yer }]. Yayındaki sınavda görevli gözetmene bildirim gider (updateExam). */
     function yerYaz(db, isler, islem) {
         if (typeof saveAutoSnapshot === 'function') saveAutoSnapshot(db, 'Derslik Yerleştirme Öncesi');
-        P.geri = isler.map(({ id, yer }) => {
+        const toplu = root.topluDerslikDegisikligi || ((f) => f());
+        toplu(() => { P.geri = isler.map(({ id, yer }) => {
             const e = db.exams.find(x => String(x.id) === String(id)), g = { id: e.id, ad: e.name, yer: e.location, yeni: yer };
             const v = { location: yer };
             if (!(sayi(e.capacity) > 0) && sayi(P.kisi[e.id]) > 0) { v.capacity = sayi(P.kisi[e.id]); g.kisi = e.capacity === undefined ? '-' : e.capacity; }
             updateExam(e.id, v, true);
             return g;
-        });
+        }); });
         kaydet();
         if (typeof logAction === 'function') logAction('admin', islem, P.geri.map(g => `${g.ad}: ${g.yer || '-'} → ${g.yeni}`).join('; '));
         if (typeof renderExams === 'function') renderExams();
         if (typeof renderSchedule === 'function') renderSchedule();
     }
-    const bildirimNotu = '\n\nSınav yayındaysa görevli gözetmenlere değişiklik bildirimi gider.';
+    const bildirimNotu = '\n\nSınav yayındaysa görevli gözetmenlere değişiklik bildirimi gider (kişi başına tek bildirim).';
 
     // ---- Derslikler ve kapasite
     const TUR_AD = { birlestir: '🔗 Birleştirilecekler', ad: '✏️ Adı düzeltilecekler', ekle: '➕ Listeye eklenecekler', bina: '🏢 Bina bilgisi', pasif: '🚫 Listeden gizlenecekler (silinmez)' };
@@ -488,15 +684,16 @@
         },
         hepsi(acik) { D.hepsi = acik; },
         yerlestirCiz,
-        takvimEkle({ tarih, saat, odaId }) {
+        takvimEkle({ tarih, saat, odaId, bosluk }) {
             const db = getDB();
-            Object.assign(T, { tur: 'sinav', oda: odaId, secim: new Set([odaId]), hepsi: false, elle: {} });
+            Object.assign(T, { tur: 'sinav', oda: odaId, secim: new Set(odaId ? [odaId] : []), hepsi: false, elle: {}, duz: null, zorla: new Set(), goz: new Map(), gozHepsi: false, gozAnahtar: '', gozOdaDegisti: false });
             const hocalar = [...new Set((db.lecturers || []).map(l => `${l.title || ''} ${l.name}`.trim()))];
             // Tür: o tarihe en yakın (en çok 14 gün) sınavın türü
             const uzak = (e) => Math.abs(new Date(e.date) - new Date(tarih)) / 864e5;
             const yakin = db.exams.filter(e => e && e.type && !e.isNonExam && uzak(e) <= 14).sort((a, b) => uzak(a) - uzak(b))[0], tip = yakin ? yakin.type : '';
             el('modal-title').textContent = 'Takvime ekle';
             el('form-fields').innerHTML = `
+                <div id="te-islem">${bosluk && yerlesecekler(db).some(x => x.sorun) ? `<button type="button" class="btn-secondary" onclick="hideModal(); openGapRecommendModal('${esc(odaId)}','${esc(tarih)}',${bosluk[0]},${bosluk[1]})">📌 Bekleyen sınavlardan uygun olanları göster</button>` : ''}</div>
                 <div class="profile-tabs dy-mod" id="te-tur"><button type="button" class="tab-btn active" onclick="DerslikYardim.takvimTur('sinav')">📝 Sınav</button><button type="button" class="tab-btn" onclick="DerslikYardim.takvimTur('ders')">📘 Ders / diğer</button></div>
                 <div class="form-group te-ders"><div class="te-ust"><label for="te-ad">Ders adı</label><button type="button" class="btn-secondary" onclick="openCourseCatalogPicker('te-ad', 'te-hoca')">📚 Ders kataloğu</button></div>
                     <input type="text" id="te-ad" list="te-dersler" placeholder="Örn: MATH 101" required autocomplete="off" oninput="DerslikYardim.takvimDers()">
@@ -505,14 +702,16 @@
                     <label data-tur="sinav">Sınav türü<select id="te-tip" class="cp-input">${(db.examTypes || ['Vize', 'Final']).map(t => `<option ${t === tip ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
                     <label>Hoca<input id="te-hoca" class="cp-input" list="te-hocalar" autocomplete="off" oninput="DerslikYardim.takvimElle('hoca')"><datalist id="te-hocalar">${hocalar.map(h => `<option value="${esc(h)}">`).join('')}</datalist></label>
                     <label>Tarih<input id="te-tarih" class="cp-input" type="date" required value="${esc(tarih)}" onchange="DerslikYardim.takvimOdalar()"></label>
-                    <label>Saat<input id="te-saat" class="cp-input" type="time" required value="${esc(saat)}" onchange="DerslikYardim.takvimOdalar()"></label>
-                    <label>Süre (dk)<input id="te-sure" class="cp-input" type="number" min="15" max="600" required value="${E.DEFAULT_EXAM_MINUTES}" oninput="DerslikYardim.takvimElle('sure')" onchange="DerslikYardim.takvimOdalar()"></label>
-                    <label>Öğrenci sayısı<input id="te-kisi" class="cp-input" type="number" min="1" inputmode="numeric" oninput="DerslikYardim.takvimElle('kisi')" onchange="DerslikYardim.takvimOdalar()"></label>
+                    <label>Başlangıç<input id="te-saat" class="cp-input" inputmode="numeric" maxlength="5" placeholder="12:15" autocomplete="off" required value="${esc(saat)}" onfocus="this.select()" oninput="DerslikYardim.takvimSaat('saat')" onchange="DerslikYardim.takvimSaat('saat', true)"></label>
+                    <label>Bitiş<input id="te-bitis" class="cp-input" inputmode="numeric" maxlength="5" placeholder="13:45" autocomplete="off" required value="${esc(E.minsToTime(E.parseTimeToMins(saat) + E.DEFAULT_EXAM_MINUTES))}" onfocus="this.select()" oninput="DerslikYardim.takvimSaat('bitis')" onchange="DerslikYardim.takvimSaat('bitis', true)"></label>
+                    <label>Süre (dk)<input id="te-sure" class="cp-input" type="number" min="1" max="840" required value="${E.DEFAULT_EXAM_MINUTES}" oninput="DerslikYardim.takvimElle('sure'); DerslikYardim.takvimSure()"></label>
+                    <label>Öğrenci sayısı<input id="te-kisi" class="cp-input" type="number" min="1" inputmode="numeric" oninput="DerslikYardim.takvimElle('kisi'); DerslikYardim.takvimOdalar()"></label>
                     <label data-tur="ders" class="hidden">Kaç hafta tekrar etsin<input id="te-hafta" class="cp-input" type="number" min="1" max="20" value="1"></label>
                 </div>
                 <h3 class="dy-baslik">Müsait derslikler</h3>
                 <div id="te-odalar"></div>
-                <p class="cp-sub-text" data-tur="sinav">Gözetmen bu pencerede atanmaz; sınav eklendikten sonra "Sınavlar" sayfasından atayabilirsiniz.</p>`;
+                <div class="te-yer"><input id="te-yer" class="cp-input" placeholder="Listede yoksa elle yazın (ör. Fizik Lab. 2)" aria-label="Derslik adını elle yazın" autocomplete="off" onkeydown="if (event.key === 'Enter') { event.preventDefault(); DerslikYardim.elleYerEkle(); }"><button type="button" class="btn-secondary" onclick="DerslikYardim.elleYerEkle()">Ekle</button></div>
+                <div id="te-goz" data-tur="sinav"></div>`;
             el('modal-form').onsubmit = takvimKaydet;
             el('modal').classList.remove('hidden');
             takvimOdaCiz();
@@ -522,6 +721,7 @@
             T.tur = tur;
             [...el('te-tur').children].forEach((b, i) => b.classList.toggle('active', (i === 0) === (tur === 'sinav')));
             el('form-fields').querySelectorAll('[data-tur]').forEach(x => x.classList.toggle('hidden', x.dataset.tur !== tur));
+            gozCiz();
         },
         takvimElle(alan) { T.elle[alan] = true; },
         /** Ders yazılınca ya da katalogdan seçilince bilinenleri doldurur; elle yazılana dokunmaz */
@@ -530,11 +730,106 @@
             if (!T.elle.hoca) el('te-hoca').value = b.hoca;
             if (!T.elle.kisi) el('te-kisi').value = b.kisi || '';
             if (!T.elle.sure) el('te-sure').value = b.sure || E.DEFAULT_EXAM_MINUTES;
-            takvimOdaCiz();
+            tBitisYaz();
+            root.DerslikYardim.takvimOdalar();
+            gozCiz();
         },
-        takvimOdalar: takvimOdaCiz,
+        /** Liste yalnız sorgu değiştiyse yenilenir: kutudan çıkarken yapılan ilk tıklama boşa gitmesin */
+        takvimOdalar() { if (tAnahtar() !== T.son) takvimOdaCiz(); },
+        takvimSure() { tBitisYaz(); root.DerslikYardim.takvimOdalar(); },
+        /** Saat elle yazılıyor: tamamlanınca (ya da kutudan çıkınca) diğer alanlar ve liste güncellenir */
+        takvimSaat(alan, bitti) {
+            const k = el('te-' + alan), v = saatOku(k.value);
+            if (!bitti && !/^(\d{4}|\d{1,2}[:.,]\d{2})$/.test(k.value.trim())) return;
+            if (bitti && v) k.value = v;
+            if (alan === 'saat') tBitisYaz();
+            else {
+                const fark = E.parseTimeToMins(v) - E.parseTimeToMins(tSorgu().saat);
+                T.elle.sure = true;
+                el('te-sure').value = fark > 0 ? fark : '';
+            }
+            root.DerslikYardim.takvimOdalar();
+        },
         takvimHepsi(on) { T.hepsi = on; },
-        takvimSec(id, on) { if (on) T.secim.add(id); else T.secim.delete(id); takvimOdaCiz(); },
+        takvimSec(id, on) { if (on) T.secim.add(id); else T.secim.delete(id); T.goz.forEach((o, k) => { if (o && !odaAdlari().includes(o)) T.goz.set(k, ''); }); takvimOdaCiz(); },
+        odaEkle(id) { if (!id) return; T.secim.add(id); T.zorla.add(id); takvimOdaCiz(); },
+        elleYerEkle() {
+            const ek = elleYer();
+            gozCiz();
+            if (ek.length) toast(T.tur === 'sinav' ? `"${ek.join(', ')}" listede yok; sınava yazdığınız gibi kaydedilir.` : `"${ek.join(', ')}" derslik listesinde yok.`, 'info');
+        },
+        gozSec(id, on) {
+            const s = getDB().staff.find(x => String(x.id) === String(id));
+            if (!s) return;
+            T.gozOdaDegisti = true;
+            if (on) gozEkle(s.id); else T.goz.delete(s.id);
+            gozCiz();
+        },
+        gozOda(id, oda) { const s = getDB().staff.find(x => String(x.id) === String(id)); if (s) { T.goz.set(s.id, oda); T.gozOdaDegisti = true; } },
+        gozOner(n) {
+            for (const s of gozAdaylar()) { if (T.goz.size >= n) break; if (!T.goz.has(s.id) && gozUygun(s)) gozEkle(s.id); }
+            T.gozOdaDegisti = true;
+            gozCiz();
+        },
+        gozHepsi(on) { T.gozHepsi = on; },
+        /** Gün görünümünde boş yere tıklama: tıklanan saat (15 dk'ya yuvarlanır) */
+        gunTikla(ev, odaId, tarih, bas, bit) {
+            const k = ev.currentTarget.getBoundingClientRect(), oran = ev.detail && k.width ? (ev.clientX - k.left) / k.width : 0;
+            const dk = Math.max(bas, Math.min(bit - 15, Math.floor((bas + oran * (bit - bas)) / 15) * 15));
+            root.DerslikYardim.takvimEkle({ tarih, saat: E.minsToTime(dk), odaId, bosluk: [bas, bit] });
+        },
+        /** Takvimdeki bloğu düzenler: tur = exam | external | weekly */
+        blokAc(tur, id, tarih) {
+            const db = getDB(), bul = (l) => (l || []).find(x => String(x.id) === String(id));
+            const k = bul(tur === 'exam' ? db.exams : tur === 'weekly' ? db.weeklyRoomBlocks : db.externalRoomBlocks);
+            if (!k) { toast('Kayıt bulunamadı; sayfayı yenileyin.', 'error'); return; }
+            const saat = E.minsToTime(E.parseTimeToMins(tur === 'weekly' ? k.startTime : k.time));
+            const sure = (tur === 'weekly' ? E.parseTimeToMins(k.endTime) - E.parseTimeToMins(k.startTime) : parseInt(k.duration, 10)) || E.DEFAULT_EXAM_MINUTES;
+            this.takvimEkle({ tarih: tur === 'weekly' ? tarih : k.date, saat, odaId: null });
+            const { idler, ek } = yerCoz(db, tur === 'exam' ? k.location : k.roomName);
+            Object.assign(T, { duz: { tur, id: k.id, ilk: idler, ilkEk: ek.join(' + ') }, secim: new Set(idler), zorla: new Set(idler), elle: { hoca: true, kisi: true, sure: true } });
+            if (tur === 'exam') (k.proctorIds || (k.proctorId ? [k.proctorId] : [])).forEach(pid => {
+                const s = db.staff.find(x => String(x.id) === String(pid)), B = root.BildirimKurallari;
+                if (!s) return;
+                const oda = B && k[B.derslikAlani(pid)] ? E.matchClassroom(k[B.derslikAlani(pid)], db.classrooms) : null;
+                T.goz.set(s.id, oda ? oda.name : (B && k[B.derslikAlani(pid)]) || '');
+            });
+            el('modal-title').textContent = tur === 'exam' ? 'Sınavı düzenle' : tur === 'weekly' ? 'Haftalık dersi düzenle' : 'Kaydı düzenle';
+            el('te-tur').classList.add('hidden');
+            el('te-islem').innerHTML = `${tur === 'weekly' ? '<p class="cp-info-banner">Bu haftalık bir ders: değişiklik ve silme bütün haftalara uygulanır. Gün, seçtiğiniz tarihin günüdür.</p>' : ''}<div class="te-dugme">${tur === 'exam' ? '<button type="button" class="btn-secondary" onclick="DerslikYardim.blokTum()">Bütün bilgileri aç</button>' : ''}<button type="button" class="btn-secondary te-sil" onclick="DerslikYardim.blokSil()">🗑️ Sil</button></div>`;
+            const yaz = (i, v) => { el(i).value = v == null || v === '-' ? '' : v; };
+            yaz('te-ad', tur === 'exam' ? k.name : k.title); yaz('te-hoca', k.lecturer); yaz('te-sure', sure); yaz('te-yer', ek.join(' + '));
+            if (tur === 'exam') {
+                yaz('te-kisi', sayi(k.capacity) || '');
+                if (k.type && ![...el('te-tip').options].some(o => o.value === k.type)) el('te-tip').add(new Option(k.type, k.type));
+                if (k.type) el('te-tip').value = k.type;
+            }
+            this.takvimTur(tur === 'exam' ? 'sinav' : 'ders');
+            el('te-hafta').parentElement.classList.add('hidden');
+            tBitisYaz();
+            takvimOdaCiz();
+            document.activeElement.blur();
+        },
+        blokTum() { const id = T.duz.id; hideModal(); root.showEditExamModal(id); },
+        async blokSil() {
+            const { tur, id } = T.duz, db = getDB();
+            if (tur === 'exam') { hideModal(); await root.deleteExam(id); ciz(); return; }
+            const alan = tur === 'weekly' ? 'weeklyRoomBlocks' : 'externalRoomBlocks', b = db[alan].find(x => String(x.id) === String(id));
+            if (!b || !confirm(`"${b.title}" ${tur === 'weekly' ? 'bütün haftalardan ' : ''}silinsin mi?`)) return;
+            db[alan] = db[alan].filter(x => x !== b);
+            if (typeof logAction === 'function') logAction('admin', 'Derslik Takvimi', `${b.title}: silindi (${b.roomName}).`);
+            kaydet(); hideModal(); toast(`${b.title} silindi.`, 'success'); ciz();
+        },
+        // ---- Sınav Ekle / Düzenle pencerelerinde müsait derslikler (kutu elle de yazılabilir)
+        formAc(on) { const k = el(on + '-derslik'); if (k.dataset.acik) this.formKapat(on); else { k.dataset.acik = '1'; delete k.dataset.ilk; formCiz(on); } },
+        formKapat(on) { const k = el(on + '-derslik'); if (k) { delete k.dataset.acik; k.innerHTML = ''; } },
+        formSec(on, id, ekle) {
+            if (!id) return;
+            const y = el(on + '-location');
+            y.value = yerDegistir(getDB(), y.value, id, ekle);
+            y.dispatchEvent(new Event('input', { bubbles: true }));
+        },
+        formHepsi(on, acik) { el(on + '-derslik').dataset.hepsi = acik ? '1' : ''; },
         ayar(alan, v) { P[alan] = v; P.plan = null; if (alan === 'mod') P.acik = null; yerlestirCiz(); },
         isaretle(id, on) { P.isaret[id] = on; yerlestirCiz(); },
         kisiYaz(id, v) { if (sayi(v) > 0) P.kisi[id] = sayi(v); else delete P.kisi[id]; yerlestirCiz(); },
@@ -583,12 +878,14 @@
             yerYaz(db, [{ id: e.id, yer }], 'Derslik Yerleştirme');
             P.acik = null; P.secim.clear();
             toast(`✅ ${e.name}: ${yer}`, 'success'); ciz();
+            const son = db.exams.find(x => String(x.id) === String(e.id));
+            if (son && !(son.proctorIds || []).length && !son.proctorId) this.blokAc('exam', son.id);   // gözetmeni yoksa hemen seçilebilsin
         },
         yerGeriAl() {
             const db = getDB(), l = (P.geri || []).filter(g => { const e = db.exams.find(x => String(x.id) === String(g.id)); return e && e.location === g.yeni; });
             if (!l.length) { P.geri = null; toast('Derslikler sonradan değiştirilmiş; geri alınacak kayıt yok.', 'info'); yerlestirCiz(); return; }
             if (!confirm(`${l.length} sınavın dersliği önceki haline dönsün mü?${bildirimNotu}`)) return;
-            l.forEach(g => updateExam(g.id, g.kisi !== undefined ? { location: g.yer, capacity: g.kisi } : { location: g.yer }, true));
+            (root.topluDerslikDegisikligi || ((f) => f()))(() => l.forEach(g => updateExam(g.id, g.kisi !== undefined ? { location: g.yer, capacity: g.kisi } : { location: g.yer }, true)));
             P.geri = null; kaydet();
             if (typeof logAction === 'function') logAction('admin', 'Derslik Yerleştirme', `${l.length} sınavda geri alındı.`);
             if (typeof renderExams === 'function') renderExams();

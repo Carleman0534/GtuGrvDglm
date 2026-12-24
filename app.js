@@ -3967,7 +3967,7 @@ function showAddExamModal() {
         </div>
         <div class="form-group">
             <label>Derslik / Yer Bilgisi</label>
-            <input type="text" id="exam-location" placeholder="Örn: Amfi 1, Amfi 2">
+            <input type="text" id="exam-location" placeholder="Listeden seçin ya da yazın: Amfi 1 + Amfi 2"><button type="button" class="btn-secondary dy-ac" onclick="DerslikYardim.formAc('exam')">🏫 Müsait derslikler</button><div id="exam-derslik"></div>
             <div id="add-exam-conflict-alert" class="hidden" style="margin-top: 8px; padding: 8px 12px; border-radius: 8px; font-size: 0.8rem; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5;"></div>
         </div>
         <div class="form-group">
@@ -4091,7 +4091,7 @@ function showAddExamModal() {
         const conflicts = DB.exams.filter(ex => {
             if (ex.date !== d || !ex.location || !ex.time) return false;
             const exRooms = ex.location.toLowerCase().split(/[,/]+/).map(r => r.trim()).filter(Boolean);
-            const roomMatches = myRooms.some(r => exRooms.some(er => er.includes(r) || r.includes(er)));
+            const roomMatches = window.DerslikYardim ? window.DerslikYardim.ayniDerslik(DB, loc, ex.location) : myRooms.some(r => exRooms.some(er => er.includes(r) || r.includes(er)));
             if (!roomMatches) return false;
 
             const [exH, exM] = ex.time.split(':').map(Number);
@@ -4996,7 +4996,7 @@ window.showEditExamModal = (id) => {
         }).join('');
     
     document.getElementById('edit-exam-capacity').value = ex.capacity || '';
-    document.getElementById('edit-exam-location').value = ex.location || '';
+    document.getElementById('edit-exam-location').value = ex.location || ''; if (window.DerslikYardim) window.DerslikYardim.formKapat('edit-exam');
     document.getElementById('edit-exam-date').value = ex.date;
     document.getElementById('edit-exam-time').value = ex.time;
     document.getElementById('edit-exam-duration').value = ex.duration;
