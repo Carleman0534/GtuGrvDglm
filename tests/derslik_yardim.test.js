@@ -101,3 +101,64 @@ test('İşletme Fakültesi: Amfi 1–4 ve Derslik 1–17; "Amfi 1" Merkez Amfi 1
     assert.equal(db.classrooms.find(r => r.id === 'd13').capacity, 40);
     assert.deepEqual(Y.oneriler(db), []);
 });
+
+test('Otomatik yerleştirme: saat sabit, kalabalık önce, aynı derslik iki kez verilmez, veri değişmez', () => {
+    const db = { exams: [
+        { id: 1, name: 'MATH 111 - Final', date: '2099-01-08', time: '10:00', duration: 90, capacity: 40, location: 'Belirtilmedi' },
+        { id: 2, name: 'MATH 113 - Final', date: '2099-01-08', time: '10:30', duration: 90, capacity: 100, location: '-' },
+        { id: 3, name: 'MATH 115 - Final', date: '2099-01-08', time: '10:00', duration: 90, location: '-' },
+        { id: 4, name: 'MATH 203 - Final', date: '2099-01-09', time: '10:00', duration: 90, location: '-' },
+        { id: 5, name: 'MATH 203 - Vize', date: '2098-11-09', time: '10:00', duration: 90, location: 'Derslik 9' },
+        { id: 6, name: 'MATH 305', date: '2099-01-08', time: '10:00', duration: 90, capacity: 500, location: '-' }
+    ] };
+    E.ensureClassroomPlannerData(db);
+    db.classrooms.find(r => r.id === 'cls_d1').capacity = 60;
+    db.classrooms.find(r => r.id === 'cls_d3').capacity = 50;
+    db.classrooms.find(r => r.id === 'cls_ma1').capacity = 45;
+    const once = JSON.stringify(db);
+    const l = Y.dagit(db, [1, 2, 3, 4, 6]), al = id => l.find(o => o.id === id);
+    assert.equal(JSON.stringify(db), once);
+    assert.deepEqual(l.map(o => o.id), [1, 2, 3, 4, 6]);
+    assert.equal(al(2).yer.split(' + ').sort().join(), 'Derslik 1,Derslik 3', 'kalabalık sınav aynı binada iki derslik alır');
+    assert.equal(al(1).yer, 'Merkez Amfi 1');
+    assert.match(al(3).neden, /Öğrenci sayısı yazılmamış/);
+    assert.equal(al(4).yer, 'Derslik 9', 'kapasite yoksa dersin önceki dersliği');
+    assert.match(al(4).uyari, /Kapasite girilmediği/);
+    assert.match(al(6).neden, /yetmiyor/);
+    assert.equal(Y.dagit(db, [3], { 3: 45 })[0].yer, 'Merkez Amfi 1', 'elle yazılan öğrenci sayısı kullanılır');
+});
+
+test('Yerleştirilecekler: geçmiş, görev ve kilitli sınavlar yok; sorun nedeni yazar', () => {
+    const db = { exams: [
+        { id: 1, name: 'A', date: '2099-01-08', time: '10:00', location: '-' },
+        { id: 2, name: 'B', date: '2099-01-08', time: '12:00', location: 'Derslik 1' },
+        { id: 3, name: 'C', date: '2020-01-08', time: '12:00', location: '-' },
+        { id: 4, name: 'D', date: '2099-01-08', time: '12:00', location: '-', locked: true },
+        { id: 5, name: 'E', date: '2099-01-08', time: '12:00', location: '-', isNonExam: true }
+    ] };
+    E.ensureClassroomPlannerData(db);
+    assert.deepEqual(Y.yerlesecekler(db).map(x => [x.sinav.id, x.sorun]), [[1, 'Derslik Belirsiz'], [2, '']]);
+});
+
+test('Takvimden ekleme: dersin bilinenleri gelir, haftalık tekrarda dolu haftalar bulunur', () => {
+    const db = { exams: [
+        { id: 1, name: 'MATH 111 - Vize', date: '2099-01-08', time: '10:00', duration: 100, capacity: 40, lecturer: 'Dr. Deneme', location: 'Derslik 1' }
+    ] };
+    E.ensureClassroomPlannerData(db);
+    assert.deepEqual(Y.dersBilgisi(db, 'MATH 111 - Analysis I', []), { hoca: 'Dr. Deneme', kisi: 40, sure: 100 });
+    assert.deepEqual(Y.dersBilgisi(db, 'Toplantı', []), { hoca: '', kisi: 0, sure: 0 });
+    const q = { tarih: '2099-01-01', saat: '10:30', sure: 60 };
+    const l = Y.doluHaftalar(db, q, ['cls_d1', 'cls_d3'], 3);
+    assert.deepEqual(l.map(x => x.tarih), ['2099-01-08']);
+    assert.match(l[0].neden, /Derslik 1: MATH 111/);
+});
+
+test('Takvimde boş saate tıklamak tarayıcı kutusu değil katalog penceresi açar', () => {
+    const fs = require('fs'), path = require('path');
+    const k = fs.readFileSync(path.join(__dirname, '..', 'derslik_planlama.js'), 'utf8');
+    const govde = k.slice(k.indexOf('window.weeklyColClick'), k.indexOf('window.weeklyJump'));
+    assert.match(govde, /DerslikYardim\.takvimEkle/);
+    assert.doesNotMatch(govde, /prompt\(/);
+    const y = fs.readFileSync(path.join(__dirname, '..', 'derslik_yardim.js'), 'utf8');
+    assert.match(y, /openCourseCatalogPicker\('te-ad'/);
+});

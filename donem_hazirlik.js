@@ -266,7 +266,7 @@
         if (DP && typeof DP.getUnplacedOrConflictingExams === 'function') {
             try {
                 const need = DP.getUnplacedOrConflictingExams(db);
-                if (need.length) add('no-room', GROUPS[4], 'warn', `${need.length} sınavın dersliği belirsiz/çakışıyor`, 'AI Otomatik Yerleştirme ile çözebilirsiniz.', { label: '🧠 AI yerleştirme', name: 'go-planner', arg: 'ai-solver' });
+                if (need.length) add('no-room', GROUPS[4], 'warn', `${need.length} sınavın dersliği belirsiz/çakışıyor`, 'Derslik Yerleştir sekmesinde otomatik ya da elle derslik verebilirsiniz.', { label: '🧠 AI yerleştirme', name: 'go-planner', arg: 'ai-solver' });
             } catch (e) { /* atla */ }
         }
         const drafts = future.filter(e => e.isDraft);

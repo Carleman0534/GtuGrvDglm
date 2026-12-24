@@ -1907,7 +1907,7 @@
             </div>
             ${kapasiteNotu}
             ${unmatchedNote}
-            ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Yeşil boşluklara tıklayarak bu sınavları hemen yerleştirebilir veya <b>"Otomatik Yerleştir"</b> sekmesini kullanabilirsiniz.</div>` : ''}
+            ${needingRooms.length > 0 ? `<div class="cp-info-banner">💡 Sistemde dersliği belirsiz veya çakışan <b>${needingRooms.length}</b> sınav var. Yeşil boşluklara tıklayarak bu sınavları hemen yerleştirebilir veya <b>"Derslik Yerleştir"</b> sekmesini kullanabilirsiniz.</div>` : ''}
             <div class="cp-timeline-wrap">
                 <div class="cp-timeline-header">
                     <div class="cp-room-meta"><strong>Derslik / Kapasite</strong></div>
@@ -1919,20 +1919,21 @@
     }
 
     function renderAiSolverTab(db, needingRooms) {
-        const container = document.getElementById('cp-tab-ai-solver');
+        if (window.DerslikYardim) window.DerslikYardim.yerlestirCiz();
+        const container = document.getElementById('cp-ai-gelismis');
         if (!container) return;
 
         const catalog = (typeof getCourseCatalog === 'function' ? getCourseCatalog() : db.courseCatalog) || [];
         const startDate = _cpState.aiStartDate || _cpState.selectedDate || getDefaultPlannerDate();
         const endDate = _cpState.aiEndDate || addDaysISO(startDate, 6);
 
+        // Var olan sınavların dersliği üstteki bölümde verilir; burası tarihi henüz belli olmayan yeni sınavlar içindir
         const combinedTargets = [
-            ...needingRooms.map(e => ({ ...e, _source: 'db' })),
             ..._cpState.customQueue.map(e => ({ ...e, _source: 'queue' }))
         ];
 
         const queueRows = combinedTargets.length === 0
-            ? `<tr><td colspan="7" class="cp-empty-cell">Yerleştirilecek sınav kuyruğu boş. Yukarıdan müfredat derslerini ekleyin veya dersliği belirsiz sınavlar burada otomatik listelenir.</td></tr>`
+            ? `<tr><td colspan="7" class="cp-empty-cell">Yerleştirilecek sınav kuyruğu boş. Yukarıdan ders ekleyin.</td></tr>`
             : combinedTargets.map((ex, i) => `
                 <tr>
                     <td>
@@ -2754,10 +2755,7 @@
         if (!db) return null;
         const startDate = document.getElementById('cp-ai-start')?.value || _cpState.selectedDate || getDefaultPlannerDate();
         const endDate = document.getElementById('cp-ai-end')?.value || addDaysISO(startDate, 6);
-        const targets = [
-            ...getUnplacedOrConflictingExams(db),
-            ..._cpState.customQueue
-        ];
+        const targets = [..._cpState.customQueue];
         const counter = buildProctorCounter(db);
         const opts = {
             startDate,
@@ -3170,21 +3168,8 @@
         const room = (db.classrooms || []).find(r => r.id === roomId);
         if (!room) return;
         const rect = ev.currentTarget.getBoundingClientRect();
-        const startMin = snapMin(ev.clientY - rect.top, dayStart, px);
-        const title = prompt(`${room.name} · ${dateStr} · ${minsToTime(startMin)}\nBu saate ne ekleyelim? (ad, ör. MATH 101). İptal için boş bırakın:`);
-        if (!title || !title.trim()) return;
-        const dur = Math.max(15, parseInt(prompt('Süre (dk):', '90'), 10) || DEFAULT_EXAM_MINUTES);
-        const weeks = Math.max(1, Math.min(20, parseInt(prompt('Kaç hafta tekrar etsin? (1 = yalnız bu gün)', '1'), 10) || 1));
-        const endMin = startMin + dur;
-        const clash = roomBlocksAt(db, roomId, dateStr).filter(b => startMin < b.endMin && endMin > b.startMin);
-        if (clash.length && !confirm(`⚠️ Bu saatte ${clash.length} blokla çakışıyor (${clash[0].title}). Yine de eklensin mi?`)) return;
-        if (weeks === 1) {
-            db.externalRoomBlocks.push({ id: uniqueId('ext'), roomName: room.name, date: dateStr, time: minsToTime(startMin), duration: dur, title: title.trim(), department: '', source: 'manuel' });
-        } else {
-            db.weeklyRoomBlocks.push({ id: uniqueId('wk'), roomName: room.name, dayOfWeek: isoDayOfWeek(dateStr), startTime: minsToTime(startMin), endTime: minsToTime(endMin), title: title.trim(), validFrom: dateStr, validTo: addDaysISO(dateStr, 7 * (weeks - 1)) });
-        }
-        if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
-        renderClassroomPlanner();
+        const startMin = Math.floor(snapMin(ev.clientY - rect.top, dayStart, px) / 15) * 15;
+        window.DerslikYardim.takvimEkle({ tarih: dateStr, saat: minsToTime(startMin), odaId: roomId });
     };
 
     window.weeklyJump = function (roomId, dateStr) { _cpState.weeklyRoomId = roomId; _cpState.weeklyDate = dateStr; renderClassroomPlanner(); };
@@ -3308,6 +3293,7 @@
         compactRoomKey,
         parseTimeToMins,
         minsToTime,
+        addDaysISO,
         isGenericLocation,
         parseLocationTokens,
         ensureClassroomPlannerData,

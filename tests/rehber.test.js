@@ -14,7 +14,7 @@ test('Her konunun açtığı düğme ve sekme sayfada var; id\'ler tekrar etmiyo
     assert.equal(new Set(l.map(k => k.id)).size, l.length);
     l.forEach(k => {
         assert.ok(k.adim.length, k.id);
-        if (k.planla) assert.ok(h.includes(`id="btn-cp-tab-${k.planla}"`), k.id);
+        if (k.planla) assert.ok(h.includes(`id="btn-cp-tab-${k.planla === "ai-solver" ? "ai" : k.planla}"`), k.id);
         else assert.ok(h.includes(`id="${k.ac}"`), `${k.id}: ${k.ac}`);
     });
     [...h.matchAll(/rehberAc\('([\w-]+)'\)/g)].forEach(m => assert.ok(l.some(k => k.id === m[1]), m[1]));

@@ -7567,3 +7567,15 @@ body.dark-theme .cp-ozet-uyari { color: #fbbf24; }
 #cp-derslik-tablo .cp-card { display: flex; flex-direction: column; }
 body.dark-theme .dy-yapis { background: #1e293b; }
 @media (max-width: 768px) { .dy-yapis { bottom: 64px; } }
+.dy-mod { margin-bottom: 1rem; }
+.dy-mod .tab-btn.active { color: #fff !important; }
+.dy-kapsam { margin: 0.6rem 0; }
+.dy-kapsam .cp-input { max-width: 100%; }
+.dy-bekleyen > span, .dy-bekleyen > label { flex: 1; min-width: 0; }
+.dy-kisi { width: 92px; flex: none; }
+.dy-sonuc { display: block; font-weight: 600; color: #047857; margin-top: 3px; }
+body.dark-theme .dy-sonuc { color: #6ee7b7; }
+.dy-elle { padding: 0.4rem 0 1rem; }
+.te-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.te-ust label { margin: 0; }
+.te-ders { grid-column: 1 / -1; }

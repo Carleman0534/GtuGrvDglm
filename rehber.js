@@ -42,11 +42,23 @@
             'Tarih, başlangıç saati ve süreyi girin. Öğrenci sayısı yazarsanız küçük derslikler ayrılır.',
             'Liste boş derslikleri gösterir; altındaki "Dolu" bölümünde hangi dersliği neyin doldurduğu yazar.' ],
           not: 'Ders programı yüklenmemişse sistem yalnızca sınavları bilir. Boş görünen derslikte ders olabilir.' },
-        { id: 'derslik-ver', grup: 'Derslik planlama', baslik: 'Dersliği belli olmayan sınava derslik vermek', planla: 'bul', ara: 'havuz ortak belirtilmedi', adim: [
-            '"Boş Derslik Bul" sekmesinin altındaki "Derslik bekleyen sınavlar" listesinde "Derslik bul" düğmesine basın.',
-            'O saatte boş olan derslikler gelir. Bir veya birkaçını işaretleyin.',
-            '"Sınava yaz" düğmesine basıp onaylayın.' ],
-          not: 'Çok sayıda sınav varsa "Otomatik Yerleştir" sekmesi hepsi için öneri hazırlar. Siz işlemeden program değişmez. Yalnızca kapasitesi girilmiş derslikleri kullanır.' },
+        { id: 'derslik-oto', grup: 'Derslik planlama', baslik: 'Sınavlara otomatik derslik yerleştirmek', planla: 'ai-solver', ara: 'havuz ortak belirtilmedi toplu', adim: [
+            '"Derslik Yerleştir" sekmesinde "Otomatik" seçili olsun. Dersliği belli olmayan sınavlar listelenir.',
+            'Yerleşecek sınavları işaretleyin; öğrenci sayısı yoksa yanındaki kutuya yazın.',
+            '"Derslik öner" düğmesine basın. Her sınav için önerilen derslik ve nedeni görünür.',
+            'Beğenmediğiniz önerinin işaretini kaldırın ya da "Elle seç" deyin. Sonra "İşaretli derslikleri yaz" ile onaylayın.' ],
+          not: 'Sınavın tarihi ve saati değişmez. İyi öneri için önce derslik kapasitelerini girin. Yayındaki sınavda görevli gözetmenlere değişiklik bildirimi gider.' },
+        { id: 'derslik-elle', grup: 'Derslik planlama', baslik: 'Bir sınavın dersliğini elle seçmek', planla: 'ai-solver', ara: 'manuel değiştirmek', adim: [
+            '"Derslik Yerleştir" sekmesinde "Elle" düğmesine basın.',
+            'Dersliği zaten belli olan sınavı değiştirecekseniz "Göster" listesinden bütün gelecek sınavları seçin.',
+            '"Derslik seç" düğmesine basın, o saatte boş dersliklerden bir veya birkaçını işaretleyin.',
+            '"Sınava yaz" düğmesine basıp onaylayın.' ] },
+        { id: 'derslik-takvim', grup: 'Derslik planlama', baslik: 'Takvim üzerinden sınav ya da ders eklemek', planla: 'weekly', ara: 'hafta katalog tıkla', adim: [
+            '"Doluluk" sekmesinde "Hafta" görünümünü açıp dersliği seçin ve boş bir saate tıklayın.',
+            '"Sınav" ya da "Ders / diğer" seçin. Dersi yazın veya "Ders kataloğu" düğmesiyle listeden alın.',
+            'O saatte müsait derslikler altta listelenir. Tıkladığınız derslik işaretli gelir; başka derslik de ekleyebilirsiniz.',
+            '"Kaydet" düğmesine basın.' ],
+          not: 'Gözetmen bu pencerede atanmaz; sınavın gözetmenini "Sınavlar" sayfasından atarsınız.' },
         { id: 'derslik-kapasite', grup: 'Derslik planlama', baslik: 'Derslik listesini ve kapasiteleri düzenlemek', planla: 'rooms', ara: 'temizlik birleştir takma ad', adim: [
             '"Derslikler ve Kapasite" sekmesini açın.',
             '"Liste temizliği" önerilerini okuyun, emin olmadıklarınızın işaretini kaldırın ve "İşaretlileri uygula" deyin.',
