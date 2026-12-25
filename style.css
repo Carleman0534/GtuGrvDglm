@@ -7594,3 +7594,4 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .form-group .dy-ac { margin-bottom: 8px; }
 .modal .cp-ozet-uyari { color: #fbbf24; }
 .cp-input option, .cp-input optgroup { color: #0f172a !important; background: #fff !important; }
+.kisit-neden-satir small { flex-basis: 100%; font-size: 0.74rem; color: var(--text-muted); }

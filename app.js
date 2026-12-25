@@ -11617,7 +11617,7 @@ function vcgMesaiOzetGuncelle() {
     const myStaffIdOn = localStorage.getItem('myStaffId');
     const staffOn = (DB.staff || []).find(s => String(s.id) === String(myStaffIdOn));
     const kayitliOn = (staffOn && DB.constraints && DB.constraints[staffOn.name]) || [];
-    const degerlendirme = mesaiEtkinDegerlendirme([...izgaraDisiParcalar(kayitliOn, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]), ...vcgHaftalikKisitlar()]);
+    const secilenOn = [...izgaraDisiParcalar(kayitliOn, VCG_SLOTS[0], VCG_SLOTS[VCG_SLOTS.length - 1]), ...vcgHaftalikKisitlar()], degerlendirme = mesaiEtkinDegerlendirme(window.KisitNeden ? KisitNeden.haftalikUygula(kayitliOn, secilenOn, 'vcg-neden') : secilenOn);
     const dk = degerlendirme.etkinDk;
     const girilenDk = degerlendirme.girilenDk;
     const durum = mesaiKisitDurumu(dk);

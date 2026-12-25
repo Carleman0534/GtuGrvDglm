@@ -1620,6 +1620,8 @@ function mesaiEtkinDegerlendirme(kisitlar, slotlar) {
         const tum = c.allDay || (!c.start && !c.end);
         const b = tum ? 0 : timeToMins(c.start || '00:00');
         const e = tum ? 1440 : ((c.end === '24:00' || c.end === '23:59') ? 1440 : timeToMins(c.end || '23:59'));
+        // "Mesai dışı" nedenli ve gerçekten mesai dışındaki kısıt hiç sayılmaz (15:30 sınavına denk gelse, kısa boşluk bıraksa da)
+        if (c.neden === 'mesaidisi' && !mesaiParcalari.some(([p, q]) => b < q && e > p)) return;
         (ham[g] = ham[g] || []).push([b, e]);
     });
 

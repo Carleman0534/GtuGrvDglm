@@ -397,11 +397,28 @@ test('"Diğer" haftalık kısıtta seçilemez; eski "Diğer" kaydı kalır, tari
     assert.equal(N.etiket('diger'), '✏️ Diğer');
 });
 
-test('Haftalıkta yalnızca PS, lisansüstü, danışman ve Özel seçilebilir', () => {
+test('"Mesai dışı" nedeni: gerçekten mesai dışıysa kotasız, mesaiye taşarsa kaydedilmez', () => {
     const w = {};
     new Function('window', fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8'))(w);
     const N = w.KisitNeden;
-    assert.deepEqual(N.KATEGORILER.filter(x => N.haftalikNedenMi(x.k)).map(x => x.k).sort(), ['danisman', 'lisansustu', 'ozel', 'ps']);
+    const b = (day, start, end) => ({ day, start, end, neden: 'mesaidisi' });
+    const disi = [...[1, 2, 3, 4, 5].flatMap(g => [b(g, '07:00', '09:00'), b(g, '17:00', '23:59')]), b(6, '09:00', '17:00'), b(0, '09:00', '17:00')];
+    assert.equal(N.kisiUyarisi('Ali', disi, []), '');
+    assert.match(N.kisiUyarisi('Ali', [b(1, '16:30', '18:00')], []), /mesaiye denk geliyor/);
+    assert.equal(N.denetle('Ali', [b(1, '08:00', '09:30')], []).mesaide, true);
+    assert.equal(N.denetle('Ali', [{ day: 1, allDay: true, neden: 'mesaidisi' }], []).mesaide, true);
+    // Genel haftalık kota: 17:00'de başlayan kısıt 15:30 sınavına denk geldiği için sayılıyordu
+    const { app } = kur();
+    assert.equal(app.run(`mesaiEtkinDegerlendirme(${J(disi)}, [930]).etkinDk`), 0);
+    assert.equal(app.run(`mesaiEtkinDegerlendirme(${J([{ day: 1, start: '15:00', end: '17:00', neden: 'ps' }, b(1, '17:00', '20:00')])}, []).etkinDk`), 120, 'mesai içi kısıt sayılmaya devam eder');
+    assert.equal(app.run(`mesaiEtkinDegerlendirme(${J([b(1, '16:00', '19:00')])}, []).etkinDk`), 60, 'mesaiye taşan kısım yine sayılır');
+});
+
+test('Haftalıkta yalnızca PS, lisansüstü, danışman, Özel ve Mesai dışı seçilebilir', () => {
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(ROOT, 'kisit_neden.js'), 'utf8'))(w);
+    const N = w.KisitNeden;
+    assert.deepEqual(N.KATEGORILER.filter(x => N.haftalikNedenMi(x.k)).map(x => x.k).sort(), ['danisman', 'lisansustu', 'mesaidisi', 'ozel', 'ps']);
     ['izin', 'rapor', 'konferans', 'gorev'].forEach(k => assert.equal(N.denetle('Ali', [{ day: 1, start: '09:00', end: '10:00', neden: k }], []).eksik, true, k));
 });
 

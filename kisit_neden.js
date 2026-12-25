@@ -14,6 +14,7 @@
         { k: 'lisansustu', ad: 'Lisansüstü dersim var', simge: '🎒' },
         { k: 'danisman', ad: 'Danışman hoca ile görüşmem var', simge: '🤝' },
         { k: 'ozel', ad: 'Özel', simge: '🔒' },
+        { k: 'mesaidisi', ad: 'Mesai dışı', simge: '🌙' },
         { k: 'ders', ad: 'Ders', simge: '📚' },
         { k: 'izin', ad: 'İzin', simge: '🏖️' },
         { k: 'rapor', ad: 'Rapor / sağlık', simge: '🩺' },
@@ -37,7 +38,7 @@
     }
 
     // Haftalık (tekrarlayan) kısıtta yalnızca bunlar seçilebilir; izin, rapor, konferans, resmî görev vb. özel tarih olarak girilir
-    const HAFTALIK_NEDENLER = ['ps', 'lisansustu', 'danisman', 'ozel'];
+    const HAFTALIK_NEDENLER = ['ps', 'lisansustu', 'danisman', 'ozel', 'mesaidisi'];
     const haftalikNedenMi = (k) => HAFTALIK_NEDENLER.includes(k);
     // Haftalık saat sınırları. Gözetmenlere gösterilmez (hata iletisinde sayı ve istisna belirtilmez).
     const SINIR_SAAT = { ps: 6, lisansustu: 12, danisman: 10, ozel: 4 };
@@ -92,7 +93,8 @@
 
     /**
      * Yeni haftalık liste kurallara uyuyor mu? Daha önce kayıtlı süre (nedensiz olsa da) geçerli sayılır.
-     * @returns {{ eksik: boolean, asimlar: Array<{ k, ad, saat, sinir }> }}
+     * mesaide: "Mesai dışı" seçilmiş ama yeni süre hafta içi 09:00–17:00'ye taşıyor (kotadan kaçış olmasın diye kabul edilmez)
+     * @returns {{ eksik: boolean, mesaide: boolean, asimlar: Array<{ k, ad, saat, sinir }> }}
      */
     function denetle(kisiAdi, yeniler, eskiler) {
         const eski = (eskiler || []).filter(haftalikMi);
@@ -109,13 +111,17 @@
             if (yeni <= SINIR_SAAT[k] * 60 || yeni <= haftalikDakika(eski, k)) return null;
             return { k, ad: bul(k).ad, saat: yeni / 60, sinir: SINIR_SAAT[k] };
         }).filter(Boolean);
-        return { eksik, asimlar };
+        const mesaide = haftalikDakika(yeniler, 'mesaidisi') > haftalikDakika(eski, 'mesaidisi');
+        return { eksik, mesaide, asimlar };
     }
+
+    const MESAIDE_ILETI = '"Mesai dışı" yalnızca hafta içi 09:00\'dan önce, 17:00\'den sonra ve hafta sonu için seçilebilir. Seçtiğiniz saatlerin bir kısmı mesaiye denk geliyor.';
 
     /** Gözetmene gösterilecek ret iletisi ('' = uygun). Sınır ve istisna bilgisi içermez. */
     function kisiUyarisi(kisiAdi, yeniler, eskiler) {
         const r = denetle(kisiAdi, yeniler, eskiler);
-        if (r.eksik) return '⛔ Kısıt kaydedilmedi.\n\nHaftalık tekrarlayan kısıtta neden olarak PS dersim, lisansüstü dersim, danışman görüşmem ya da Özel seçilmelidir. İzin, rapor, konferans ve resmî görev için özel tarih girin.';
+        if (r.eksik) return '⛔ Kısıt kaydedilmedi.\n\nHaftalık tekrarlayan kısıtta neden olarak PS dersim, lisansüstü dersim, danışman görüşmem, Özel ya da Mesai dışı seçilmelidir. İzin, rapor, konferans ve resmî görev için özel tarih girin.';
+        if (r.mesaide) return `⛔ Kısıt kaydedilmedi.\n\n${MESAIDE_ILETI}\n\nMesai içindeki saatleri ayrı kaydedin ve onlar için başka bir neden seçin.`;
         if (r.asimlar.length) return `⛔ Kısıt kaydedilmedi.\n\n"${r.asimlar.map(a => a.ad).join('", "')}" için bu haftalık süre kabul edilmiyor. Süreyi azaltın ya da yöneticiyle görüşün.`;
         return '';
     }
@@ -125,7 +131,8 @@
         if (!haftalikMi(kisit)) return true;
         const eski = (mevcut || []).filter(haftalikMi);
         const r = denetle(kisiAdi, [...eski, kisit], eski);
-        if (r.eksik) { alert('Haftalık tekrarlayan kısıt için neden seçin: PS, lisansüstü ders, danışman görüşmesi ya da Özel. Diğer nedenler özel tarih olarak girilir.'); return false; }
+        if (r.eksik) { alert('Haftalık tekrarlayan kısıt için neden seçin: PS, lisansüstü ders, danışman görüşmesi, Özel ya da Mesai dışı. Diğer nedenler özel tarih olarak girilir.'); return false; }
+        if (r.mesaide) { alert(`${MESAIDE_ILETI}\n\nMesai içindeki saatler için başka bir neden seçin.`); return false; }
         if (!r.asimlar.length) return true;
         return confirm(`⚠️ Haftalık sınır aşılıyor\n\n${r.asimlar.map(a => `${a.ad}: ${String(a.saat).replace('.', ',')} sa (sınır ${a.sinir} sa, hafta içi 09:00–17:00 arası)`).join('\n')}\n\nYine de eklensin mi?`);
     }
@@ -148,7 +155,7 @@
         document.querySelectorAll('select.kisit-neden-sec').forEach(sel => {
             if (sel.options && sel.options.length) return;
             const varsayilan = sel.getAttribute('data-varsayilan') || '';
-            sel.innerHTML = `<option value="">— Seçiniz —</option>` + KATEGORILER.filter(x => !sel.hasAttribute || !sel.hasAttribute('data-haftalik') || haftalikNedenMi(x.k)).map(x => `<option value="${x.k}"${x.k === varsayilan ? ' selected' : ''}>${x.simge} ${x.ad}</option>`).join('');
+            sel.innerHTML = `<option value="">— Seçiniz —</option>` + KATEGORILER.filter(x => !(x.k === 'mesaidisi' && sel.hasAttribute && sel.hasAttribute('data-tarih'))).filter(x => !sel.hasAttribute || !sel.hasAttribute('data-haftalik') || haftalikNedenMi(x.k)).map(x => `<option value="${x.k}"${x.k === varsayilan ? ' selected' : ''}>${x.simge} ${x.ad}</option>`).join('');
         });
     }
     if (typeof document !== 'undefined' && document.addEventListener) {
