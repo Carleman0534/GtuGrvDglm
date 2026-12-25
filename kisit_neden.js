@@ -9,22 +9,52 @@
 (function () {
     'use strict';
 
-    const KATEGORILER = [
-        { k: 'ps', ad: 'PS dersim var', simge: '📝' },
-        { k: 'lisansustu', ad: 'Lisansüstü dersim var', simge: '🎒' },
-        { k: 'danisman', ad: 'Danışman hoca ile görüşmem var', simge: '🤝' },
-        { k: 'ozel', ad: 'Özel', simge: '🔒' },
-        { k: 'mesaidisi', ad: 'Mesai dışı', simge: '🌙' },
-        { k: 'ders', ad: 'Ders', simge: '📚' },
-        { k: 'izin', ad: 'İzin', simge: '🏖️' },
-        { k: 'rapor', ad: 'Rapor / sağlık', simge: '🩺' },
-        { k: 'konferans', ad: 'Konferans / toplantı', simge: '🎤' },
-        { k: 'gorev', ad: 'Resmî görev', simge: '🏛️' },
-        { k: 'egitim', ad: 'Kendi dersim / eğitim', simge: '🎓' },
-        { k: 'diger', ad: 'Diğer', simge: '✏️' }
+    // Varsayılan sebepler. Yönetici "Kısıt Kotaları" penceresinden değiştirirse DB.kisitKotalari.nedenler geçerli olur.
+    //   haftalik / tarihli: hangi formlarda seçilebilir; saat: haftalık sınır (null = yok, yalnızca Pzt–Cum 09:00–17:00 sayılır)
+    //   istisna: sınırın uygulanmadığı kişilerin id'leri (istisnaAd: varsayılan listede ad parçası); pasif: kaldırılmış, eski kısıtlarda adı görünür
+    const VARSAYILAN = [
+        { k: 'ps', ad: 'PS dersim var', simge: '📝', haftalik: true, tarihli: true, saat: 6 },
+        { k: 'lisansustu', ad: 'Lisansüstü dersim var', simge: '🎒', haftalik: true, tarihli: true, saat: 12, istisnaAd: ['serdal çömlek', 'aysel şahin', 'ömer demir'] },
+        { k: 'danisman', ad: 'Danışman hoca ile görüşmem var', simge: '🤝', haftalik: true, tarihli: true, saat: 10 },
+        { k: 'ozel', ad: 'Özel', simge: '🔒', haftalik: true, tarihli: true, saat: 4 },
+        { k: 'mesaidisi', ad: 'Mesai dışı', simge: '🌙', haftalik: true, tarihli: false },
+        { k: 'ders', ad: 'Ders', simge: '📚', haftalik: false, tarihli: true },
+        { k: 'izin', ad: 'İzin', simge: '🏖️', haftalik: false, tarihli: true },
+        { k: 'rapor', ad: 'Rapor / sağlık', simge: '🩺', haftalik: false, tarihli: true },
+        { k: 'konferans', ad: 'Konferans / toplantı', simge: '🎤', haftalik: false, tarihli: true },
+        { k: 'gorev', ad: 'Resmî görev', simge: '🏛️', haftalik: false, tarihli: true },
+        { k: 'egitim', ad: 'Kendi dersim / eğitim', simge: '🎓', haftalik: false, tarihli: true },
+        { k: 'diger', ad: 'Diğer', simge: '✏️', haftalik: false, tarihli: true }
     ];
+    const getDB = () => window.DB || (typeof DB !== 'undefined' ? DB : null);
+    const temiz = (v, n) => String(v == null ? '' : v).replace(/[<>"&`]/g, '').trim().slice(0, n);
+    const duzenle = (x) => ({
+        k: x.k, ad: temiz(x.ad, 60) || x.k, simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
+        saat: x.k !== 'mesaidisi' && Number(x.saat) > 0 ? Number(x.saat) : null,
+        istisna: (Array.isArray(x.istisna) ? x.istisna : []).map(String), istisnaAd: Array.isArray(x.istisnaAd) ? x.istisnaAd : [], pasif: !!x.pasif
+    });
+    const VARSAYILAN_LISTE = VARSAYILAN.map(duzenle);
+    let onbellek = { kaynak: null, liste: VARSAYILAN_LISTE };
+    /** Geçerli sebepler (kaldırılanlar pasif: true ile dahil) */
+    function nedenler() {
+        const db = getDB(), kaynak = db && db.kisitKotalari && db.kisitKotalari.nedenler;
+        if (!Array.isArray(kaynak) || !kaynak.length) return VARSAYILAN_LISTE;
+        if (onbellek.kaynak !== kaynak) {
+            const l = kaynak.filter(x => x && /^[\w-]{1,40}$/.test(String(x.k || ''))).map(duzenle);
+            onbellek = { kaynak, liste: [...l, ...VARSAYILAN_LISTE.filter(v => !l.some(x => x.k === v.k))] };
+        }
+        return onbellek.liste;
+    }
     const BELIRSIZ = { k: '', ad: 'Belirtilmemiş', simge: '❔' };
-    const bul = (k) => KATEGORILER.find(x => x.k === k) || null;
+    const bul = (k) => nedenler().find(x => x.k === k) || null;
+    /** Sebebin saat sınırı bu kişiye uygulanmaz mı? */
+    function muafMi(x, kisiAdi) {
+        const isim = String(kisiAdi || '').toLocaleLowerCase('tr-TR');
+        if (x.istisnaAd.some(p => isim.includes(p))) return true;
+        if (!x.istisna.length) return false;
+        const s = (((getDB() || {}).staff) || []).find(p => p && p.name === kisiAdi);
+        return !!s && x.istisna.includes(String(s.id));
+    }
 
     /** "📚 Ders" ya da '' (kategori yoksa) */
     function etiket(k) { const x = bul(k); return x ? `${x.simge} ${x.ad}` : ''; }
@@ -37,12 +67,10 @@
         return kisit;
     }
 
-    // Haftalık (tekrarlayan) kısıtta yalnızca bunlar seçilebilir; izin, rapor, konferans, resmî görev vb. özel tarih olarak girilir
-    const HAFTALIK_NEDENLER = ['ps', 'lisansustu', 'danisman', 'ozel', 'mesaidisi'];
-    const haftalikNedenMi = (k) => HAFTALIK_NEDENLER.includes(k);
-    // Haftalık saat sınırları. Gözetmenlere gösterilmez (hata iletisinde sayı ve istisna belirtilmez).
-    const SINIR_SAAT = { ps: 6, lisansustu: 12, danisman: 10, ozel: 4 };
-    const SINIRSIZ = { lisansustu: ['serdal çömlek', 'aysel şahin', 'ömer demir'] };
+    // Haftalık (tekrarlayan) kısıtta yalnızca "haftalik" işaretli sebepler seçilebilir; izin, rapor vb. özel tarih olarak girilir.
+    // Saat sınırları gözetmenlere gösterilmez (hata iletisinde sayı ve istisna belirtilmez).
+    const haftalikNedenMi = (k) => { const x = bul(k); return !!x && x.haftalik && !x.pasif; };
+    const haftalikAdlar = () => nedenler().filter(x => haftalikNedenMi(x.k)).map(x => `"${x.ad}"`).join(', ');
 
     const haftalikMi = (c) => !!c && c.day !== undefined && c.day !== null && c.day !== '';
     const dk = (t, yoksa) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : yoksa; };
@@ -53,6 +81,7 @@
 
     /** Haftalık ızgara: eski kısıtların kapladığı süre kendi nedeninde kalır; yeni eklenen süre ızgaranın seçimini alır */
     function haftalikUygula(eskiler, yeniler, selectId) {
+        secenekleriDoldur();   // yönetici sebepleri değiştirmiş olabilir
         const eski = (eskiler || []).filter(haftalikMi);
         const el = typeof document !== 'undefined' ? document.getElementById(selectId || 'vcg-neden') : null;
         const secim = el && bul(el.value) ? el.value : '';
@@ -104,24 +133,23 @@
             eski.filter(o => String(o.day) === String(c.day) && (o.neden || '') === (c.neden || '')).forEach(o => { kalan = cikar(kalan, aralik(o)); });
             return kalan.length > 0;
         });
-        const isim = String(kisiAdi || '').toLocaleLowerCase('tr-TR');
-        const asimlar = Object.keys(SINIR_SAAT).map(k => {
-            if ((SINIRSIZ[k] || []).some(x => isim.includes(x))) return null;
-            const yeni = haftalikDakika(yeniler, k);
-            if (yeni <= SINIR_SAAT[k] * 60 || yeni <= haftalikDakika(eski, k)) return null;
-            return { k, ad: bul(k).ad, saat: yeni / 60, sinir: SINIR_SAAT[k] };
+        const asimlar = nedenler().map(x => {
+            if (!x.saat || muafMi(x, kisiAdi)) return null;
+            const yeni = haftalikDakika(yeniler, x.k);
+            if (yeni <= x.saat * 60 || yeni <= haftalikDakika(eski, x.k)) return null;
+            return { k: x.k, ad: x.ad, saat: yeni / 60, sinir: x.saat };
         }).filter(Boolean);
         const mesaide = haftalikDakika(yeniler, 'mesaidisi') > haftalikDakika(eski, 'mesaidisi');
         return { eksik, mesaide, asimlar };
     }
 
-    const MESAIDE_ILETI = '"Mesai dışı" yalnızca hafta içi 09:00\'dan önce, 17:00\'den sonra ve hafta sonu için seçilebilir. Seçtiğiniz saatlerin bir kısmı mesaiye denk geliyor.';
+    const MESAIDE_ILETI = () => `"${(bul('mesaidisi') || {}).ad}" yalnızca hafta içi 09:00'dan önce, 17:00'den sonra ve hafta sonu için seçilebilir. Seçtiğiniz saatlerin bir kısmı mesaiye denk geliyor.`;
 
     /** Gözetmene gösterilecek ret iletisi ('' = uygun). Sınır ve istisna bilgisi içermez. */
     function kisiUyarisi(kisiAdi, yeniler, eskiler) {
         const r = denetle(kisiAdi, yeniler, eskiler);
-        if (r.eksik) return '⛔ Kısıt kaydedilmedi.\n\nHaftalık tekrarlayan kısıtta neden olarak PS dersim, lisansüstü dersim, danışman görüşmem, Özel ya da Mesai dışı seçilmelidir. İzin, rapor, konferans ve resmî görev için özel tarih girin.';
-        if (r.mesaide) return `⛔ Kısıt kaydedilmedi.\n\n${MESAIDE_ILETI}\n\nMesai içindeki saatleri ayrı kaydedin ve onlar için başka bir neden seçin.`;
+        if (r.eksik) return `⛔ Kısıt kaydedilmedi.\n\nHaftalık tekrarlayan kısıtta şu nedenlerden biri seçilmelidir: ${haftalikAdlar()}. Diğer nedenler için özel tarih girin.`;
+        if (r.mesaide) return `⛔ Kısıt kaydedilmedi.\n\n${MESAIDE_ILETI()}\n\nMesai içindeki saatleri ayrı kaydedin ve onlar için başka bir neden seçin.`;
         if (r.asimlar.length) return `⛔ Kısıt kaydedilmedi.\n\n"${r.asimlar.map(a => a.ad).join('", "')}" için bu haftalık süre kabul edilmiyor. Süreyi azaltın ya da yöneticiyle görüşün.`;
         return '';
     }
@@ -131,8 +159,8 @@
         if (!haftalikMi(kisit)) return true;
         const eski = (mevcut || []).filter(haftalikMi);
         const r = denetle(kisiAdi, [...eski, kisit], eski);
-        if (r.eksik) { alert('Haftalık tekrarlayan kısıt için neden seçin: PS, lisansüstü ders, danışman görüşmesi, Özel ya da Mesai dışı. Diğer nedenler özel tarih olarak girilir.'); return false; }
-        if (r.mesaide) { alert(`${MESAIDE_ILETI}\n\nMesai içindeki saatler için başka bir neden seçin.`); return false; }
+        if (r.eksik) { alert(`Haftalık tekrarlayan kısıt için şu nedenlerden birini seçin: ${haftalikAdlar()}. Diğer nedenler özel tarih olarak girilir.`); return false; }
+        if (r.mesaide) { alert(`${MESAIDE_ILETI()}\n\nMesai içindeki saatler için başka bir neden seçin.`); return false; }
         if (!r.asimlar.length) return true;
         return confirm(`⚠️ Haftalık sınır aşılıyor\n\n${r.asimlar.map(a => `${a.ad}: ${String(a.saat).replace('.', ',')} sa (sınır ${a.sinir} sa, hafta içi 09:00–17:00 arası)`).join('\n')}\n\nYine de eklensin mi?`);
     }
@@ -145,23 +173,30 @@
             const x = say.get(k) || { adet: 0, kisiler: new Set() };
             x.adet++; x.kisiler.add(ad); say.set(k, x);
         }));
-        return [...KATEGORILER, BELIRSIZ].filter(x => say.has(x.k))
+        return [...nedenler(), BELIRSIZ].filter(x => say.has(x.k))
             .map(x => ({ k: x.k, ad: x.ad, simge: x.simge, adet: say.get(x.k).adet, kisi: say.get(x.k).kisiler.size }))
             .sort((a, b) => (a.k === '') - (b.k === '') || b.adet - a.adet);
     }
 
     function secenekleriDoldur() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
+        const imza = JSON.stringify(nedenler());
         document.querySelectorAll('select.kisit-neden-sec').forEach(sel => {
-            if (sel.options && sel.options.length) return;
-            const varsayilan = sel.getAttribute('data-varsayilan') || '';
-            sel.innerHTML = `<option value="">— Seçiniz —</option>` + KATEGORILER.filter(x => !(x.k === 'mesaidisi' && sel.hasAttribute && sel.hasAttribute('data-tarih'))).filter(x => !sel.hasAttribute || !sel.hasAttribute('data-haftalik') || haftalikNedenMi(x.k)).map(x => `<option value="${x.k}"${x.k === varsayilan ? ' selected' : ''}>${x.simge} ${x.ad}</option>`).join('');
+            if (sel._imza === imza) return;
+            const eski = sel.value || sel.getAttribute('data-varsayilan') || '';
+            const uygun = (x) => !x.pasif && (sel.hasAttribute('data-haftalik') ? x.haftalik : sel.hasAttribute('data-tarih') ? x.tarihli : (x.haftalik || x.tarihli));
+            sel.innerHTML = `<option value="">— Seçiniz —</option>` + nedenler().filter(uygun).map(x => `<option value="${x.k}"${x.k === eski ? ' selected' : ''}>${x.simge} ${x.ad}</option>`).join('');
+            sel._imza = imza;
         });
+        const not = document.getElementById('vcg-mesaidisi-not'), m = bul('mesaidisi');
+        if (not) not.textContent = haftalikNedenMi('mesaidisi') ? `${m.simge} ${m.ad}: hafta içi 09:00 öncesi, 17:00 sonrası ve hafta sonu için. Kotaya sayılmaz.` : '';
     }
     if (typeof document !== 'undefined' && document.addEventListener) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', secenekleriDoldur);
         else secenekleriDoldur();
+        // Veri sonradan yüklenir / yönetici sebepleri değiştirir: liste açılırken güncellenir
+        ['pointerdown', 'focusin'].forEach(o => document.addEventListener(o, (e) => { if (e.target && e.target.closest && e.target.closest('select.kisit-neden-sec')) secenekleriDoldur(); }, true));
     }
 
-    window.KisitNeden = { KATEGORILER, BELIRSIZ, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi };
+    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi };
 })();

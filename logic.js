@@ -1666,7 +1666,7 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Yöneticinin kısıt kotaları (DB.kisitKotalari = { haftalikSaat, ozelGunDonem }) geçerli sabitlere yazılır.
+ * Yöneticinin kısıt kotaları (DB.kisitKotalari = { haftalikSaat, ozelGunDonem, toplamTarih, nedenler }; sebepler kisit_neden.js'te) geçerli sabitlere yazılır.
  * Alan yoksa varsayılan geçerlidir: ikisi de kapalı (sınır yok). null ise o sınır kapalıdır.
  * Yönetici açarken önerilen değerler: KISIT_KOTA_ONERI (haftada 25 saat / dönemde 15 gün).
  */
@@ -1678,6 +1678,9 @@ function kisitKotalariniUygula(db) {
     const sayi = (v, vars) => v === undefined ? vars : (v === null || v === '' ? null : (Number(v) > 0 ? Number(v) : null));
     MESAI_KISIT.SINIR_SAAT = sayi(k.haftalikSaat, KISIT_KOTA_VARSAYILAN.haftalikSaat);
     OZEL_GUN.DONEM_KOTA = sayi(k.ozelGunDonem, KISIT_KOTA_VARSAYILAN.ozelGunDonem);
+    // Toplam özel tarih sınırı { bas, bit, gun }: ayar yoksa varsayılan; gun boşsa sınır yok
+    const tt = k.toplamTarih, gunMu = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ''));
+    Object.assign(OZEL_TARIH_SINIRI, tt && gunMu(tt.bas) && gunMu(tt.bit) ? { bas: tt.bas, bit: tt.bit, gun: sayi(tt.gun, null) } : OZEL_TARIH_VARSAYILAN);
     return { haftalikSaat: MESAI_KISIT.SINIR_SAAT, ozelGunDonem: OZEL_GUN.DONEM_KOTA };
 }
 
@@ -1845,7 +1848,8 @@ function ozelGunDonemDurumu(staffName, now) {
 }
 
 // Özel tarih toplam üst sınırı: 1 Ocak 2027'den itibaren 1 yıl. Sayı kişilere gösterilmez.
-const OZEL_TARIH_SINIRI = { bas: '2027-01-01', bit: '2027-12-31', gun: 80 };
+const OZEL_TARIH_VARSAYILAN = { bas: '2027-01-01', bit: '2027-12-31', gun: 80 };
+const OZEL_TARIH_SINIRI = { ...OZEL_TARIH_VARSAYILAN };
 
 /** Sınır aralığında özel tarih kısıtı olan günler (hafta sonu ve kısmi günler dahil, aynı gün bir kez) */
 function ozelTarihGunleri(kisitlar) {
@@ -1867,10 +1871,11 @@ function ozelTarihGunleri(kisitlar) {
 /** Yeni özel tarih kısıtı toplam sınırı aşıyor mu? (etkin + arşiv; yeni gün eklemeyen kayıt engellenmez) */
 function ozelTarihSiniriKontrol(staffName, yeniKisit) {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : DB;
+    kisitKotalariniUygula();
     const liste = [].concat(((db.constraints || {})[staffName]) || [], ((db.kisitArsivi || {})[staffName]) || []);
     const once = ozelTarihGunleri(liste).size;
     const sonra = ozelTarihGunleri(liste.concat(yeniKisit || [])).size;
-    return { asiyor: sonra > once && sonra > OZEL_TARIH_SINIRI.gun, once, sonra, sinir: OZEL_TARIH_SINIRI.gun };
+    return { asiyor: !!OZEL_TARIH_SINIRI.gun && sonra > once && sonra > OZEL_TARIH_SINIRI.gun, once, sonra, sinir: OZEL_TARIH_SINIRI.gun };
 }
 
 /**
@@ -1891,7 +1896,7 @@ function kisitKotaAsimMetni(staffName, yeniKisit) {
         return '';
     }
     const toplam = ozelTarihSiniriKontrol(staffName, yeniKisit);
-    if (toplam.asiyor) return `${staffName}: 2027 yılında toplam ${toplam.sonra} gün özel tarih olur; sınır ${toplam.sinir} gün.`;
+    if (toplam.asiyor) return `${staffName}: ${[OZEL_TARIH_SINIRI.bas, OZEL_TARIH_SINIRI.bit].map(x => x.split('-').reverse().join('.')).join(' – ')} arasında toplam ${toplam.sonra} gün özel tarih olur; sınır ${toplam.sinir} gün.`;
     const k = ozelGunDonemKontrol(staffName, yeniKisit);
     if (!k.asiyor) return '';
     return `${staffName}: ${k.donemler.filter(x => x.yeni > 0).map(x => `${x.ad} ${x.sonra} gün`).join(', ')} özel tarih olur; dönem kotası ${k.kota} gün.`;

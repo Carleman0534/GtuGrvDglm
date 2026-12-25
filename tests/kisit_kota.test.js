@@ -140,3 +140,38 @@ test('Özel tarih toplam sınırı: 2027 için 80 gün; 2026 sayılmaz, ret ilet
     const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     assert.match(src, /alert\('⛔ Kısıt kaydedilemedi\.\\n\\nTalebiniz onaylanmadı\.'\)/);
 });
+
+test('Yönetici sebepleri ve kotaları değiştirebilir: yeni sebep, sınır, istisna, kaldırma', () => {
+    const app = createApp({ now: ARALIK, files: [...DOSYALAR, 'kisit_neden.js', 'kisit_kota.js'] });
+    const fx = buildFixture();
+    const [a, b] = fx.staff;
+    app.setDB(fx);
+    app.raw('window.DB = DB;');
+    const denet = (ad, l) => app.run(`KisitNeden.denetle(${J(ad)}, ${J(l)}, [])`);
+    const lab = [{ day: 1, start: '09:00', end: '13:00', neden: 'lab' }];
+    assert.equal(denet(a.name, lab).eksik, true, 'tanımsız sebep seçilemez');
+    const taslak = app.run('KisitNeden.KATEGORILER').map(x => ({ ...x, pasif: x.k === 'danisman', saat: x.k === 'ps' ? '8' : x.saat }));
+    taslak.push({ k: 'lab', ad: 'Laboratuvar <b>', simge: '🧪', haftalik: true, tarihli: false, saat: '3', istisna: [String(b.id)] });
+    const s = app.run(`KisitKota.nedenleriDogrula(${J(taslak)})`);
+    assert.equal(s.hata, undefined);
+    assert.match(app.run(`KisitKota.nedenFarki(KisitNeden.KATEGORILER, ${J(s.liste)})`), /6 sa → 8 sa[\s\S]*kaldırıldı[\s\S]*yeni sebep/);
+    app.raw(`DB.kisitKotalari = { nedenler: ${J(s.liste)}, toplamTarih: { bas: '2027-01-01', bit: '2027-06-30', gun: 2 } };`);
+    assert.equal(denet(a.name, lab).eksik, false);
+    assert.deepEqual(denet(a.name, lab).asimlar.map(x => [x.k, x.sinir]), [['lab', 3]]);
+    assert.equal(denet(b.name, lab).asimlar.length, 0, 'istisna kişi');
+    assert.equal(denet(a.name, [{ day: 1, start: '09:00', end: '17:00', neden: 'ps' }]).asimlar.length, 0, 'PS sınırı 8 saat oldu');
+    assert.equal(app.run(`KisitNeden.haftalikNedenMi('danisman')`), false, 'kaldırılan sebep yeni kısıtta seçilemez');
+    assert.match(app.run(`KisitNeden.etiket('danisman')`), /Danışman/, 'eski kısıtta adı görünür');
+    assert.equal(app.run(`KisitNeden.etiket('lab')`), '🧪 Laboratuvar b');
+    assert.equal(app.run(`ozelTarihSiniriKontrol(${J(a.name)}, { startDate: '2027-03-01', endDate: '2027-03-03' }).asiyor`), true);
+    app.raw(`DB.kisitKotalari = { nedenler: DB.kisitKotalari.nedenler, toplamTarih: { bas: '2027-01-01', bit: '2027-06-30' } };`);
+    assert.equal(app.run(`ozelTarihSiniriKontrol(${J(a.name)}, { startDate: '2027-01-01', endDate: '2027-06-30' }).asiyor`), false, 'gün boşsa sınır yok');
+    // Hatalı girişler
+    const bozuk = (d) => app.run(`KisitKota.nedenleriDogrula(${J(d)})`).hata;
+    assert.match(bozuk([{ k: 'x', ad: ' ', haftalik: true }]), /boş/);
+    assert.match(bozuk([{ k: 'x', ad: 'A', haftalik: true, tarihli: true }, { k: 'y', ad: 'a', haftalik: true }]), /iki kez/);
+    assert.match(bozuk([{ k: 'x', ad: 'A' }]), /işaretleyin/);
+    assert.match(bozuk([{ k: 'x', ad: 'A', tarihli: true }]), /en az bir sebep/);
+    app.raw('delete DB.kisitKotalari;');
+    assert.equal(app.run(`KisitNeden.KATEGORILER.length`), 12, 'ayar yoksa varsayılan liste');
+});

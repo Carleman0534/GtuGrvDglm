@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261225a">
+    <link rel="stylesheet" href="style.css?v=20261225b">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -672,7 +672,7 @@
                                             </div>
                                             <div id="kisit-mesai-ozet" class="kisit-mesai-ozet" aria-live="polite"></div>
                                             <details id="kisit-yuzde-tablosu" class="kisit-yuzde-tablosu hidden"></details>
-                                            <div class="kisit-neden-satir"><label for="vcg-neden">🏷️ Yeni eklediğiniz haftalık kısıtların nedeni (zorunlu)</label><select id="vcg-neden" class="kisit-neden-sec" data-haftalik onchange="vcgMesaiOzetGuncelle()"></select><small>🌙 Mesai dışı: hafta içi 09:00 öncesi, 17:00 sonrası ve hafta sonu için. Kotaya sayılmaz.</small></div>
+                                            <div class="kisit-neden-satir"><label for="vcg-neden">🏷️ Yeni eklediğiniz haftalık kısıtların nedeni (zorunlu)</label><select id="vcg-neden" class="kisit-neden-sec" data-haftalik onchange="vcgMesaiOzetGuncelle()"></select><small id="vcg-mesaidisi-not"></small></div>
                                             <div style="display:flex; gap:10px; margin-top:1rem; flex-wrap:wrap;">
                                                 <button onclick="vcgSaveAll()" class="btn-primary" style="padding:0.5rem 1.2rem; font-size:0.85rem;">💾 Kısıtları Kaydet</button>
                                                 <button onclick="vcgClearAll()" class="btn-secondary" style="padding:0.5rem 1rem; font-size:0.85rem; background:rgba(239,68,68,0.15); color:#f87171;">🗑️ Tümünü Temizle</button>
@@ -3489,7 +3489,7 @@
 
     <script src="bildirim_kurallari.js?v=20261211a"></script>
     <script src="atama_destek.js?v=20261108m"></script>
-    <script src="logic.js?v=20261225a"></script>
+    <script src="logic.js?v=20261225b"></script>
     <script src="sinav_duzenleme.js?v=20261215d"></script>
     <script src="donem_panel.js?v=20261222h"></script>
     <script src="app.js?v=20261225a"></script>
@@ -3528,9 +3528,9 @@
     <script src="silme_koruma.js?v=20261222d"></script>
     <script src="sinav_arsivi.js?v=20261222d"></script>
     <script src="veri_koruma.js?v=20261222g"></script>
-    <script src="kisit_kota.js?v=20261215g"></script>
+    <script src="kisit_kota.js?v=20261225b"></script>
     <script src="anket.js?v=20261215f"></script>
-    <script src="kisit_neden.js?v=20261225a"></script>
+    <script src="kisit_neden.js?v=20261225b"></script>
     <script src="kisit_takvimi.js?v=20261217e"></script>
     <script src="arayuz_duzen.js?v=20261224a"></script>
 
