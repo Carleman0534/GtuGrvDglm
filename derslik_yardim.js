@@ -525,7 +525,7 @@
         }
         const alan = tur === 'weekly' ? 'weeklyRoomBlocks' : 'externalRoomBlocks', b = db[alan].find(x => String(x.id) === String(id));
         if (!b) return false;
-        Object.assign(b, { title: ad, lecturer: tDeger('te-hoca') }, tur === 'weekly'
+        Object.assign(b, { title: ad, lecturer: tDeger('te-hoca'), tur: tDeger('te-kayit-tur') }, tur === 'weekly'
             ? { dayOfWeek: E.isoDayOfWeek(q.tarih), startTime: q.saat, endTime: E.minsToTime(E.parseTimeToMins(q.saat) + q.sure) }
             : { date: q.tarih, time: q.saat, duration: q.sure });
         odalar.forEach((o, i) => {
@@ -553,7 +553,8 @@
             const vardi = new Set(zamanAyni ? (e0.proctorIds || [e0.proctorId]).map(String) : []);
             const engel = db.staff.filter(s => T.goz.has(s.id) && !musait.has(String(s.id)) && !vardi.has(String(s.id))).map(s => s.name);
             if (engel.length && !confirm(`⚠️ ${engel.join(', ')} bu saatte müsait değil. Yine de kaydedilsin mi?`)) return;
-        } else if (!odalar.length) { toast(ekYer.length ? `"${ekYer.join(', ')}" derslik listesinde yok. Önce "Derslikler ve Kapasite" sekmesinden ekleyin.` : 'En az bir derslik seçin.', 'error'); return; }
+        } else if (!T.duz && !tDeger('te-kayit-tur')) { toast('Türü seçin ya da yazın: lisans dersi, lisansüstü dersi, seminer…', 'error'); return; }
+        else if (!odalar.length) { toast(ekYer.length ? `"${ekYer.join(', ')}" derslik listesinde yok. Önce "Derslikler ve Kapasite" sekmesinden ekleyin.` : 'En az bir derslik seçin.', 'error'); return; }
         // Çakışma: haftalık derste bütün haftalar, diğerlerinde yalnız o gün
         const w = T.duz && T.duz.tur === 'weekly' ? db.weeklyRoomBlocks.find(x => String(x.id) === String(T.duz.id)) : null;
         const hafta = T.tur === 'sinav' ? 1 : w ? Math.max(1, Math.min(20, w.validTo ? Math.floor((new Date(w.validTo) - new Date(q.tarih)) / 6048e5) + 1 : 1)) : T.duz ? 1 : Math.max(1, Math.min(20, sayi(tDeger('te-hafta')) || 1));
@@ -573,8 +574,8 @@
             const bit = E.minsToTime(E.parseTimeToMins(q.saat) + q.sure), hoca = tDeger('te-hoca');
             odalar.forEach((r, i) => {
                 const id = `${Date.now()}_${i}_${Math.floor(Math.random() * 1e6)}`;
-                if (hafta === 1) db.externalRoomBlocks.push({ id: 'ext_' + id, roomName: r.name, date: q.tarih, time: q.saat, duration: q.sure, title: ad, lecturer: hoca, department: '', source: 'manuel' });
-                else db.weeklyRoomBlocks.push({ id: 'wk_' + id, roomName: r.name, dayOfWeek: E.isoDayOfWeek(q.tarih), startTime: q.saat, endTime: bit, title: ad, lecturer: hoca, validFrom: q.tarih, validTo: E.addDaysISO(q.tarih, 7 * (hafta - 1)) });
+                if (hafta === 1) db.externalRoomBlocks.push({ id: 'ext_' + id, roomName: r.name, date: q.tarih, time: q.saat, duration: q.sure, title: ad, tur: tDeger('te-kayit-tur'), lecturer: hoca, department: '', source: 'manuel' });
+                else db.weeklyRoomBlocks.push({ id: 'wk_' + id, roomName: r.name, dayOfWeek: E.isoDayOfWeek(q.tarih), startTime: q.saat, endTime: bit, title: ad, tur: tDeger('te-kayit-tur'), lecturer: hoca, validFrom: q.tarih, validTo: E.addDaysISO(q.tarih, 7 * (hafta - 1)) });
             });
             if (typeof logAction === 'function') logAction('admin', 'Derslik Takvimi', `${ad}: ${yer}, ${trTarih(q.tarih)} ${q.saat}${hafta > 1 ? `, ${hafta} hafta` : ''}`);
         }
@@ -703,7 +704,8 @@
             el('modal-title').textContent = 'Takvime ekle';
             el('form-fields').innerHTML = `
                 <div id="te-islem">${bosluk && yerlesecekler(db).some(x => x.sorun) ? `<button type="button" class="btn-secondary" onclick="hideModal(); openGapRecommendModal('${esc(odaId)}','${esc(tarih)}',${bosluk[0]},${bosluk[1]})">📌 Bekleyen sınavlardan uygun olanları göster</button>` : ''}</div>
-                <div class="profile-tabs dy-mod" id="te-tur"><button type="button" class="tab-btn active" onclick="DerslikYardim.takvimTur('sinav')">📝 Sınav</button><button type="button" class="tab-btn" onclick="DerslikYardim.takvimTur('ders')">📘 Ders / diğer</button></div>
+                <div class="profile-tabs dy-mod" id="te-tur"><button type="button" class="tab-btn active" onclick="DerslikYardim.takvimTur('sinav')">📝 Sınav</button><button type="button" class="tab-btn" onclick="DerslikYardim.takvimTur('ders')">📘 Ders / seminer / diğer</button></div>
+                <div class="form-group hidden" data-tur="ders"><label for="te-kayit-tur">Tür</label><input type="text" id="te-kayit-tur" class="cp-input" list="te-kayit-turleri" placeholder="Listeden seçin ya da kendiniz yazın" autocomplete="off"><datalist id="te-kayit-turleri"><option value="Lisans dersi"></option><option value="Lisansüstü dersi"></option><option value="Seminer"></option></datalist></div>
                 <div class="form-group te-ders"><div class="te-ust"><label for="te-ad">Ders adı</label><button type="button" class="btn-secondary" onclick="openCourseCatalogPicker('te-ad', 'te-hoca')">📚 Ders kataloğu</button></div>
                     <input type="text" id="te-ad" list="te-dersler" placeholder="Örn: MATH 101" required autocomplete="off" oninput="DerslikYardim.takvimDers()">
                     <datalist id="te-dersler">${typeof getCourseCatalogOptionsHtml === 'function' ? getCourseCatalogOptionsHtml() : ''}</datalist></div>
@@ -812,6 +814,7 @@
             el('te-islem').innerHTML = `${tur === 'weekly' ? '<p class="cp-info-banner">Bu haftalık bir ders: değişiklik ve silme bütün haftalara uygulanır. Gün, seçtiğiniz tarihin günüdür.</p>' : ''}<div class="te-dugme">${tur === 'exam' ? '<button type="button" class="btn-secondary" onclick="DerslikYardim.blokTum()">Bütün bilgileri aç</button>' : ''}<button type="button" class="btn-secondary te-sil" onclick="DerslikYardim.blokSil()">🗑️ Sil</button></div>`;
             const yaz = (i, v) => { el(i).value = v == null || v === '-' ? '' : v; };
             yaz('te-ad', tur === 'exam' ? k.name : k.title); yaz('te-hoca', k.lecturer); yaz('te-sure', sure); yaz('te-yer', ek.join(' + '));
+            if (tur !== 'exam') yaz('te-kayit-tur', k.tur);
             if (tur === 'exam') {
                 yaz('te-kisi', sayi(k.capacity) || '');
                 el('te-gerekmez').checked = !!k.gozetmenGerekmez;

@@ -188,3 +188,12 @@ test('Düzenlenen kayıt kendi dersliğini kapatmaz', () => {
     assert.equal(Y.doluHaftalar(Y.kayitsiz(db, 'exam', '7'), q, ['cls_d1'], 1).length, 0);
     assert.equal(db.exams.length, 1);
 });
+
+test('Derslik takvimine eklenen ders/seminerin türü seçilir ya da elle yazılır ve saklanır', () => {
+    const oku = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+    const yardim = oku('derslik_yardim.js'), plan = oku('derslik_planlama.js');
+    for (const src of [yardim, plan]) for (const tur of ['Lisans dersi', 'Lisansüstü dersi', 'Seminer']) assert.ok(src.includes(`<option value="${tur}">`), tur);
+    assert.equal((yardim.match(/tur: tDeger\('te-kayit-tur'\)/g) || []).length, 3, 'tek sefer, haftalık ve düzenleme');
+    assert.match(plan, /tur: w\.tur \|\| ''/);
+    assert.match(plan, /tur: b\.tur \|\| ''/);
+});

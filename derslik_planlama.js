@@ -442,6 +442,7 @@
                 const room = matchClassroom(tok, db.classrooms);
                 const block = {
                     kind: 'external',
+                    tur: b.tur || '',
                     id: b.id,
                     title: b.title || 'Dış Sınav / Etkinlik',
                     department: b.department || '',
@@ -472,6 +473,7 @@
                     const room = matchClassroom(tok, db.classrooms);
                     const block = {
                         kind: 'weekly',
+                        tur: w.tur || '',
                         id: w.id,
                         title: w.title || 'Rutin Ders',
                         department: w.department || '',
@@ -1842,7 +1844,7 @@
                     const left = ((s - startM) / span) * 100;
                     const width = ((e - s) / span) * 100;
                     const cls = b.kind === 'exam' ? (b.isDraft ? 'cp-block-draft' : 'cp-block-exam') : (b.kind === 'external' ? 'cp-block-external' : 'cp-block-weekly');
-                    const titleAttr = `${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})`;
+                    const titleAttr = `${b.tur ? b.tur + ': ' : ''}${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})`;
                     return `<div class="cp-slot-block ${cls}" role="button" tabindex="0" onkeydown="if(event.key==='Enter')this.click()" onclick="DerslikYardim.blokAc('${b.kind}','${esc(String(b.id).replace(/'/g, ''))}','${esc(_cpState.selectedDate)}')" style="left:${left.toFixed(2)}%; width:${Math.max(2, width).toFixed(2)}%;" title="${esc(titleAttr)}">
                         <span class="cp-slot-text">${esc(b.title)}</span>
                         <span class="cp-slot-time">${minsToTime(b.startMin)}–${minsToTime(b.endMin)}</span>
@@ -2217,12 +2219,12 @@
                 const blocks = (d ? d.blocks : []).map(b => {
                     const top = (Math.max(wk.dayStart, b.startMin) - wk.dayStart) * PX;
                     const h = Math.max(14, (Math.min(wk.dayEnd, b.endMin) - Math.max(wk.dayStart, b.startMin)) * PX - 1);
-                    const tip = `${label(b)}: ${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})${b.lecturer ? ' · ' + b.lecturer : ''}${b.conflict ? ' · ÇAKIŞMA!' : ''}`;
+                    const tip = `${b.tur || label(b)}: ${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})${b.lecturer ? ' · ' + b.lecturer : ''}${b.conflict ? ' · ÇAKIŞMA!' : ''}`;
                     const bid = String(b.id).replace(/'/g, '');
                     const n = b.seritSayisi || 1, yer = n > 1 ? `left:calc(${(100 * b.serit / n).toFixed(2)}% + 1px); width:calc(${(100 / n).toFixed(2)}% - 2px);` : 'left:2px; right:2px;';
                     return `<div ${sel.coklu ? '' : `draggable="true" ondragstart="weeklyDragStart(event,'${b.kind}','${esc(bid)}',${PX})"`} onclick="DerslikYardim.blokAc('${b.kind}','${esc(bid)}','${esc(date)}')" title="${esc(tip)}${b.odalar ? ' · ' + esc(b.odalar.join(' + ')) : ''} · Düzenlemek için tıklayın"
                         style="position:absolute; box-sizing:border-box; ${yer} top:${top.toFixed(1)}px; height:${h.toFixed(1)}px; background:${color(b)}; border-radius:4px; font-size:0.68rem; line-height:1.15; padding:2px 4px; overflow:hidden; color:#1e293b; cursor:pointer; border:${b.conflict ? '2px solid #dc2626' : '1px solid rgba(0,0,0,0.12)'}; ${b.conflict ? 'box-shadow:0 0 0 2px rgba(220,38,38,0.25);' : ''}">
-                        ${b.conflict ? '⚠️ ' : ''}<b>${esc(b.title)}</b><br>${minsToTime(b.startMin)}–${minsToTime(b.endMin)}${b.odalar ? `<br>${esc(b.odalar.join(' + '))}` : ''}</div>`;
+                        ${b.conflict ? '⚠️ ' : ''}<b>${esc(b.title)}</b>${b.tur ? `<br><small>${esc(b.tur)}</small>` : ''}<br>${minsToTime(b.startMin)}–${minsToTime(b.endMin)}${b.odalar ? `<br>${esc(b.odalar.join(' + '))}` : ''}</div>`;
                 }).join('');
                 const lines = hours.map(m => `<div style="pointer-events:none; position:absolute; left:0; right:0; top:${((m - wk.dayStart) * PX).toFixed(1)}px; border-top:1px dashed rgba(100,116,139,0.25);"></div>`).join('');
                 cols.push(`<div onclick="weeklyColClick(event,'${esc(date)}','${esc(sel.room.id)}',${wk.dayStart},${PX})" ${sel.coklu ? '' : `ondragover="weeklyDragOver(event)" ondrop="weeklyColDrop(event,'${esc(date)}','${esc(sel.room.id)}',${wk.dayStart},${PX})"`}
@@ -2400,7 +2402,7 @@
                 <td>${dayNames[Number(w.dayOfWeek)] || '-'}</td>
                 <td>${esc(w.startTime)}–${esc(w.endTime)}</td>
                 <td><strong>${esc(w.roomName)}</strong></td>
-                <td>${esc(w.title)}${w.department ? ` <span class="cp-sub-text">· ${esc(w.department)}</span>` : ''}</td>
+                <td>${w.tur ? `<span class="cp-sub-text">${esc(w.tur)} · </span>` : ''}${esc(w.title)}${w.department ? ` <span class="cp-sub-text">· ${esc(w.department)}</span>` : ''}</td>
                 <td class="cp-sub-text" style="white-space:nowrap;">${w.validFrom || w.validTo ? `${esc(w.validFrom || '…')} – ${esc(w.validTo || '…')}` : '<span title="Geçerlilik tarihi yok: final haftalarında da dolu sayılır">süresiz ⚠️</span>'}</td>
                 <td style="text-align:right;"><button type="button" class="btn-delete" style="padding:2px 8px; font-size:0.75rem;" onclick="deleteWeeklyRoomBlock('${esc(w.id)}')">Sil</button></td>
             </tr>
@@ -2443,6 +2445,7 @@
                     </div>
                     <div class="cp-form-row" style="margin-top:0.5rem;">
                         <input type="text" id="cp-wk-title" class="cp-input" placeholder="Ders / Açıklama (ör. MAT 111 Ders)">
+                        <input type="text" id="cp-wk-tur" class="cp-input" list="cp-wk-turleri" aria-label="Tür" placeholder="Tür: seçin ya da yazın" autocomplete="off"><datalist id="cp-wk-turleri"><option value="Lisans dersi"></option><option value="Lisansüstü dersi"></option><option value="Seminer"></option></datalist>
                     </div>
                     <div class="cp-form-row" style="margin-top:0.5rem;">
                         <label class="cp-sub-text">Geçerli başlangıç <input type="date" id="cp-wk-from" class="cp-input" value="${esc(ps.academicFrom || '')}"></label>
@@ -3129,7 +3132,13 @@
             if (typeof showToast === 'function') showToast('Geçerlilik bitişi başlangıçtan önce olamaz.', 'error');
             return;
         }
+        const tur = (document.getElementById('cp-wk-tur')?.value || '').trim();
+        if (!tur) {
+            if (typeof showToast === 'function') showToast('Türü seçin ya da yazın: lisans dersi, lisansüstü dersi, seminer…', 'error');
+            return;
+        }
         db.weeklyRoomBlocks.push({
+            tur,
             id: uniqueId('wk'),
             roomName,
             dayOfWeek,
@@ -3285,7 +3294,7 @@
         const rows = [['Derslik', 'Bina', 'Gün', 'Tarih', 'Başlangıç', 'Bitiş', 'Tür', 'Başlık', 'Hoca', 'Çakışma']];
         wk.rooms.forEach(r => r.days.forEach((d, i) => d && d.blocks.forEach(b => rows.push([
             r.room.name, r.room.building || '', dn[i], d.date, minsToTime(b.startMin), minsToTime(b.endMin),
-            b.kind === 'weekly' ? 'Rutin Ders' : (b.kind === 'external' ? 'Dış Doluluk' : 'Sınav'), b.title, b.lecturer || '', b.conflict ? 'EVET' : ''
+            b.tur ? b.tur : b.kind === 'weekly' ? 'Rutin Ders' : (b.kind === 'external' ? 'Dış Doluluk' : 'Sınav'), b.title, b.lecturer || '', b.conflict ? 'EVET' : ''
         ]))));
         downloadRows(rows, `haftalik_plan_${wk.weekStart}`);
     };
