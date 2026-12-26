@@ -173,5 +173,5 @@ test('Yönetici sebepleri ve kotaları değiştirebilir: yeni sebep, sınır, is
     assert.match(bozuk([{ k: 'x', ad: 'A' }]), /işaretleyin/);
     assert.match(bozuk([{ k: 'x', ad: 'A', tarihli: true }]), /en az bir sebep/);
     app.raw('delete DB.kisitKotalari;');
-    assert.equal(app.run(`KisitNeden.KATEGORILER.length`), 12, 'ayar yoksa varsayılan liste');
+    assert.equal(app.run(`KisitNeden.KATEGORILER.length`), 17, 'ayar yoksa varsayılan liste');
 });

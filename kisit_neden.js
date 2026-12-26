@@ -20,7 +20,12 @@
         { k: 'mesaidisi', ad: 'Mesai dışı', simge: '🌙', haftalik: true, tarihli: false },
         { k: 'ders', ad: 'Ders', simge: '📚', haftalik: false, tarihli: true },
         { k: 'izin', ad: 'İzin', simge: '🏖️', haftalik: false, tarihli: true },
-        { k: 'rapor', ad: 'Rapor / sağlık', simge: '🩺', haftalik: false, tarihli: true },
+        { k: 'rapor', ad: 'Hastalık / rapor', simge: '🩺', haftalik: false, tarihli: true },
+        { k: 'hastane', ad: 'Hastane randevusu', simge: '🏥', haftalik: false, tarihli: true },
+        { k: 'aile', ad: 'Ailevi durum', simge: '👪', haftalik: false, tarihli: true },
+        { k: 'vefat', ad: 'Vefat / cenaze', simge: '🕊️', haftalik: false, tarihli: true },
+        { k: 'dugun', ad: 'Düğün / nikâh', simge: '💍', haftalik: false, tarihli: true },
+        { k: 'sinavim', ad: 'Kendi sınavım', simge: '🖊️', haftalik: false, tarihli: true },
         { k: 'konferans', ad: 'Konferans / toplantı', simge: '🎤', haftalik: false, tarihli: true },
         { k: 'gorev', ad: 'Resmî görev', simge: '🏛️', haftalik: false, tarihli: true },
         { k: 'egitim', ad: 'Kendi dersim / eğitim', simge: '🎓', haftalik: false, tarihli: true },
@@ -30,7 +35,7 @@
     const temiz = (v, n) => String(v == null ? '' : v).replace(/[<>"&`]/g, '').trim().slice(0, n);
     const mesaiAdi = (k, ad) => k === 'mesaidisi' && !ad.includes('09:00') ? ` (09:00–17:00 dışı)` : ad;
     const duzenle = (x) => ({
-        k: x.k, ad: x.k === 'ozel' && temiz(x.ad, 60) === 'Özel' ? 'Diğer/Özel' : mesaiAdi(x.k, temiz(x.ad, 60) || x.k), simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
+        k: x.k, ad: x.k === 'ozel' && temiz(x.ad, 60) === 'Özel' ? 'Diğer/Özel' : x.k === 'rapor' && temiz(x.ad, 60) === 'Rapor / sağlık' ? 'Hastalık / rapor' : mesaiAdi(x.k, temiz(x.ad, 60) || x.k), simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
         saat: x.k !== 'mesaidisi' && Number(x.saat) > 0 ? Number(x.saat) : null,
         istisna: (Array.isArray(x.istisna) ? x.istisna : []).map(String), istisnaAd: Array.isArray(x.istisnaAd) ? x.istisnaAd : [], pasif: !!x.pasif || x.k === 'diger'
     });
@@ -65,6 +70,8 @@
         const el = typeof document !== 'undefined' ? document.getElementById(selectId) : null;
         const v = el && el.value;
         if (kisit && v && bul(v)) kisit.neden = v;
+        // Profilden eklenen "Diğer/Özel" tarih kısıtları sayılır: ekleme günü damgalanır (öncekiler sayılmaz)
+        if (kisit && v === 'ozel' && selectId === 'profile-constraint-neden') kisit.eklendi = new Date().toISOString().slice(0, 10);
         return kisit;
     }
 
@@ -180,6 +187,26 @@
             .sort((a, b) => (a.k === '') - (b.k === '') || b.adet - a.adet);
     }
 
+    // Bir takvim yılındaki tarihler için "Diğer/Özel" nedeniyle en fazla bu kadar ekleme yapılır (kişilere gösterilmez)
+    const OZEL_EKLEME_SINIRI = 10;
+    function ozelAdetAsti(kisiAdi, yeni) {
+        const yil = String((yeni && (yeni.date || yeni.startDate)) || '').slice(0, 4);
+        if (!yeni || yeni.neden !== 'ozel' || haftalikMi(yeni) || !yil) return false;
+        const db = getDB() || {};
+        const eski = [].concat((db.constraints || {})[kisiAdi] || [], (db.kisitArsivi || {})[kisiAdi] || []);
+        return eski.filter(c => c && c.neden === 'ozel' && c.eklendi && !haftalikMi(c) && String(c.date || c.startDate).slice(0, 4) === yil).length >= OZEL_EKLEME_SINIRI;
+    }
+    /** "+ Ekle" düğmesi: neden seçilmeden ve "Diğer/Özel" hakkı dolmuşken açılmaz */
+    function dugmeGuncelle() {
+        const al = (id) => document.getElementById(id), dugme = al('profile-constraint-ekle'), sec = al('profile-constraint-neden');
+        if (!dugme || !sec) return;
+        const s = (((getDB() || {}).staff) || []).find(p => String(p.id) === String(localStorage.getItem('myStaffId')));
+        const alan = (al('profile-constraint-type') || {}).value === 'daterange' ? 'profile-constraint-daterange-start' : 'profile-constraint-date';
+        const dolu = !!s && ozelAdetAsti(s.name, { neden: sec.value, date: (al(alan) || {}).value || new Date().toISOString().slice(0, 10) });
+        dugme.disabled = !sec.value || dolu;
+        dugme.title = !sec.value ? 'Önce kısıtın nedenini seçin' : dolu ? 'Bu nedenle yeni kısıt eklenemiyor' : '';
+    }
+
     function secenekleriDoldur() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
         const imza = JSON.stringify(nedenler());
@@ -197,10 +224,12 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', secenekleriDoldur);
         else secenekleriDoldur();
         // Veri sonradan yüklenir / yönetici sebepleri değiştirir: liste açılırken güncellenir
+        // Neden, tarih ya da hızlı seçim değişince düğme yeniden değerlendirilir
+        ['change', 'click'].forEach(o => document.addEventListener(o, () => setTimeout(dugmeGuncelle, 0)));
         ['pointerdown', 'focusin'].forEach(o => document.addEventListener(o, (e) => { if (e.target && e.target.closest && e.target.closest('select.kisit-neden-sec')) secenekleriDoldur(); }, true));
     }
 
-    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi };
+    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti };
 })();
 
 /**

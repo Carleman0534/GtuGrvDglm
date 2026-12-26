@@ -220,7 +220,7 @@ test('Bu saatte sınav olsa: müsait / kısıtlı / başka görevde (isAvailable
         if (adlar(d.mesgul).includes(s.name)) return;
         assert.equal(adlar(d.musait).includes(s.name), app.run(`isAvailable(${J(s.name)}, '2026-12-24', '13:30', 120)`), s.name);
     });
-    assert.match(d.kisitli.find(x => x.ad === ad(6)).metin, /13:00–16:00 \(özel tarih\) 🩺 Rapor/);
+    assert.match(d.kisitli.find(x => x.ad === ad(6)).metin, /13:00–16:00 \(özel tarih\) 🩺 Hastalık/);
     // 10:00 başlayan 60 dk: 09:00–10:00 sınavının görevlisi 15 dk ara payı yüzünden meşgul
     assert.ok(app.run(`KisitTakvimi.saatDurumu('2026-12-24', '10:00', 60)`).mesgul.some(x => x.ad === ad(7)));
     assert.ok(!app.run(`KisitTakvimi.saatDurumu('2026-12-24', '10:30', 60)`).mesgul.some(x => x.ad === ad(7)));
@@ -292,7 +292,7 @@ test('Neden kategorileri: formdan kısıta yazılır, haftalık ızgarada korunu
         fx.constraints[fx.staff[0].name][0].neden = 'ders';
         fx.constraints[fx.staff[1].name][0].neden = 'rapor';
     });
-    assert.equal(app.run(`KisitNeden.etiket('rapor')`), '🩺 Rapor / sağlık');
+    assert.equal(app.run(`KisitNeden.etiket('rapor')`), '🩺 Hastalık / rapor');
     assert.equal(app.run(`KisitNeden.etiket('yok')`), '');
     const sec = app.addElement('profile-constraint-neden');
     sec.value = 'izin';
@@ -307,7 +307,7 @@ test('Neden kategorileri: formdan kısıta yazılır, haftalık ızgarada korunu
     assert.deepEqual(dag.map(x => [x.k, x.adet]), [['ders', 1], ['rapor', 1], ['', 2]].sort((a, b) => (a[0] === '') - (b[0] === '')));
     assert.equal(dag[dag.length - 1].ad, 'Belirtilmemiş');
     // Takvim ve geçmiş kaydı
-    assert.equal(app.run(`KisitTakvimi.gunKisitlari('2026-12-10').find(x => x.ad === ${J(ad(1))}).parcalar[0].neden`), '🩺 Rapor / sağlık');
+    assert.equal(app.run(`KisitTakvimi.gunKisitlari('2026-12-10').find(x => x.ad === ${J(ad(1))}).parcalar[0].neden`), '🩺 Hastalık / rapor');
     assert.equal(app.run(`KisitTakvimi.gunKisitlari('2026-12-10').find(x => x.ad === ${J(ad(2))}).parcalar[0].neden`), 'Konferans', 'eski serbest metin de gösterilir');
     const k = app.run(`kisitDegisikligiKaydet(${J(ad(0))}, [], [{ date: '2026-12-31', allDay: true, neden: 'izin' }], 'test')`);
     assert.equal(k.eklenen[0].neden, 'izin');
