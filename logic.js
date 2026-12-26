@@ -1834,6 +1834,16 @@ function ozelGunDonemKontrol(staffName, yeniKisit) {
     return { asiyor: !!kota && donemler.some(x => x.yeni > 0 && x.sonra > kota), kota, donemler };
 }
 
+/** Bahar döneminde kişi başı özel tarih girilebilecek hafta içi gün sayısı. Kişilere gösterilmez. */
+const BAHAR_OZEL_GUN_SINIRI = 15;
+/** Yeni özel tarih kısıtı bir bahar döneminde sınırı aşıyor mu? (yalnızca yeni girişte denetlenir; eskiler silinmez) */
+function baharSiniriAsiyorMu(staffName, yeniKisit) {
+    return akademikDonemler().filter(d => /bahar/i.test(`${d.id} ${d.ad}`)).some(d => {
+        const once = ozelGunDonemKullanimi(staffName, d), sonra = ozelGunDonemKullanimi(staffName, d, [yeniKisit]);
+        return sonra > once && sonra > BAHAR_OZEL_GUN_SINIRI;
+    });
+}
+
 /** Bugünün (ya da sıradaki) dönemi için kişinin kota durumu: { ad, kullanilan, kota, kalan } | null */
 function ozelGunDonemDurumu(staffName, now) {
     kisitKotalariniUygula();
