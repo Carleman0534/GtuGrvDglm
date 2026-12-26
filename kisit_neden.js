@@ -16,7 +16,7 @@
         { k: 'ps', ad: 'PS dersim var', simge: '📝', haftalik: true, tarihli: true, saat: 6 },
         { k: 'lisansustu', ad: 'Lisansüstü dersim var', simge: '🎒', haftalik: true, tarihli: true, saat: 12, istisnaAd: ['serdal çömlek', 'aysel şahin', 'ömer demir'] },
         { k: 'danisman', ad: 'Danışman hoca ile görüşmem var', simge: '🤝', haftalik: true, tarihli: true, saat: 10 },
-        { k: 'ozel', ad: 'Özel', simge: '🔒', haftalik: true, tarihli: true, saat: 4 },
+        { k: 'ozel', ad: 'Diğer/Özel', simge: '🔒', haftalik: true, tarihli: true, saat: 4 },
         { k: 'mesaidisi', ad: 'Mesai dışı', simge: '🌙', haftalik: true, tarihli: false },
         { k: 'ders', ad: 'Ders', simge: '📚', haftalik: false, tarihli: true },
         { k: 'izin', ad: 'İzin', simge: '🏖️', haftalik: false, tarihli: true },
@@ -24,15 +24,15 @@
         { k: 'konferans', ad: 'Konferans / toplantı', simge: '🎤', haftalik: false, tarihli: true },
         { k: 'gorev', ad: 'Resmî görev', simge: '🏛️', haftalik: false, tarihli: true },
         { k: 'egitim', ad: 'Kendi dersim / eğitim', simge: '🎓', haftalik: false, tarihli: true },
-        { k: 'diger', ad: 'Diğer', simge: '✏️', haftalik: false, tarihli: true }
+        { k: 'diger', ad: 'Diğer', simge: '✏️', haftalik: false, tarihli: true, pasif: true }   // 'ozel' ile birleşti; eski kayıtlarda adı görünür
     ];
     const getDB = () => window.DB || (typeof DB !== 'undefined' ? DB : null);
     const temiz = (v, n) => String(v == null ? '' : v).replace(/[<>"&`]/g, '').trim().slice(0, n);
     const mesaiAdi = (k, ad) => k === 'mesaidisi' && !ad.includes('09:00') ? ` (09:00–17:00 dışı)` : ad;
     const duzenle = (x) => ({
-        k: x.k, ad: mesaiAdi(x.k, temiz(x.ad, 60) || x.k), simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
+        k: x.k, ad: x.k === 'ozel' && temiz(x.ad, 60) === 'Özel' ? 'Diğer/Özel' : mesaiAdi(x.k, temiz(x.ad, 60) || x.k), simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
         saat: x.k !== 'mesaidisi' && Number(x.saat) > 0 ? Number(x.saat) : null,
-        istisna: (Array.isArray(x.istisna) ? x.istisna : []).map(String), istisnaAd: Array.isArray(x.istisnaAd) ? x.istisnaAd : [], pasif: !!x.pasif
+        istisna: (Array.isArray(x.istisna) ? x.istisna : []).map(String), istisnaAd: Array.isArray(x.istisnaAd) ? x.istisnaAd : [], pasif: !!x.pasif || x.k === 'diger'
     });
     const VARSAYILAN_LISTE = VARSAYILAN.map(duzenle);
     let onbellek = { kaynak: null, liste: VARSAYILAN_LISTE };

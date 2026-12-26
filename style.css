@@ -7617,3 +7617,5 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .kn-tarih { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 @media (max-width: 520px) { .kota-alan { flex-direction: column; align-items: stretch; } }
 .kn-ust .btn-secondary, #kota-nedenler > .btn-secondary { padding: 0.4rem 0.8rem; min-height: 0; font-size: 0.82rem; flex: none; }
+
+#profile-constraint-ekle:disabled { opacity: 0.4; cursor: not-allowed; }

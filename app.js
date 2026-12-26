@@ -11939,7 +11939,7 @@ async function handleProfileConstraintAdd() {
     const end = document.getElementById('profile-constraint-end').value;
 
     const newConstraint = { start, end };
-    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'profile-constraint-neden'); if (!gecmisZamanOnayi(newConstraint.date || newConstraint.endDate, newConstraint.end)) return;
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'profile-constraint-neden'); if (window.KisitNeden && !newConstraint.neden) { alert('⛔ Kısıt kaydedilmedi.\n\nLütfen kısıtın nedenini seçin.'); return; } if (!gecmisZamanOnayi(newConstraint.date || newConstraint.endDate, newConstraint.end)) return;
     if (type === 'day') {
         const dayEl = document.getElementById('profile-constraint-day');
         if (dayEl) newConstraint.day = parseInt(dayEl.value);
