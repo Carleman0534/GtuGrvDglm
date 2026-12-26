@@ -2827,7 +2827,7 @@ function addConstraint() {
     const end = document.getElementById('constraint-end').value;
 
     let newConstraint = { start, end };
-    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'constraint-neden');
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'constraint-neden'); if (!gecmisZamanOnayi(newConstraint.date || newConstraint.endDate, newConstraint.end)) return;
 
     if (type === 'day') {
         newConstraint.day = parseInt(document.getElementById('constraint-day').value);
@@ -4286,7 +4286,7 @@ function showAddExamModal() {
             duration: durationVal,
             proctorIds: window.tempSelectedProctors || [],
             gozetmenGerekmez: !!document.getElementById('exam-gozetmen-gerekmez')?.checked, yonetimeOzel: !!document.getElementById('exam-yonetime-ozel')?.checked
-        }; if (!gozetmenGerekmezOnayi(examData)) return;
+        }; if (!gozetmenGerekmezOnayi(examData) || !gecmisZamanOnayi(examData.date, examData.time)) return;
         // Çok derslikli sınavda gözetmen–derslik eşleştirmeleri
         Object.entries(proctorRoomFields('add')).forEach(([k, v]) => { if (v) examData[k] = v; });
 
@@ -5293,7 +5293,7 @@ document.getElementById('edit-modal-form').onsubmit = async (e) => {
         proctorIds: proctorIds,
         lecturerNote: document.getElementById('edit-exam-note')?.value || '',
         gozetmenGerekmez: !!document.getElementById('edit-exam-gozetmen-gerekmez')?.checked, yonetimeOzel: !!document.getElementById('edit-exam-yonetime-ozel')?.checked
-    }; if (!gozetmenGerekmezOnayi(data)) return;
+    }; if (!gozetmenGerekmezOnayi(data) || ((data.date !== currentExam.date || data.time !== currentExam.time) && !gecmisZamanOnayi(data.date, data.time))) return;
     // Çok derslikli sınavda gözetmen–derslik eşleştirmeleri (çıkarılan gözetmenlerinki temizlenir)
     Object.assign(data, proctorRoomFields('edit', window._editOriginalProctors || []));
 
@@ -5962,7 +5962,7 @@ window.saveStaffConstraintAdmin = async function() {
     if (!DB.constraints[staffName]) DB.constraints[staffName] = [];
 
     let newConstraint = { start: startTime, end: endTime };
-    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'admin-constraint-neden');
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'admin-constraint-neden'); if (!gecmisZamanOnayi(newConstraint.date || newConstraint.endDate, newConstraint.end)) return;
 
     if (type === 'weekly') {
         const day = parseInt(document.getElementById('admin-constraint-day')?.value || 1, 10);
@@ -11938,7 +11938,7 @@ async function handleProfileConstraintAdd() {
     const end = document.getElementById('profile-constraint-end').value;
 
     const newConstraint = { start, end };
-    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'profile-constraint-neden');
+    if (window.KisitNeden) KisitNeden.uygula(newConstraint, 'profile-constraint-neden'); if (!gecmisZamanOnayi(newConstraint.date || newConstraint.endDate, newConstraint.end)) return;
     if (type === 'day') {
         const dayEl = document.getElementById('profile-constraint-day');
         if (dayEl) newConstraint.day = parseInt(dayEl.value);

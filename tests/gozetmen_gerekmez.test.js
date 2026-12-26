@@ -36,3 +36,14 @@ test('"Yalnızca yönetici görsün": gözetmeni kaldırır, yönetici dışınd
     assert.equal(f.gorunurSinavlar(liste).length, 2);
     assert.match(src, /list\.filter\(ex => !ex\.yonetimeOzel && sonrakiSinavMi/);
 });
+test('Geçmiş tarih/saat girilince onay istenir; gelecek için sorulmaz', () => {
+    const src = oku('logic.js').match(/function gecmisZamanOnayi\([^)]*\) \{[\s\S]*?\n\}/)[0];
+    const sorulan = [];
+    const f = new Function('confirm', `${src}\nreturn gecmisZamanOnayi;`)((m) => { sorulan.push(m); return false; });
+    assert.equal(f('2020-01-15', '09:00'), false);
+    assert.match(sorulan[0], /Tarihi geçmiş bir zaman girdiniz \(15\.01\.2020 09:00\)\. Emin misiniz\?/);
+    assert.equal(f('2999-01-15', '09:00'), true);
+    assert.equal(f(undefined), true, 'haftalık kısıtta tarih yok');
+    assert.equal(sorulan.length, 1);
+    assert.equal((oku('app.js').match(/gecmisZamanOnayi\(/g) || []).length, 5, 'iki sınav formu ve üç kısıt formu');
+});

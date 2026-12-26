@@ -3745,6 +3745,17 @@ function gozetmenGerekmezOnayi(veri) {
 }
 if (typeof window !== 'undefined') window.gozetmenGerekmezOnayi = gozetmenGerekmezOnayi;
 
+/** Geçmiş bir tarih/saat girildiyse onay ister; false = kaydetmekten vazgeçildi. Saat yoksa günün sonu sayılır. */
+function gecmisZamanOnayi(tarih, saat) {
+    const g = String(tarih || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!g) return true;
+    const s = String(saat || '').match(/^(\d{1,2}):(\d{2})/);
+    const an = new Date(+g[1], +g[2] - 1, +g[3], s ? +s[1] : 23, s ? +s[2] : 59);
+    if (an >= new Date()) return true;
+    return confirm(`⚠️ Tarihi geçmiş bir zaman girdiniz (${g[3]}.${g[2]}.${g[1]}${s ? ' ' + s[0] : ''}). Emin misiniz?`);
+}
+if (typeof window !== 'undefined') window.gecmisZamanOnayi = gecmisZamanOnayi;
+
 /** "Yalnızca yönetici görsün" kayıtları (tez savunması vb.) yönetici dışındaki listelerde gösterilmez */
 function gorunurSinavlar(liste) {
     let yonetici = false;

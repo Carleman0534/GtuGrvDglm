@@ -542,6 +542,8 @@
         const db = getDB(), q = tSorgu(), ad = tDeger('te-ad'), odalar = seciliOdalar();
         if (!ad || !q.tarih || !q.saat || !q.sure) { toast('Ders, tarih ve geçerli bir saat aralığı gerekli (ör. 12:15 – 13:45).', 'error'); return; }
         const yer = odalar.map(r => r.name).concat(T.tur === 'sinav' ? ekYer : []).join(' + ');
+        // Geçmiş zaman: yeni kayıtta her zaman, düzenlemede yalnız tarih ya da saat değiştiyse sorulur
+        if ((!T.duz || T.duz.an !== `${q.tarih} ${q.saat}`) && typeof gecmisZamanOnayi === 'function' && !gecmisZamanOnayi(q.tarih, q.saat)) return;
         if (T.tur === 'sinav') {
             if (!yer && !confirm('Derslik seçmediniz. Sınav dersliksiz kaydedilsin mi?')) return;
             const musait = new Set(gozAdaylar().map(s => String(s.id)));
@@ -798,7 +800,7 @@
             const sure = (tur === 'weekly' ? E.parseTimeToMins(k.endTime) - E.parseTimeToMins(k.startTime) : parseInt(k.duration, 10)) || E.DEFAULT_EXAM_MINUTES;
             this.takvimEkle({ tarih: tur === 'weekly' ? tarih : k.date, saat, odaId: null });
             const { idler, ek } = yerCoz(db, tur === 'exam' ? k.location : k.roomName);
-            Object.assign(T, { duz: { tur, id: k.id, ilk: idler, ilkEk: ek.join(' + ') }, secim: new Set(idler), zorla: new Set(idler), elle: { hoca: true, kisi: true, sure: true } });
+            Object.assign(T, { duz: { tur, id: k.id, an: `${tur === 'weekly' ? tarih : k.date} ${saat}`, ilk: idler, ilkEk: ek.join(' + ') }, secim: new Set(idler), zorla: new Set(idler), elle: { hoca: true, kisi: true, sure: true } });
             if (tur === 'exam') (k.proctorIds || (k.proctorId ? [k.proctorId] : [])).forEach(pid => {
                 const s = db.staff.find(x => String(x.id) === String(pid)), B = root.BildirimKurallari;
                 if (!s) return;
