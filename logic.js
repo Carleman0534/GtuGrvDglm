@@ -2774,6 +2774,9 @@ function getConstraintsForStaff(staffName) {
 }
 window.getConstraintsForStaff = getConstraintsForStaff;
 
+/** Kısıt ile sınav arasında bulunması gereken en az süre (dakika) */
+const KISIT_PAY_DK = 30;
+
 function isAvailable(staffName, dateStr, timeStr, duration) {
     const constraints = getConstraintsForStaff(staffName);
     if (!constraints || constraints.length === 0) return true;
@@ -2837,9 +2840,9 @@ function isAvailable(staffName, dateStr, timeStr, duration) {
             const constraintStart = c.start ? timeToMins(c.start) : 0;
             const constraintEnd = c.end ? timeToMins(c.end) : 1440;
             
-            // Çakışma kontrolü
-            if (examStart < constraintEnd && examEnd > constraintStart) {
-                return false; 
+            // Çakışma kontrolü: kişinin dersten sınava (ve sınavdan derse) yetişebilmesi için iki yanda da pay bırakılır
+            if (examStart < constraintEnd + KISIT_PAY_DK && examEnd > constraintStart - KISIT_PAY_DK) {
+                return false;
             }
         }
     }

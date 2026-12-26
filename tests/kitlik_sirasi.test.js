@@ -21,9 +21,9 @@ function kitSenaryo() {
     // A: dönem sonu beklenen puanı en düşük aktif gözetmen (her sınavda ilk tercih)
     const A = app.run(`(() => { const f = getFutureBalanceMap(); return getActiveProctorStaff(DB.staff)
         .sort((a, b) => projectedTermScore(a, f) - projectedTermScore(b, f))[0].id; })()`);
-    // A dışındaki herkes Cuma 09:30–10:15 kısıtlı: X'e (10:00) yalnızca A uygun, Y'ye (10:30) herkes
+    // A dışındaki herkes Cuma 09:30–10:00 kısıtlı (Y'ye 30 dk pay kalır): X'e (10:00) yalnızca A uygun, Y'ye (10:30) herkes
     const Aad = app.run(`DB.staff.find(s => s.id === ${A}).name`);
-    app.run('DB.staff.map(s => s.name)').filter(n => n !== Aad).forEach(n => { fx.constraints[n] = [{ day: 5, start: '09:30', end: '10:15' }]; });
+    app.run('DB.staff.map(s => s.name)').filter(n => n !== Aad).forEach(n => { fx.constraints[n] = [{ day: 5, start: '09:30', end: '10:00' }]; });
     fx.exams.push(
         { id: 'X', name: 'KIT X', type: 'Final', date: CUMA, time: '10:00', duration: 60, location: 'D1', proctorIds: [], proctorId: null },
         { id: 'Y', name: 'BOL Y', type: 'Final', date: CUMA, time: '10:30', duration: 120, location: 'D2', proctorIds: [], proctorId: null }
