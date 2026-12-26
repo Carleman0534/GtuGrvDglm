@@ -6934,6 +6934,10 @@ body.dark-theme .cp-slot-gap { color: #6ee7b7; background: rgba(16, 185, 129, 0.
 .cp-block-draft { background: linear-gradient(135deg, #6366f1, #8b5cf6); border: 1px dashed #e0e7ff; }
 .cp-block-external { background: linear-gradient(135deg, #d97706, #f59e0b); }
 .cp-block-weekly { background: linear-gradient(135deg, #475569, #64748b); }
+.cp-slot-block.cp-tur-lisans { background: #2563eb; }
+.cp-slot-block.cp-tur-lisansustu { background: #7c3aed; }
+.cp-slot-block.cp-tur-seminer { background: #15803d; }
+.cp-slot-block.cp-tur-diger { background: #be185d; }
 .cp-slot-text { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
 .cp-slot-time { font-size: 0.63rem; opacity: 0.9; white-space: nowrap; }
 

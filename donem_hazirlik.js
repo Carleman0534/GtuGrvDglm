@@ -313,11 +313,13 @@
         const dk = (s) => { const m = String(s || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
         const dersler = new Map();
         ((db && db.weeklyRoomBlocks) || []).forEach(w => {
-            const m = String((w && w.title) || '').match(/([A-ZÇĞİÖŞÜ]{2,5})\s*-?\s*([5-9]\d{2})(?!\d)/);
-            if (!m || (w.validTo && w.validTo < t)) return;
+            // Türü yazılmışsa o belirler; yazılmamışsa ders kodu (500 ve üstü)
+            if (!w || (w.tur && w.tur !== 'Lisansüstü dersi') || (w.validTo && w.validTo < t)) return;
+            const m = String(w.title || '').match(/([A-ZÇĞİÖŞÜ]{2,5})\s*-?\s*([5-9]\d{2})(?!\d)/);
+            if (!m && !w.tur) return;
             const b = dk(w.startTime), e = dk(w.endTime);
             if (!(e > b)) return;
-            const kod = `${m[1]} ${m[2]}`;
+            const kod = m ? `${m[1]} ${m[2]}` : String(w.title || 'Lisansüstü dersi');
             const d = dersler.get(kod) || { ad: String(w.title).replace(/\s*\(\d\. sınıf\)$/, ''), saatler: new Map() };
             d.saatler.set(`${Number(w.dayOfWeek) % 7}|${b}|${e}`, { gun: Number(w.dayOfWeek) % 7, b, e });
             dersler.set(kod, d);

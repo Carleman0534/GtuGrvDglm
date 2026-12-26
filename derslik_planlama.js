@@ -1362,15 +1362,38 @@
     }
 
     /** Hafta verisini metne (başlık/hoca/bölüm) ve sınıf düzeyine göre süzer; blok kalmayan derslikler çıkar. */
+    // ---- Kayıt türü (lisans, lisansüstü, seminer ya da elle yazılan)
+    const TUR_GRUP = { 'Lisans dersi': 'lisans', 'Lisansüstü dersi': 'lisansustu', 'Seminer': 'seminer' };
+    const TUR_AD = { sinav: 'Sınav', lisans: 'Lisans dersi', lisansustu: 'Lisansüstü dersi', seminer: 'Seminer', diger: 'Diğer tür', yok: 'Türü yok' };
+    const turGrubu = (b) => b.kind === 'exam' ? 'sinav' : !b.tur ? 'yok' : TUR_GRUP[b.tur] || 'diger';
+    /** Hazır türler ve daha önce elle yazılanlar */
+    function turSecenekleri(db) {
+        const hazir = Object.keys(TUR_GRUP);
+        const elle = [...(db.weeklyRoomBlocks || []), ...(db.externalRoomBlocks || [])].map(b => String((b && b.tur) || '').trim()).filter(t => t && !hazir.includes(t));
+        return hazir.concat([...new Set(elle)].sort((a, b) => a.localeCompare(b, 'tr')));
+    }
+    /** Türü boş ders kayıtları için ders koduna göre öneri (500 ve üstü lisansüstü). Sınav yazan kayıtlar atlanır. */
+    function turOnerileri(db) {
+        const l = [...(db.weeklyRoomBlocks || []), ...(db.externalRoomBlocks || []).filter(b => b && b.source === 'manuel')];
+        return l.map(b => {
+            const ad = String((b && b.title) || '');
+            if (!b || b.tur || /vize|final|sınav|büt|mazeret/i.test(ad)) return null;
+            const m = ad.match(/(?<![A-ZÇĞİÖŞÜ])[A-ZÇĞİÖŞÜ]{2,5}\s*-?\s*([1-9]\d{2})(?!\d)/);
+            return m ? { kayit: b, ad, tur: Number(m[1]) >= 500 ? 'Lisansüstü dersi' : 'Lisans dersi' } : null;
+        }).filter(Boolean);
+    }
+
     function filterWeekOccupancy(wk, filter = {}) {
         const text = normalizeRoomKey(filter.text || '');
         const year = filter.year && filter.year !== 'all' ? String(filter.year) : '';
-        if (!text && !year) return wk;
+        const tur = filter.tur && filter.tur !== 'all' ? String(filter.tur) : '';
+        if (!text && !year && !tur) return wk;
         const span = Math.max(1, wk.dayEnd - wk.dayStart);
         const keep = (b) => {
             if (year && String(b.year == null ? '' : b.year) !== year) return false;
+            if (tur && turGrubu(b) !== tur) return false;
             if (text) {
-                const hay = normalizeRoomKey([b.title, b.lecturer, b.department].filter(Boolean).join(' '));
+                const hay = normalizeRoomKey([b.title, b.tur, b.lecturer, b.department].filter(Boolean).join(' '));
                 if (!hay.includes(text)) return false;
             }
             return true;
@@ -1844,8 +1867,9 @@
                     const left = ((s - startM) / span) * 100;
                     const width = ((e - s) / span) * 100;
                     const cls = b.kind === 'exam' ? (b.isDraft ? 'cp-block-draft' : 'cp-block-exam') : (b.kind === 'external' ? 'cp-block-external' : 'cp-block-weekly');
+                    const turCls = b.kind !== 'exam' && b.tur ? ' cp-tur-' + turGrubu(b) : '';
                     const titleAttr = `${b.tur ? b.tur + ': ' : ''}${b.title} (${minsToTime(b.startMin)}–${minsToTime(b.endMin)})`;
-                    return `<div class="cp-slot-block ${cls}" role="button" tabindex="0" onkeydown="if(event.key==='Enter')this.click()" onclick="DerslikYardim.blokAc('${b.kind}','${esc(String(b.id).replace(/'/g, ''))}','${esc(_cpState.selectedDate)}')" style="left:${left.toFixed(2)}%; width:${Math.max(2, width).toFixed(2)}%;" title="${esc(titleAttr)}">
+                    return `<div class="cp-slot-block ${cls}${turCls}" role="button" tabindex="0" onkeydown="if(event.key==='Enter')this.click()" onclick="DerslikYardim.blokAc('${b.kind}','${esc(String(b.id).replace(/'/g, ''))}','${esc(_cpState.selectedDate)}')" style="left:${left.toFixed(2)}%; width:${Math.max(2, width).toFixed(2)}%;" title="${esc(titleAttr)}">
                         <span class="cp-slot-text">${esc(b.title)}</span>
                         <span class="cp-slot-time">${minsToTime(b.startMin)}–${minsToTime(b.endMin)}</span>
                     </div>`;
@@ -2179,7 +2203,8 @@
         const anchor = _cpState.weeklyDate || _cpState.selectedDate || getDefaultPlannerDate();
         // Bütün derslikler listelenir (o hafta boş olanlar da); "Gün" görünümündeki bina seçimi burayı etkilemez
         const wkAll = getWeekOccupancy(db, anchor, { allRooms: true });
-        const wk = filterWeekOccupancy(wkAll, { text: _cpState.weeklyFilterText, year: _cpState.weeklyFilterYear });
+        const wk = filterWeekOccupancy(wkAll, { text: _cpState.weeklyFilterText, year: _cpState.weeklyFilterYear, tur: _cpState.weeklyFilterTur });
+        const turEksik = turOnerileri(db).length;
         const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
         const showWeekend = wk.rooms.some(r => [5, 6].some(i => r.days[i] && r.days[i].blocks.length));
         const nCols = showWeekend ? 7 : 5;
@@ -2202,7 +2227,8 @@
         }).join('');
         const PX = 0.9; // dakika başına piksel
         const span = Math.max(60, wk.dayEnd - wk.dayStart);
-        const color = (b) => b.kind === 'weekly' ? '#bfdbfe' : (b.kind === 'external' ? '#fde68a' : (b.isDraft ? '#fed7aa' : '#fecaca'));
+        const TUR_RENK = { lisans: '#bfdbfe', lisansustu: '#ddd6fe', seminer: '#bbf7d0', diger: '#fbcfe8' };
+        const color = (b) => b.kind === 'exam' ? (b.isDraft ? '#fed7aa' : '#fecaca') : TUR_RENK[turGrubu(b)] || (b.kind === 'external' ? '#fde68a' : '#e2e8f0');
         const label = (b) => b.kind === 'weekly' ? 'Ders' : (b.kind === 'external' ? 'Dış' : 'Sınav');
         const yearOpts = ['all', '1', '2', '3', '4', 'Lisansüstü'];
 
@@ -2269,18 +2295,28 @@
                             ${yearOpts.map(y => `<option value="${y}" ${(_cpState.weeklyFilterYear || 'all') === y ? 'selected' : ''}>${y === 'all' ? 'Tüm sınıflar' : (y === 'Lisansüstü' ? y : y + '. sınıf')}</option>`).join('')}
                         </select>
                     </div>
+                    <div class="cp-toolbar-group">
+                        <select class="cp-input" aria-label="Tür" onchange="setWeeklyFilter(null, null, this.value)">
+                            ${['all', ...Object.keys(TUR_AD)].map(k => `<option value="${k}" ${(_cpState.weeklyFilterTur || 'all') === k ? 'selected' : ''}>${k === 'all' ? 'Tüm türler' : TUR_AD[k]}</option>`).join('')}
+                        </select>
+                    </div>
                     <div class="cp-toolbar-group no-print">
                         <button type="button" class="btn-secondary" onclick="exportWeeklyExcel()">📊 Excel</button>
                         <button type="button" class="btn-secondary" onclick="printWeekly()">🖨️ Yazdır / PDF</button>
                     </div>
                     <div class="cp-legend">
-                        <span><i class="cp-dot" style="background:#bfdbfe"></i> Rutin Ders</span>
+                        <span><i class="cp-dot" style="background:#bfdbfe"></i> Lisans</span>
+                        <span><i class="cp-dot" style="background:#ddd6fe"></i> Lisansüstü</span>
+                        <span><i class="cp-dot" style="background:#bbf7d0"></i> Seminer</span>
+                        <span><i class="cp-dot" style="background:#fbcfe8"></i> Diğer tür</span>
+                        <span><i class="cp-dot" style="background:#e2e8f0"></i> Türü yok</span>
                         <span><i class="cp-dot" style="background:#fecaca"></i> Sınav</span>
                         <span><i class="cp-dot" style="background:#fed7aa"></i> Taslak Sınav</span>
                         <span><i class="cp-dot" style="background:#fde68a"></i> Dış Doluluk</span>
                         <span><i class="cp-dot" style="background:#fff; border:2px solid #dc2626"></i> Çakışma</span>
                     </div>
                 </div>
+                ${turEksik ? `<div class="cp-info-banner no-print">${turEksik} ders kaydının türü boş. <button type="button" class="btn-secondary" onclick="turleriTopluAta()">Ders koduna göre ata</button></div>` : ''}
                 ${wk.overlapTotal ? `<div class="cp-alert-banner">⚠️ Bu hafta <b>${wk.overlapTotal}</b> derslik çakışması var (kırmızı çerçeveli bloklar). Bloğu sürükleyerek başka saate taşıyabilirsiniz.</div>` : ''}
                 <p class="cp-sub-text">Hafta: ${esc(wk.dates[0])} – ${esc(wk.dates[6])}. Boş alana tıklayarak ekleyin, bloğa tıklayarak düzenleyin. Tek derslik seçiliyken blokları sürükleyerek taşıyabilirsiniz. Ders programı eklediğinizde bu görünüm otomatik açılır.${wk.unmatched ? ` <span style="color:#dc2626;">${wk.unmatched} kayıt havuzdaki hiçbir dersliğe eşleşmedi.</span>` : ''}</p>
                 ${sel && !sel.totalBlocks ? `<div class="cp-info-banner">${esc(sel.room.name)}: bu hafta ${wk.filtered ? 'aramaya uyan kayıt yok.' : 'kayıt yok.'}</div>` : ''}
@@ -2445,7 +2481,7 @@
                     </div>
                     <div class="cp-form-row" style="margin-top:0.5rem;">
                         <input type="text" id="cp-wk-title" class="cp-input" placeholder="Ders / Açıklama (ör. MAT 111 Ders)">
-                        <input type="text" id="cp-wk-tur" class="cp-input" list="cp-wk-turleri" aria-label="Tür" placeholder="Tür: seçin ya da yazın" autocomplete="off"><datalist id="cp-wk-turleri"><option value="Lisans dersi"></option><option value="Lisansüstü dersi"></option><option value="Seminer"></option></datalist>
+                        <input type="text" id="cp-wk-tur" class="cp-input" list="cp-wk-turleri" aria-label="Tür" placeholder="Tür: seçin ya da yazın" autocomplete="off"><datalist id="cp-wk-turleri">${turSecenekleri(db).map(t => `<option value="${esc(t)}"></option>`).join('')}</datalist>
                     </div>
                     <div class="cp-form-row" style="margin-top:0.5rem;">
                         <label class="cp-sub-text">Geçerli başlangıç <input type="date" id="cp-wk-from" class="cp-input" value="${esc(ps.academicFrom || '')}"></label>
@@ -3204,7 +3240,26 @@
     };
 
     // ---- Haftalık plan: filtre, arama, tıkla-ekle, sürükle-bırak, dışa aktarma
-    window.setWeeklyFilter = function (text, year) {
+    /** Türü boş ders kayıtlarına, onaydan sonra, ders koduna göre tür yazar */
+    window.turleriTopluAta = function () {
+        const db = typeof DB !== 'undefined' ? DB : window.DB;
+        const l = turOnerileri(db);
+        if (!l.length) return;
+        const lu = l.filter(x => x.tur === 'Lisansüstü dersi');
+        const ornek = l.slice(0, 8).map(x => `• ${x.ad} → ${x.tur}`).join('\n');
+        if (!confirm(`${l.length} kayda tür atanacak: ${l.length - lu.length} lisans, ${lu.length} lisansüstü.\n\n${ornek}${l.length > 8 ? '\n…' : ''}\n\nDevam edilsin mi?`)) return;
+        if (typeof saveAutoSnapshot === 'function') saveAutoSnapshot(db, 'Toplu Tür Atama Öncesi');
+        l.forEach(x => { x.kayit.tur = x.tur; });
+        window._hasLocalEdits = true;
+        db.lastUpdated = new Date().toISOString();
+        if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
+        if (typeof logAction === 'function') logAction('admin', 'Derslik Takvimi', `${l.length} ders kaydına ders koduna göre tür atandı.`);
+        if (typeof showToast === 'function') showToast(`✅ ${l.length} kayda tür atandı.`, 'success');
+        renderClassroomPlanner();
+    };
+
+    window.setWeeklyFilter = function (text, year, tur) {
+        if (tur !== undefined && tur !== null) _cpState.weeklyFilterTur = String(tur);
         if (text !== undefined && text !== null) _cpState.weeklyFilterText = String(text);
         if (year !== undefined && year !== null) _cpState.weeklyFilterYear = String(year);
         renderClassroomPlanner();
@@ -3289,7 +3344,7 @@
         const db = typeof DB !== 'undefined' ? DB : window.DB;
         const anchor = _cpState.weeklyDate || _cpState.selectedDate || getDefaultPlannerDate();
         const wk = filterWeekOccupancy(getWeekOccupancy(db, anchor),
-            { text: _cpState.weeklyFilterText, year: _cpState.weeklyFilterYear });
+            { text: _cpState.weeklyFilterText, year: _cpState.weeklyFilterYear, tur: _cpState.weeklyFilterTur });
         const dn = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
         const rows = [['Derslik', 'Bina', 'Gün', 'Tarih', 'Başlangıç', 'Bitiş', 'Tür', 'Başlık', 'Hoca', 'Çakışma']];
         wk.rooms.forEach(r => r.days.forEach((d, i) => d && d.blocks.forEach(b => rows.push([
@@ -3387,6 +3442,9 @@
         estimateProctorNeed,
         resolveRoomCapacity,
         roomHasFeatures,
-        todayLocalISO
+        todayLocalISO,
+        turGrubu,
+        turSecenekleri,
+        turOnerileri
     };
 });
