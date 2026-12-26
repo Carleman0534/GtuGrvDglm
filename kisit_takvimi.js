@@ -30,7 +30,8 @@
     const tarihYaz = (s) => { const d = tarihten(s); return `${d.getDate()} ${AY[d.getMonth()]} ${d.getFullYear()} ${GUN_UZUN[d.getDay()]}`; };
 
     /** Kısıtın nedeni okunur metin: kategori etiketi ("📚 Ders") ya da eski serbest metin */
-    const nedenYaz = (c) => (c && ((window.KisitNeden && window.KisitNeden.etiket(c.neden)) || c.reason)) || '';
+    // Kişinin kendi yazdığı sebep yalnızca yöneticiye gösterilir
+    const nedenYaz = (c) => ((c && ((window.KisitNeden && window.KisitNeden.etiket(c.neden)) || c.reason)) || '') + (c && c.aciklama && yonetici() ? `: ${c.aciklama}` : '');
 
     function kisiKisitlari(ad, db) {
         const etkin = (typeof window.getConstraintsForStaff === 'function' ? window.getConstraintsForStaff(ad) : ((db.constraints || {})[ad])) || [];

@@ -11566,7 +11566,7 @@ function vcgBuild(staffName) {
         });
         tbody.appendChild(tr);
     });
-    vcgMesaiOzetGuncelle();
+    if (window.KisitIzgara) KisitIzgara.yukle(constraints, VCG_DAYS, VCG_SLOTS); vcgMesaiOzetGuncelle();
 }
 
 function timeStrToMins(t) {
@@ -11584,11 +11584,12 @@ function vcgToggle(di, si, td) {
         cell.style.color         = isBlocked ? '#f87171' : 'rgba(134,239,172,0.7)';
         cell.textContent         = isBlocked ? '🔴' : '✅';
     }
-    vcgMesaiOzetGuncelle();
+    if (window.KisitIzgara) KisitIzgara.isaretle(di, si, td, isBlocked); vcgMesaiOzetGuncelle();
 }
 
 /** Izgaradaki seçimden haftalık kısıt listesi (ardışık bloklar birleşik) */
 function vcgHaftalikKisitlar() {
+    if (window.KisitIzgara) return KisitIzgara.liste(VCG_DAYS, VCG_SLOTS);
     const out = [];
     VCG_DAYS.forEach((dayNum, di) => {
         let blockStart = null;
@@ -11851,7 +11852,7 @@ window.vcgClearAll = function() {
     const yeniListe = [...oldConstraints.filter(c => c.day === undefined), ...izgaraDisi];
     kisitDegisikligiKaydet(staff.name, oldConstraints, yeniListe, 'Kısıt Ayarlarım: tümünü temizle', staff.name);
     DB.constraints[staff.name] = yeniListe;
-    vcgState = Array.from({length: 7}, () => Array(VCG_SLOTS.length - 1).fill(false));
+    vcgState = Array.from({length: 7}, () => Array(VCG_SLOTS.length - 1).fill(false)); if (window.KisitIzgara) KisitIzgara.yukle([], VCG_DAYS, VCG_SLOTS);
     saveToLocalStorage();
     renderProfileConstraints();
     showToast('Tüm haftalik kisitlariniz temizlendi.', 'info');

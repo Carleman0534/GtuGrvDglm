@@ -90,15 +90,16 @@
             const parcalar = [];
             eski.filter(o => String(o.day) === String(c.day)).forEach(o => {
                 const [p, q] = aralik(o);
-                kalan.forEach(([b, e]) => { if (Math.max(b, p) < Math.min(e, q)) parcalar.push({ b: Math.max(b, p), e: Math.min(e, q), n: o.neden || '' }); });
+                kalan.forEach(([b, e]) => { if (Math.max(b, p) < Math.min(e, q)) parcalar.push({ b: Math.max(b, p), e: Math.min(e, q), n: c.neden || o.neden || '', a: c.aciklama || (!c.neden || c.neden === o.neden ? o.aciklama : '') || '' }); });   // hücrede seçilen neden eskisinin önüne geçer
                 kalan = cikar(kalan, [p, q]);
             });
-            kalan.forEach(([b, e]) => parcalar.push({ b, e, n: c.neden || secim }));
+            kalan.forEach(([b, e]) => parcalar.push({ b, e, n: c.neden || secim, a: c.aciklama || '' }));
             parcalar.sort((x, y) => x.b - y.b);
-            const birlesik = parcalar.reduce((l, x) => { const son = l[l.length - 1]; if (son && son.e === x.b && son.n === x.n) son.e = x.e; else l.push({ ...x }); return l; }, []);
+            const birlesik = parcalar.reduce((l, x) => { const son = l[l.length - 1]; if (son && son.e === x.b && son.n === x.n && son.a === x.a) son.e = x.e; else l.push({ ...x }); return l; }, []);
             return birlesik.map(x => {
                 const k = birlesik.length === 1 ? Object.assign({}, c) : Object.assign({}, c, { start: saatMetni(x.b), end: saatMetni(x.e) });
                 if (x.n) k.neden = x.n;
+                if (x.a) k.aciklama = x.a; else delete k.aciklama;
                 return k;
             });
         });
@@ -199,4 +200,92 @@
     }
 
     window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi };
+})();
+
+/**
+ * Haftalık ızgarada her hücre kendi nedenini tutar: neden seçip işaretlenen saat o nedeni alır, seçim değiştirilip
+ * devam edilir. Nedensiz işaretlenen saatler ilk seçilen nedeni alır. Hücre durumu: undefined = açık,
+ * null = yeni ve nedensiz, '' = kayıtlı ama nedensiz (dokunulmaz), 'ps' vb.
+ */
+(function () {
+    'use strict';
+    const RENK = { ps: 'rgba(59,130,246,0.5)', lisansustu: 'rgba(168,85,247,0.5)', danisman: 'rgba(20,184,166,0.55)', ozel: 'rgba(236,72,153,0.5)', mesaidisi: 'rgba(100,116,139,0.6)' };
+    let hucre = [], not = [], yeni = [];   // hücrenin nedeni, yazılan sebebi, bu oturumda mı işaretlendi
+    const dk = (t, yoksa) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : yoksa; };
+    const kutu = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+    const secim = () => (kutu('vcg-neden') || {}).value || '';
+    const yazi = () => String((kutu('vcg-aciklama') || {}).value || '').replace(/[<>"&`]/g, '').trim().slice(0, 80);
+
+    function boya(td, di, si) {
+        const hucreEl = td && td.querySelector && td.querySelector('.vcg-cell');
+        const k = (hucre[di] || [])[si];
+        const x = k && window.KisitNeden ? window.KisitNeden.KATEGORILER.find(n => n.k === k) : null;
+        const a = (not[di] || [])[si];
+        if (td) td.title = x ? x.ad + (a ? ': ' + a : '') : '';
+        if (!hucreEl || k === undefined) return;
+        hucreEl.textContent = x ? x.simge : '🔴';
+        hucreEl.style.background = RENK[k] || 'rgba(239,68,68,0.35)';
+    }
+    const hucreler = () => typeof document !== 'undefined' && document.querySelectorAll ? [...document.querySelectorAll('#vcg-body td[data-day]')] : [];
+
+    /** Kayıtlı haftalık kısıtlardan hücre nedenlerini kurar */
+    function yukle(kisitlar, gunler, saatler) {
+        hucre = gunler.map(() => []);
+        not = gunler.map(() => []);
+        yeni = gunler.map(() => []);
+        const metin = kutu('vcg-aciklama');
+        if (metin) metin.value = '';
+        (kisitlar || []).forEach(c => {
+            const di = c ? gunler.indexOf(c.day) : -1;
+            if (di < 0) return;
+            const tumGun = c.allDay || (!c.start && !c.end);
+            const b = tumGun ? 0 : dk(c.start, 0), e = tumGun ? 1440 : dk(c.end, 1440);
+            saatler.slice(0, -1).forEach((s, si) => { if (dk(s) >= b && dk(saatler[si + 1]) <= e) { hucre[di][si] = hucre[di][si] || c.neden || ''; not[di][si] = not[di][si] || c.aciklama || ''; } });
+        });
+        hucreler().forEach(td => boya(td, +td.dataset.day, +td.dataset.slot));
+    }
+    function isaretle(di, si, td, kapali) {
+        [hucre, not, yeni].forEach(t => { if (!t[di]) t[di] = []; });
+        if (kapali) { hucre[di][si] = secim() || null; not[di][si] = secim() === 'ozel' ? yazi() : ''; yeni[di][si] = true; }
+        else { delete hucre[di][si]; delete not[di][si]; delete yeni[di][si]; }
+        boya(td, di, si);
+    }
+    /** Neden seçildiğinde, henüz nedeni olmayan yeni hücreler onu alır */
+    function firca() {
+        const v = secim();
+        if (!v) return;
+        const metin = kutu('vcg-aciklama');
+        if (metin && v !== 'ozel') metin.value = '';
+        hucre.forEach(gun => gun.forEach((k, si) => { if (k === null) gun[si] = v; }));
+        hucreler().forEach(td => boya(td, +td.dataset.day, +td.dataset.slot));
+    }
+    /** Kişi kendi sebebini yazınca neden "Özel" olur (saat sınırı Özel için geçerlidir) */
+    function yazildi() {
+        const a = yazi(), sec = kutu('vcg-neden');
+        if (!a || !sec) return;
+        sec.value = 'ozel';
+        if (sec.value !== 'ozel') return;
+        hucre.forEach((gun, di) => gun.forEach((k, si) => {
+            if (k === null || (k === 'ozel' && yeni[di][si] && !not[di][si])) { gun[si] = 'ozel'; not[di][si] = a; }
+        }));
+        hucreler().forEach(td => boya(td, +td.dataset.day, +td.dataset.slot));
+    }
+    /** Hücrelerden haftalık kısıt listesi: aynı nedenli ardışık saatler birleşir */
+    function liste(gunler, saatler) {
+        const out = [];
+        gunler.forEach((gun, di) => {
+            let son = null;
+            saatler.slice(0, -1).forEach((s, si) => {
+                const k = (hucre[di] || [])[si];
+                if (k === undefined) { son = null; return; }
+                const a = (not[di] || [])[si] || '';
+                if (son && son.k === (k || '') && son.a === a) { son.c.end = saatler[si + 1]; return; }
+                const c = Object.assign({ day: gun, start: s, end: saatler[si + 1] }, k ? { neden: k } : {}, a ? { aciklama: a } : {});
+                out.push(c);
+                son = { k: k || '', a, c };
+            });
+        });
+        return out;
+    }
+    window.KisitIzgara = { yukle, isaretle, firca, yazildi, liste };
 })();

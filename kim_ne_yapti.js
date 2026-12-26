@@ -47,7 +47,7 @@
 
     function kisitMetni(c) {
         const N = window.KisitNeden, etiket = N && c.neden ? N.etiket(c.neden) : '';
-        return (typeof kisitOkunur === 'function' ? kisitOkunur(c) : '') + (etiket ? ` (${etiket})` : '');
+        return (typeof kisitOkunur === 'function' ? kisitOkunur(c) : '') + (etiket ? ` (${etiket}${c.aciklama ? ': ' + c.aciklama : ''})` : '');
     }
     const kisalt = (l) => l.slice(0, 5).map(kisitMetni).join('; ') + (l.length > 5 ? ` ve ${l.length - 5} kısıt daha` : '');
 

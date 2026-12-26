@@ -162,6 +162,21 @@
     }
     const dersVarMi = (db, tarih) => (db.weeklyRoomBlocks || []).some(w => w && (!w.validFrom || w.validFrom <= tarih) && (!w.validTo || w.validTo >= tarih));
 
+    /** Ders dönemi: tarihi içeren dönem, yoksa sıradaki (yöneticinin girdiği tarihler önce gelir) */
+    function donemBul(db, tarih) {
+        const a = db.classroomPlannerSettings || {};
+        const takvim = root.DonemHazirlik && root.DonemHazirlik.AKADEMIK_TAKVIM ? root.DonemHazirlik.AKADEMIK_TAKVIM.terms : [];
+        const l = [a, ...takvim].filter(t => t && t.academicFrom && t.academicTo).map(t => ({ bas: t.academicFrom, bit: t.academicTo }));
+        return l.find(t => t.bas <= tarih && tarih <= t.bit) || l.filter(t => t.bas > tarih).sort((x, y) => x.bas.localeCompare(y.bas))[0] || null;
+    }
+    /** Dönemde verilen tarihin gününe denk gelen ilk ders ve hafta sayısı */
+    function donemHaftalari(donem, tarih) {
+        const ilk = E.addDaysISO(donem.bas, (E.isoDayOfWeek(tarih) - E.isoDayOfWeek(donem.bas) + 7) % 7);
+        return { ilk, hafta: Math.max(1, Math.floor((new Date(donem.bit) - new Date(ilk)) / 6048e5) + 1) };
+    }
+    /** Lisans ve lisansüstü dersleri dönem boyunca her hafta aynı saatte yapılır */
+    const donemlikTur = (tur) => tur === 'Lisans dersi' || tur === 'Lisansüstü dersi';
+
     // ------------------------------------------------------------------ Otomatik yerleştirme (saf)
     const sayi = (v) => parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10) || 0;
     const ortakMi = (e) => /ortak|havuz/i.test(e.location || '');   // servis sınavı: yerini çoğu zaman başka birim belirler
@@ -277,7 +292,7 @@
         return { ...db, [alan]: (db[alan] || []).filter(x => String(x.id) !== String(id)) };
     }
 
-    const api = { yerCoz, yerDegistir, ayniDerslik, kayitsiz, saatOku, dersBilgisi, doluHaftalar, yerlesecekler, ogrenci, ortakMi, dagit, oneriler, uygula, kullanim, bosAra, dersVarMi, dersGunuMu };
+    const api = { yerCoz, yerDegistir, ayniDerslik, kayitsiz, saatOku, dersBilgisi, doluHaftalar, yerlesecekler, ogrenci, ortakMi, dagit, oneriler, uygula, kullanim, bosAra, dersVarMi, dersGunuMu, donemBul, donemHaftalari, donemlikTur };
     if (typeof document === 'undefined') return api;
 
     // ------------------------------------------------------------------ Ekran
@@ -557,7 +572,9 @@
         else if (!odalar.length) { toast(ekYer.length ? `"${ekYer.join(', ')}" derslik listesinde yok. Önce "Derslikler ve Kapasite" sekmesinden ekleyin.` : 'En az bir derslik seçin.', 'error'); return; }
         // Çakışma: haftalık derste bütün haftalar, diğerlerinde yalnız o gün
         const w = T.duz && T.duz.tur === 'weekly' ? db.weeklyRoomBlocks.find(x => String(x.id) === String(T.duz.id)) : null;
-        const hafta = T.tur === 'sinav' ? 1 : w ? Math.max(1, Math.min(20, w.validTo ? Math.floor((new Date(w.validTo) - new Date(q.tarih)) / 6048e5) + 1 : 1)) : T.duz ? 1 : Math.max(1, Math.min(20, sayi(tDeger('te-hafta')) || 1));
+        const donem = !T.duz && T.tur !== 'sinav' && tDeger('te-tekrar') === 'donem' ? donemBul(db, q.tarih) : null;
+        if (donem) q.tarih = donemHaftalari(donem, q.tarih).ilk;
+        const hafta = donem ? donemHaftalari(donem, q.tarih).hafta : T.tur === 'sinav' ? 1 : w ? Math.max(1, Math.min(20, w.validTo ? Math.floor((new Date(w.validTo) - new Date(q.tarih)) / 6048e5) + 1 : 1)) : T.duz ? 1 : Math.max(1, Math.min(20, sayi(tDeger('te-hafta')) || 1));
         const dolu = doluHaftalar(tDb(), q, [...T.secim], hafta);
         if (dolu.length && !confirm(`⚠️ ${dolu.length} çakışma var:\n${dolu.slice(0, 5).map(d => `${trTarih(d.tarih)} · ${d.neden}`).join('\n')}\n\nYine de kaydedilsin mi?`)) return;
         if (T.duz) {
@@ -574,8 +591,8 @@
             const bit = E.minsToTime(E.parseTimeToMins(q.saat) + q.sure), hoca = tDeger('te-hoca');
             odalar.forEach((r, i) => {
                 const id = `${Date.now()}_${i}_${Math.floor(Math.random() * 1e6)}`;
-                if (hafta === 1) db.externalRoomBlocks.push({ id: 'ext_' + id, roomName: r.name, date: q.tarih, time: q.saat, duration: q.sure, title: ad, tur: tDeger('te-kayit-tur'), lecturer: hoca, department: '', source: 'manuel' });
-                else db.weeklyRoomBlocks.push({ id: 'wk_' + id, roomName: r.name, dayOfWeek: E.isoDayOfWeek(q.tarih), startTime: q.saat, endTime: bit, title: ad, tur: tDeger('te-kayit-tur'), lecturer: hoca, validFrom: q.tarih, validTo: E.addDaysISO(q.tarih, 7 * (hafta - 1)) });
+                if (hafta === 1 && !donem) db.externalRoomBlocks.push({ id: 'ext_' + id, roomName: r.name, date: q.tarih, time: q.saat, duration: q.sure, title: ad, tur: tDeger('te-kayit-tur'), lecturer: hoca, department: '', source: 'manuel' });
+                else db.weeklyRoomBlocks.push({ id: 'wk_' + id, roomName: r.name, dayOfWeek: E.isoDayOfWeek(q.tarih), startTime: q.saat, endTime: bit, title: ad, tur: tDeger('te-kayit-tur'), lecturer: hoca, validFrom: donem ? donem.bas : q.tarih, validTo: donem ? donem.bit : E.addDaysISO(q.tarih, 7 * (hafta - 1)) });
             });
             if (typeof logAction === 'function') logAction('admin', 'Derslik Takvimi', `${ad}: ${yer}, ${trTarih(q.tarih)} ${q.saat}${hafta > 1 ? `, ${hafta} hafta` : ''}`);
         }
@@ -705,14 +722,15 @@
             el('form-fields').innerHTML = `
                 <div id="te-islem">${bosluk && yerlesecekler(db).some(x => x.sorun) ? `<button type="button" class="btn-secondary" onclick="hideModal(); openGapRecommendModal('${esc(odaId)}','${esc(tarih)}',${bosluk[0]},${bosluk[1]})">📌 Bekleyen sınavlardan uygun olanları göster</button>` : ''}</div>
                 <div class="profile-tabs dy-mod" id="te-tur"><button type="button" class="tab-btn active" onclick="DerslikYardim.takvimTur('sinav')">📝 Sınav</button><button type="button" class="tab-btn" onclick="DerslikYardim.takvimTur('ders')">📘 Ders / seminer / diğer</button></div>
-                <div class="form-group hidden" data-tur="ders"><label for="te-kayit-tur">Tür</label><input type="text" id="te-kayit-tur" class="cp-input" list="te-kayit-turleri" placeholder="Listeden seçin ya da kendiniz yazın" autocomplete="off"><datalist id="te-kayit-turleri">${E.turSecenekleri(db).map(t => `<option value="${esc(t)}"></option>`).join('')}</datalist></div>
+                <div class="form-group hidden" data-tur="ders"><label for="te-kayit-tur">Tür</label><input type="text" id="te-kayit-tur" class="cp-input" list="te-kayit-turleri" oninput="DerslikYardim.takvimTekrar()" placeholder="Listeden seçin ya da kendiniz yazın" autocomplete="off"><datalist id="te-kayit-turleri">${E.turSecenekleri(db).map(t => `<option value="${esc(t)}"></option>`).join('')}</datalist></div>
+                <div class="form-group hidden" data-tur="ders"><label for="te-tekrar">Tekrar</label><select id="te-tekrar" class="cp-input" onchange="DerslikYardim.takvimElle('tekrar'); DerslikYardim.takvimTekrar()"><option value="hafta">Tek sefer / belirli hafta sayısı</option><option value="donem">Dönem boyunca her hafta</option></select><small id="te-tekrar-not"></small></div>
                 <div class="form-group te-ders"><div class="te-ust"><label for="te-ad">Ders adı</label><button type="button" class="btn-secondary" onclick="openCourseCatalogPicker('te-ad', 'te-hoca')">📚 Ders kataloğu</button></div>
                     <input type="text" id="te-ad" list="te-dersler" placeholder="Örn: MATH 101" required autocomplete="off" oninput="DerslikYardim.takvimDers()">
                     <datalist id="te-dersler">${typeof getCourseCatalogOptionsHtml === 'function' ? getCourseCatalogOptionsHtml() : ''}</datalist></div>
                 <div class="dy-form">
                     <label data-tur="sinav">Sınav türü<select id="te-tip" class="cp-input">${(db.examTypes || ['Vize', 'Final']).map(t => `<option ${t === tip ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
                     <label>Hoca<input id="te-hoca" class="cp-input" list="te-hocalar" autocomplete="off" oninput="DerslikYardim.takvimElle('hoca')"><datalist id="te-hocalar">${hocalar.map(h => `<option value="${esc(h)}">`).join('')}</datalist></label>
-                    <label>Tarih<input id="te-tarih" class="cp-input" type="date" required value="${esc(tarih)}" onchange="DerslikYardim.takvimOdalar()"></label>
+                    <label>Tarih<input id="te-tarih" class="cp-input" type="date" required value="${esc(tarih)}" onchange="DerslikYardim.takvimOdalar(); DerslikYardim.takvimTekrar()"></label>
                     <label>Başlangıç<input id="te-saat" class="cp-input" inputmode="numeric" maxlength="5" placeholder="12:15" autocomplete="off" required value="${esc(saat)}" onfocus="this.select()" oninput="DerslikYardim.takvimSaat('saat')" onchange="DerslikYardim.takvimSaat('saat', true)"></label>
                     <label>Bitiş<input id="te-bitis" class="cp-input" inputmode="numeric" maxlength="5" placeholder="13:45" autocomplete="off" required value="${esc(E.minsToTime(E.parseTimeToMins(saat) + E.DEFAULT_EXAM_MINUTES))}" onfocus="this.select()" oninput="DerslikYardim.takvimSaat('bitis')" onchange="DerslikYardim.takvimSaat('bitis', true)"></label>
                     <label>Süre (dk)<input id="te-sure" class="cp-input" type="number" min="1" max="840" required value="${E.DEFAULT_EXAM_MINUTES}" oninput="DerslikYardim.takvimElle('sure'); DerslikYardim.takvimSure()"></label>
@@ -737,6 +755,18 @@
             [...el('te-tur').children].forEach((b, i) => b.classList.toggle('active', (i === 0) === (tur === 'sinav')));
             el('form-fields').querySelectorAll('[data-tur]').forEach(x => x.classList.toggle('hidden', x.dataset.tur !== tur));
             gozCiz();
+            this.takvimTekrar();
+        },
+        /** Tür lisans/lisansüstü ise "dönem boyunca" seçilir (elle değiştirilmediyse) */
+        takvimTekrar() {
+            const sec = el('te-tekrar');
+            if (!sec) return;
+            if (!T.elle.tekrar) sec.value = donemlikTur(tDeger('te-kayit-tur')) ? 'donem' : 'hafta';
+            const tarih = tDeger('te-tarih'), donem = sec.value === 'donem' && tarih ? donemBul(getDB(), tarih) : null;
+            sec.parentElement.classList.toggle('hidden', T.tur !== 'ders' || !!T.duz);
+            el('te-hafta').parentElement.classList.toggle('hidden', T.tur !== 'ders' || !!T.duz || sec.value === 'donem');
+            el('te-tekrar-not').textContent = sec.value !== 'donem' ? '' : donem ? `${trTarih(donem.bas)} – ${trTarih(donem.bit)} arasında her hafta aynı gün ve saatte.` : 'Dönem tarihi bulunamadı; hafta sayısını girin.';
+            if (sec.value === 'donem' && !donem && T.tur === 'ders' && !T.duz) el('te-hafta').parentElement.classList.remove('hidden');
         },
         takvimElle(alan) { T.elle[alan] = true; },
         /** Ders yazılınca ya da katalogdan seçilince bilinenleri doldurur; elle yazılana dokunmaz */
@@ -823,7 +853,7 @@
                 if (k.type) el('te-tip').value = k.type;
             }
             this.takvimTur(tur === 'exam' ? 'sinav' : 'ders');
-            el('te-hafta').parentElement.classList.add('hidden');
+            this.takvimTekrar();
             tBitisYaz();
             takvimOdaCiz();
             document.activeElement.blur();

@@ -24,3 +24,13 @@ test('Kayıt türü: gruplar, elle yazılanı hatırlama, koddan öneri ve lisan
     }, '2026-10-01');
     assert.deepEqual(r[0].adaylar.map(a => a.ders).sort(), ['MATH 511', 'Topoloji']);
 });
+
+test('Dersler dönem boyunca haftalık: dönem bulunur, hafta sayısı ve ilk ders günü hesaplanır', () => {
+    const Y = require(path.join(ROOT, 'derslik_yardim.js'));
+    const db = { classroomPlannerSettings: { academicFrom: '2027-02-08', academicTo: '2027-05-14' } };
+    assert.deepEqual(Y.donemBul(db, '2027-03-02'), { bas: '2027-02-08', bit: '2027-05-14' });
+    assert.deepEqual(Y.donemBul(db, '2027-01-20'), { bas: '2027-02-08', bit: '2027-05-14' }, 'dönem öncesinde sıradaki dönem');
+    // 2 Mart 2027 Salı: dönemin ilk salısı 9 Şubat, 14 hafta
+    assert.deepEqual(Y.donemHaftalari(Y.donemBul(db, '2027-03-02'), '2027-03-02'), { ilk: '2027-02-09', hafta: 14 });
+    assert.deepEqual(['Lisans dersi', 'Lisansüstü dersi', 'Seminer', 'Tez savunması', ''].map(Y.donemlikTur), [true, true, false, false, false]);
+});
