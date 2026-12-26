@@ -652,7 +652,7 @@
                                             <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 1rem;">
                                                 Müsait <strong>olmadığınız</strong> saat bloklarına tıklayın. 🔴 = Kapalı &nbsp;|&nbsp; ✅ = Müsait
                                             </p>
-                                            <div class="kisit-neden-satir"><label for="vcg-neden">🏷️ Önce nedeni seçin, sonra o nedene ait saatleri işaretleyin (zorunlu). Başka neden için seçimi değiştirip devam edin.</label><select id="vcg-neden" class="kisit-neden-sec" data-haftalik onchange="if (window.KisitIzgara) KisitIzgara.firca(); vcgMesaiOzetGuncelle()"></select><input type="text" id="vcg-aciklama" maxlength="80" autocomplete="off" aria-label="Kendi sebebiniz" placeholder="Kendi sebebinizi yazabilirsiniz (Özel sayılır)" onchange="if (window.KisitIzgara) KisitIzgara.yazildi(); vcgMesaiOzetGuncelle()"><small id="vcg-mesaidisi-not"></small></div>
+                                            <div class="kisit-neden-satir"><label for="vcg-neden">🏷️ Önce nedeni seçin, sonra saatleri işaretleyin (zorunlu). Lütfen gerçek saatlerinizi girin: PS dersiniz 13:30–15:20 ise yalnızca 13:30–15:30 arasını işaretleyin.</label><select id="vcg-neden" class="kisit-neden-sec" data-haftalik onchange="if (window.KisitIzgara) KisitIzgara.firca(); vcgMesaiOzetGuncelle()"></select><input type="text" id="vcg-aciklama" maxlength="80" autocomplete="off" aria-label="Kendi sebebiniz" placeholder="Kendi sebebinizi yazabilirsiniz (Özel sayılır)" onchange="if (window.KisitIzgara) KisitIzgara.yazildi(); vcgMesaiOzetGuncelle()"><small id="vcg-mesaidisi-not"></small></div>
                                             <!-- Izgara: 7 sütun (gün) × 9 satır (saat) -->
                                             <div id="visual-constraint-grid" style="overflow-x:auto;">
                                                 <table id="vcg-table" style="border-collapse:collapse; width:100%; min-width:500px; font-size:0.75rem;">
@@ -3535,7 +3535,7 @@
     <script src="veri_koruma.js?v=20261222g"></script>
     <script src="kisit_kota.js?v=20261225b"></script>
     <script src="anket.js?v=20261215f"></script>
-    <script src="kisit_neden.js?v=20261226g"></script>
+    <script src="kisit_neden.js?v=20261226h"></script>
     <script src="kisit_takvimi.js?v=20261226g"></script>
     <script src="arayuz_duzen.js?v=20261224a"></script>
 

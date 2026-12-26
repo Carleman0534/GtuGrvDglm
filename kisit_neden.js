@@ -28,8 +28,9 @@
     ];
     const getDB = () => window.DB || (typeof DB !== 'undefined' ? DB : null);
     const temiz = (v, n) => String(v == null ? '' : v).replace(/[<>"&`]/g, '').trim().slice(0, n);
+    const mesaiAdi = (k, ad) => k === 'mesaidisi' && !ad.includes('09:00') ? ` (09:00–17:00 dışı)` : ad;
     const duzenle = (x) => ({
-        k: x.k, ad: temiz(x.ad, 60) || x.k, simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
+        k: x.k, ad: mesaiAdi(x.k, temiz(x.ad, 60) || x.k), simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
         saat: x.k !== 'mesaidisi' && Number(x.saat) > 0 ? Number(x.saat) : null,
         istisna: (Array.isArray(x.istisna) ? x.istisna : []).map(String), istisnaAd: Array.isArray(x.istisnaAd) ? x.istisnaAd : [], pasif: !!x.pasif
     });
@@ -190,7 +191,7 @@
             sel._imza = imza;
         });
         const not = document.getElementById('vcg-mesaidisi-not'), m = bul('mesaidisi');
-        if (not) not.textContent = haftalikNedenMi('mesaidisi') ? `${m.simge} ${m.ad}: hafta içi 09:00 öncesi, 17:00 sonrası ve hafta sonu için. Kotaya sayılmaz.` : '';
+        if (not) not.textContent = haftalikNedenMi('mesaidisi') ? `${m.simge} ${m.ad}: hafta içi 09:00 öncesi, 17:00 sonrası ve hafta sonu için.` : '';
     }
     if (typeof document !== 'undefined' && document.addEventListener) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', secenekleriDoldur);
