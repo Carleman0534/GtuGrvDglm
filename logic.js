@@ -2420,7 +2420,7 @@ if (typeof window !== 'undefined') window.sonrakiSinavMi = sonrakiSinavMi;
 function paylasilacakSinavlar(now) {
     const db = (typeof window !== 'undefined' && window.DB) ? window.DB : (typeof DB !== 'undefined' ? DB : null);
     const list = (db && Array.isArray(db.exams)) ? db.exams : [];
-    return list.filter(ex => sonrakiSinavMi(ex, now));
+    return list.filter(ex => !ex.yonetimeOzel && sonrakiSinavMi(ex, now));
 }
 if (typeof window !== 'undefined') window.paylasilacakSinavlar = paylasilacakSinavlar;
 
@@ -2540,7 +2540,7 @@ function validateDatabaseIntegrity(targetDB = null) {
         dayExamMap[d].push(ex);
 
         const pIds = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
-        if (pIds.length === 0) {
+        if (pIds.length === 0 && !ex.gozetmenGerekmez) {
             report.unassignedExams.push({
                 examId: ex.id,
                 name: ex.name,
@@ -3347,7 +3347,7 @@ function analyzeDraftBatch() {
     let unassigned = 0;
     drafts.forEach(e => {
         const pids = _examPids(e);
-        if (!pids.length) { unassigned++; return; }
+        if (!pids.length) { if (!e.gozetmenGerekmez) unassigned++; return; }
         pids.forEach(pid => {
             const b = batch[String(pid)];
             if (!b) return;
@@ -3604,7 +3604,7 @@ function runGlobalOptimization() {
     let failCount = 0;
 
     // Sadece gözetmeni atanmamış sınavları seç
-    const unassignedExams = DB.exams.filter(ex => !ex.proctorId && (!ex.proctorIds || ex.proctorIds.length === 0));
+    const unassignedExams = DB.exams.filter(ex => !ex.gozetmenGerekmez && !ex.proctorId && (!ex.proctorIds || ex.proctorIds.length === 0));
 
     // Kıtlık önce: uygun adayı en az olan sınav önce; eşitlikte puanı yüksek (zor) olan
     const sortedExams = atamaSirasi(unassignedExams);
@@ -3735,6 +3735,24 @@ function publishDraft() {
 
 
 
+/** "Gözetmen gerekmiyor" işaretli kayıtta seçili gözetmenler (onayla) boşaltılır; false = kaydetmekten vazgeçildi */
+function gozetmenGerekmezOnayi(veri) {
+    if (veri.yonetimeOzel) veri.gozetmenGerekmez = true;   // herkese gizli kayıtta gözetmen olmaz
+    if (!veri.gozetmenGerekmez || !(veri.proctorIds || []).length) return true;
+    if (!confirm('"Gözetmen gerekmiyor" işaretli: seçili gözetmenler bu kayda atanmayacak. Devam edilsin mi?')) return false;
+    veri.proctorIds = [];
+    return true;
+}
+if (typeof window !== 'undefined') window.gozetmenGerekmezOnayi = gozetmenGerekmezOnayi;
+
+/** "Yalnızca yönetici görsün" kayıtları (tez savunması vb.) yönetici dışındaki listelerde gösterilmez */
+function gorunurSinavlar(liste) {
+    let yonetici = false;
+    try { yonetici = sessionStorage.getItem('isAdmin') === 'true'; } catch (e) { /* oturum yok */ }
+    return yonetici ? (liste || []) : (liste || []).filter(e => e && !e.yonetimeOzel);
+}
+if (typeof window !== 'undefined') window.gorunurSinavlar = gorunurSinavlar;
+
 function addExam(examData, skipSave = false, skipSnapshot = false) {
     if (!skipSnapshot) takeSnapshot("Sınav Ekleme");
     let proctors = [];
@@ -3746,6 +3764,7 @@ function addExam(examData, skipSave = false, skipSnapshot = false) {
         if (p) proctors = [p];
     }
     
+    if (examData.gozetmenGerekmez) { proctors = []; examData.allowUnassigned = true; }
     if (proctors.length === 0 && !examData.allowUnassigned) {
         const best = findBestProctor(examData.date, examData.time, examData.duration, null, false, "", examData);
         if (best) { proctors = [best]; examData.__otomatikAtama = true; }
@@ -5019,7 +5038,7 @@ window.autoExpireRequests = autoExpireRequests;
  */
 function getConflicts() {
     const conflicts = new Set();
-    const sortedExams = [...DB.exams].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    const sortedExams = DB.exams.filter(e => !e.yonetimeOzel).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
     for (let i = 0; i < sortedExams.length; i++) {
         const examA = sortedExams[i];
@@ -5053,7 +5072,7 @@ function getConflicts() {
  */
 function getLocationConflicts() {
     const conflicts = new Set();
-    const sortedExams = [...DB.exams].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    const sortedExams = DB.exams.filter(e => !e.yonetimeOzel).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
     for (let i = 0; i < sortedExams.length; i++) {
         const examA = sortedExams[i];

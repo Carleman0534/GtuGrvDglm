@@ -116,7 +116,7 @@ async function generateSchedulePDFBlob(customTitle = 'SINAV PROGRAMI (YAKLAŞAN 
         } else if (ex.proctorName) {
             pNames = [ex.proctorName];
         }
-        const gozetmenMetni = pNames.length > 0 ? pNames.join(', ') : 'Gözetmen Atanmadı';
+        const gozetmenMetni = pNames.length > 0 ? pNames.join(', ') : (ex.gozetmenGerekmez ? 'Gözetmen gerekmiyor' : 'Gözetmen Atanmadı');
 
         let displayDate = ex.date || '-';
         if (displayDate.includes('-')) {

@@ -3135,7 +3135,7 @@ function renderExams() {
     });
 
     // DB'den sinavlari kopya alip sirala
-    const sortedExams = [...DB.exams].sort((a, b) => {
+    const sortedExams = [...gorunurSinavlar(DB.exams)].sort((a, b) => {
         let valA = a[currentSort.key];
         let valB = b[currentSort.key];
 
@@ -3366,7 +3366,7 @@ function renderSchedule() {
     const isPersonalOnly = personalToggle ? personalToggle.checked : false;
     const myStaffId = localStorage.getItem('myStaffId');
     
-    DB.exams.forEach(ex => {
+    gorunurSinavlar(DB.exams).forEach(ex => {
         // Kişiye özel filtre açiksa ve bu sinav bana atanmamişsa atla
         if (isPersonalOnly && myStaffId) {
             const pIds = ex.proctorIds || (ex.proctorId ? [ex.proctorId] : []);
@@ -3924,7 +3924,7 @@ function showAddExamModal() {
             <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
                 <input type="checkbox" id="exam-is-non-exam" style="width: 16px; height: 16px;">
                 <label for="exam-is-non-exam" style="margin: 0; cursor: pointer; color: var(--accent-orange);">Sinav Dişi Görev (Sadece Görev Puanini Etkiler)</label>
-            </div>
+            </div><label style="display:flex; align-items:center; gap:8px; margin-top:8px; cursor:pointer;"><input type="checkbox" id="exam-gozetmen-gerekmez" style="width:16px; height:16px;"> Gözetmen gerekmiyor</label><label style="display:flex; align-items:center; gap:8px; margin-top:8px; cursor:pointer;"><input type="checkbox" id="exam-yonetime-ozel" style="width:16px; height:16px;"> Yalnızca yönetici görsün (sınav programında gözükmez)</label>
         </div>
         <div class="form-group">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
@@ -4284,8 +4284,9 @@ function showAddExamModal() {
             date: document.getElementById('exam-date').value,
             time: document.getElementById('exam-time').value,
             duration: durationVal,
-            proctorIds: window.tempSelectedProctors || []
-        };
+            proctorIds: window.tempSelectedProctors || [],
+            gozetmenGerekmez: !!document.getElementById('exam-gozetmen-gerekmez')?.checked, yonetimeOzel: !!document.getElementById('exam-yonetime-ozel')?.checked
+        }; if (!gozetmenGerekmezOnayi(examData)) return;
         // Çok derslikli sınavda gözetmen–derslik eşleştirmeleri
         Object.entries(proctorRoomFields('add')).forEach(([k, v]) => { if (v) examData[k] = v; });
 
@@ -4949,7 +4950,7 @@ window.showEditExamModal = (id) => {
     
     document.getElementById('edit-exam-name').value = ex.name;
     const isNonExamEl = document.getElementById('edit-exam-is-non-exam');
-    if (isNonExamEl) isNonExamEl.checked = !!ex.isNonExam;
+    if (isNonExamEl) isNonExamEl.checked = !!ex.isNonExam; const gerekmezEl = document.getElementById('edit-exam-gozetmen-gerekmez'); if (gerekmezEl) gerekmezEl.checked = !!ex.gozetmenGerekmez; const ozelEl = document.getElementById('edit-exam-yonetime-ozel'); if (ozelEl) ozelEl.checked = !!ex.yonetimeOzel;
     
     // Eğer DB.lecturers bir şekilde boş kalmişsa, hardcoded değerleri geri getir (Güvenlik önlemi)
     if (!DB.lecturers || DB.lecturers.length === 0) {
@@ -5290,8 +5291,9 @@ document.getElementById('edit-modal-form').onsubmit = async (e) => {
         time:       document.getElementById('edit-exam-time').value,
         duration:   durationVal,
         proctorIds: proctorIds,
-        lecturerNote: document.getElementById('edit-exam-note')?.value || ''
-    };
+        lecturerNote: document.getElementById('edit-exam-note')?.value || '',
+        gozetmenGerekmez: !!document.getElementById('edit-exam-gozetmen-gerekmez')?.checked, yonetimeOzel: !!document.getElementById('edit-exam-yonetime-ozel')?.checked
+    }; if (!gozetmenGerekmezOnayi(data)) return;
     // Çok derslikli sınavda gözetmen–derslik eşleştirmeleri (çıkarılan gözetmenlerinki temizlenir)
     Object.assign(data, proctorRoomFields('edit', window._editOriginalProctors || []));
 
@@ -10721,12 +10723,11 @@ function getCourseFullExamHistory(courseName) {
                 durationConfirmedBy: e.durationConfirmedBy || '',
                 lecturer: e.lecturer || '-',
                 type: e.type || 'Sınav',
-                proctorNames: new Set()
+                proctorNames: new Set(), gozetmenGerekmez: true
             });
         }
 
-        const session = sessionMap.get(slotKey);
-        
+        const session = sessionMap.get(slotKey); if (!e.gozetmenGerekmez) session.gozetmenGerekmez = false;
         const pIds = e.proctorIds || (e.proctorId ? [e.proctorId] : []);
         pIds.forEach(pid => {
             const staff = DB.staff ? DB.staff.find(s => String(s.id) === String(pid)) : null;
@@ -10813,8 +10814,7 @@ function renderExamDetailHistory(examName, currentDate, currentTime) {
 
         const proctorStr = s.proctors.length > 0 
             ? s.proctors.map(p => `<span style="background:rgba(99,102,241,0.12); color:#c7d2fe; padding:2px 6px; border-radius:4px; font-size:0.75rem; display:inline-block; margin:1px;">${p}</span>`).join(' ')
-            : '<span style="color:var(--text-muted); font-size:0.75rem;">Atanmadı</span>';
-
+            : `<span style="color:var(--text-muted); font-size:0.75rem;">${s.gozetmenGerekmez ? 'Gerekmiyor' : 'Atanmadı'}</span>`;
         rowsHtml += `
             <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                 <td style="padding: 0.55rem 0.5rem; font-size:0.83rem;">
@@ -11003,8 +11003,7 @@ window.onCourseArchiveSelectChange = function(courseName) {
 
         const proctorBadges = s.proctors.length > 0
             ? s.proctors.map(p => `<span style="background:rgba(99,102,241,0.18); color:#e0e7ff; border:1px solid rgba(99,102,241,0.35); padding:3px 8px; border-radius:6px; font-size:0.8rem; font-weight:600; display:inline-flex; align-items:center; gap:4px;">👤 ${p}</span>`).join(' ')
-            : '<span style="color:var(--text-muted); font-size:0.8rem;">Gözetmen atanmamış</span>';
-
+            : `<span style="color:var(--text-muted); font-size:0.8rem;">${s.gozetmenGerekmez ? 'Gözetmen gerekmiyor' : 'Gözetmen atanmamış'}</span>`;
         cardsHtml += `
             <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); border-radius: 10px; padding: 1rem; margin-bottom: 0.85rem;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.5rem; flex-wrap:wrap; gap:8px;">
@@ -12518,7 +12517,7 @@ window.deleteExamType = async (type) => {
     }
 };
 window.batchAutoAssign = async function() {
-    const unassignedExams = DB.exams.filter(ex => !ex.proctorId && (!ex.proctorIds || ex.proctorIds.length === 0));
+    const unassignedExams = DB.exams.filter(ex => !ex.gozetmenGerekmez && !ex.proctorId && (!ex.proctorIds || ex.proctorIds.length === 0));
     if (unassignedExams.length === 0) {
         alert("Atama yapilacak gözetmensiz sinav bulunamadi.");
         return;
@@ -13168,7 +13167,7 @@ function renderTimeline() {
     if (!container) return;
 
     // Sinavlari tarihe göre filtrele
-    const exams = DB.exams.filter(ex => ex.date === currentTimelineDate);
+    const exams = gorunurSinavlar(DB.exams).filter(ex => ex.date === currentTimelineDate);
     
     if (exams.length === 0) {
         container.innerHTML = `<div style="text-align:center; padding:5rem; color:var(--text-muted);">
@@ -13387,7 +13386,7 @@ function getNotifications() {
         // 3. Yaklaşan Sinavlar (Sonraki 48 saat içindeki sinavlar)
         const now = Date.now();
         const futureLimit = now + (48 * 60 * 60 * 1000);
-        DB.exams.filter(ex => isStaffProctorById(ex, myStaffId)).forEach(ex => {
+        gorunurSinavlar(DB.exams).filter(ex => isStaffProctorById(ex, myStaffId)).forEach(ex => {
             const exDate = getSafeDate(ex.date, ex.time).getTime();
             if (exDate > now && exDate < futureLimit) {
                 notifs.push({
@@ -13407,7 +13406,7 @@ function getNotifications() {
             const myLecturer = (localStorage.getItem('myLecturerName') || '').trim().toLowerCase();
 
             const BKs = window.BildirimKurallari;
-            DB.exams.forEach(ex => {
+            gorunurSinavlar(DB.exams).forEach(ex => {
                 if (!ex.date || !ex.time) return;
                 // Ortak kural (bildirim_kurallari.js): gözetmense KENDİ onay kaydına bakılır.
                 // Eskiden yalnızca satırın genel onayına bakılıyordu; süresini onaylayan gözetmen
@@ -13589,7 +13588,7 @@ function renderMonthlyCalendar() {
     for (let day = 1; day <= daysInMonth; day++) {
         const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const isToday = dateStr === todayStr;
-        const dayExams = DB.exams.filter(ex => ex.date === dateStr);
+        const dayExams = gorunurSinavlar(DB.exams).filter(ex => ex.date === dateStr);
 
         html += `
             <div class="calendar-day ${isToday ? 'today' : ''}" onclick="showDailyTimeline('${dateStr}')">

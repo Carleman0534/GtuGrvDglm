@@ -259,7 +259,7 @@
         const exams = Array.isArray(db.exams) ? db.exams : [];
         const past = exams.filter(e => e && e.date && e.date < today);
         const future = exams.filter(e => e && e.date && e.date >= today && !e.isNonExam);
-        const noProctor = future.filter(e => examProctorIds(e).length === 0 && !e.allowUnassigned);
+        const noProctor = future.filter(e => examProctorIds(e).length === 0 && !e.allowUnassigned && !e.gozetmenGerekmez);
         add('future-exams', GROUPS[4], future.length ? 'ok' : 'info', future.length ? `${future.length} ileri tarihli sınav/görev kayıtlı` : 'İleri tarihli sınav kaydı yok',
             future.length ? '' : 'Bahar sınavlarını girin veya "geçmiş dönem deseninden yeni dönem taslağı" aracını deneyin (Sınavlar sayfası).');
         if (noProctor.length) add('no-proctor', GROUPS[4], 'warn', `${noProctor.length} ileri tarihli sınavın gözetmeni atanmamış`, noProctor.slice(0, 3).map(e => e.name).join(', ') + (noProctor.length > 3 ? '…' : ''), { label: '📝 Sınavlara git', name: 'go-nav', arg: 'exams' });
