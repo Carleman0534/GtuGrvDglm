@@ -1885,6 +1885,12 @@ function ozelTarihSiniriKontrol(staffName, yeniKisit) {
     const liste = [].concat(((db.constraints || {})[staffName]) || [], ((db.kisitArsivi || {})[staffName]) || []);
     const once = ozelTarihGunleri(liste).size;
     const sonra = ozelTarihGunleri(liste.concat(yeniKisit || [])).size;
+    // Nedene özel gün sınırı (yönetici "Kısıt Kotaları" → Özel tarihler)
+    const N = (typeof window !== 'undefined' && window.KisitNeden) || null, sinirGun = N && yeniKisit && yeniKisit.neden ? N.gunSiniri(yeniKisit.neden, staffName) : null;
+    if (sinirGun) {
+        const ayni = liste.filter(c => c && c.neden === yeniKisit.neden), nOnce = ozelTarihGunleri(ayni).size, nSonra = ozelTarihGunleri(ayni.concat(yeniKisit)).size;
+        if (nSonra > nOnce && nSonra > sinirGun) return { asiyor: true, once: nOnce, sonra: nSonra, sinir: sinirGun, neden: N.etiket(yeniKisit.neden) };
+    }
     return { asiyor: !!OZEL_TARIH_SINIRI.gun && sonra > once && sonra > OZEL_TARIH_SINIRI.gun, once, sonra, sinir: OZEL_TARIH_SINIRI.gun };
 }
 
@@ -1906,7 +1912,7 @@ function kisitKotaAsimMetni(staffName, yeniKisit) {
         return '';
     }
     const toplam = ozelTarihSiniriKontrol(staffName, yeniKisit);
-    if (toplam.asiyor) return `${staffName}: ${[OZEL_TARIH_SINIRI.bas, OZEL_TARIH_SINIRI.bit].map(x => x.split('-').reverse().join('.')).join(' – ')} arasında toplam ${toplam.sonra} gün özel tarih olur; sınır ${toplam.sinir} gün.`;
+    if (toplam.asiyor) return `${staffName}: ${[OZEL_TARIH_SINIRI.bas, OZEL_TARIH_SINIRI.bit].map(x => x.split('-').reverse().join('.')).join(' – ')} arasında ${toplam.neden ? `${toplam.neden} nedeniyle` : 'toplam'} ${toplam.sonra} gün özel tarih olur; sınır ${toplam.sinir} gün.`;
     const k = ozelGunDonemKontrol(staffName, yeniKisit);
     if (!k.asiyor) return '';
     return `${staffName}: ${k.donemler.filter(x => x.yeni > 0).map(x => `${x.ad} ${x.sonra} gün`).join(', ')} özel tarih olur; dönem kotası ${k.kota} gün.`;

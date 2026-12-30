@@ -11,7 +11,8 @@
 
     // Varsayılan sebepler. Yönetici "Kısıt Kotaları" penceresinden değiştirirse DB.kisitKotalari.nedenler geçerli olur.
     //   haftalik / tarihli: hangi formlarda seçilebilir; saat: haftalık sınır (null = yok, yalnızca Pzt–Cum 09:00–17:00 sayılır)
-    //   istisna: sınırın uygulanmadığı kişilerin id'leri (istisnaAd: varsayılan listede ad parçası); pasif: kaldırılmış, eski kısıtlarda adı görünür
+    //   gun: özel tarihte kişi başı en fazla gün (null = yok; toplam özel tarih sınırının tarih aralığında sayılır), istisnaGun: gün sınırı uygulanmayanlar
+    //   istisna: saat sınırının uygulanmadığı kişilerin id'leri (istisnaAd: varsayılan listede ad parçası); pasif: kaldırılmış, eski kısıtlarda adı görünür
     const VARSAYILAN = [
         { k: 'ps', ad: 'PS dersim var', simge: '📝', haftalik: true, tarihli: true, saat: 6 },
         { k: 'lisansustu', ad: 'Lisansüstü dersim var', simge: '🎒', haftalik: true, tarihli: true, saat: 12, istisnaAd: ['serdal çömlek', 'aysel şahin', 'ömer demir'] },
@@ -37,6 +38,7 @@
     const duzenle = (x) => ({
         k: x.k, ad: x.k === 'ozel' && temiz(x.ad, 60) === 'Özel' ? 'Diğer/Özel' : x.k === 'rapor' && temiz(x.ad, 60) === 'Rapor / sağlık' ? 'Hastalık / rapor' : mesaiAdi(x.k, temiz(x.ad, 60) || x.k), simge: temiz(x.simge, 8) || '🏷️', haftalik: !!x.haftalik, tarihli: x.k !== 'mesaidisi' && !!x.tarihli,
         saat: x.k !== 'mesaidisi' && Number(x.saat) > 0 ? Number(x.saat) : null,
+        gun: x.k !== 'mesaidisi' && Number(x.gun) > 0 ? Number(x.gun) : null, istisnaGun: (Array.isArray(x.istisnaGun) ? x.istisnaGun : []).map(String),
         istisna: (Array.isArray(x.istisna) ? x.istisna : []).map(String), istisnaAd: Array.isArray(x.istisnaAd) ? x.istisnaAd : [], pasif: !!x.pasif || x.k === 'diger'
     });
     const VARSAYILAN_LISTE = VARSAYILAN.map(duzenle);
@@ -60,6 +62,14 @@
         if (!x.istisna.length) return false;
         const s = (((getDB() || {}).staff) || []).find(p => p && p.name === kisiAdi);
         return !!s && x.istisna.includes(String(s.id));
+    }
+
+    /** Özel tarihte bu nedenle girilebilecek gün sayısı (sınır yoksa ya da kişi istisnaysa null) */
+    function gunSiniri(k, kisiAdi) {
+        const x = bul(k);
+        if (!x || !x.gun || !x.tarihli || x.pasif) return null;
+        const s = (((getDB() || {}).staff) || []).find(p => p && p.name === kisiAdi);
+        return s && x.istisnaGun.includes(String(s.id)) ? null : x.gun;
     }
 
     /** "📚 Ders" ya da '' (kategori yoksa) */
@@ -143,7 +153,7 @@
             return kalan.length > 0;
         });
         const asimlar = nedenler().map(x => {
-            if (!x.saat || muafMi(x, kisiAdi)) return null;
+            if (!x.saat || !x.haftalik || muafMi(x, kisiAdi)) return null;
             const yeni = haftalikDakika(yeniler, x.k);
             if (yeni <= x.saat * 60 || yeni <= haftalikDakika(eski, x.k)) return null;
             return { k: x.k, ad: x.ad, saat: yeni / 60, sinir: x.saat };
@@ -229,7 +239,7 @@
         ['pointerdown', 'focusin'].forEach(o => document.addEventListener(o, (e) => { if (e.target && e.target.closest && e.target.closest('select.kisit-neden-sec')) secenekleriDoldur(); }, true));
     }
 
-    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti };
+    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, gunSiniri, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti };
 })();
 
 /**

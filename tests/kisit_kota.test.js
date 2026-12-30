@@ -154,7 +154,7 @@ test('Yönetici sebepleri ve kotaları değiştirebilir: yeni sebep, sınır, is
     taslak.push({ k: 'lab', ad: 'Laboratuvar <b>', simge: '🧪', haftalik: true, tarihli: false, saat: '3', istisna: [String(b.id)] });
     const s = app.run(`KisitKota.nedenleriDogrula(${J(taslak)})`);
     assert.equal(s.hata, undefined);
-    assert.match(app.run(`KisitKota.nedenFarki(KisitNeden.KATEGORILER, ${J(s.liste)})`), /6 sa → 8 sa[\s\S]*kaldırıldı[\s\S]*yeni sebep/);
+    assert.match(app.run(`KisitKota.nedenFarki(KisitNeden.KATEGORILER, ${J(s.liste)})`), /6 sa → 8 sa[\s\S]*haftalıktan kaldırıldı[\s\S]*yeni sebep/);
     app.raw(`DB.kisitKotalari = { nedenler: ${J(s.liste)}, toplamTarih: { bas: '2027-01-01', bit: '2027-06-30', gun: 2 } };`);
     assert.equal(denet(a.name, lab).eksik, false);
     assert.deepEqual(denet(a.name, lab).asimlar.map(x => [x.k, x.sinir]), [['lab', 3]]);
@@ -170,8 +170,38 @@ test('Yönetici sebepleri ve kotaları değiştirebilir: yeni sebep, sınır, is
     const bozuk = (d) => app.run(`KisitKota.nedenleriDogrula(${J(d)})`).hata;
     assert.match(bozuk([{ k: 'x', ad: ' ', haftalik: true }]), /boş/);
     assert.match(bozuk([{ k: 'x', ad: 'A', haftalik: true, tarihli: true }, { k: 'y', ad: 'a', haftalik: true }]), /iki kez/);
-    assert.match(bozuk([{ k: 'x', ad: 'A' }]), /işaretleyin/);
     assert.match(bozuk([{ k: 'x', ad: 'A', tarihli: true }]), /en az bir sebep/);
     app.raw('delete DB.kisitKotalari;');
     assert.equal(app.run(`KisitNeden.KATEGORILER.length`), 17, 'ayar yoksa varsayılan liste');
+});
+
+test('Haftalık (saat) ve özel tarih (gün) kotaları birbirinden ayrı', () => {
+    const app = createApp({ now: ARALIK, files: [...DOSYALAR, 'kisit_neden.js', 'kisit_kota.js'] });
+    const fx = buildFixture();
+    const [a, b] = fx.staff;
+    fx.kisitArsivi = { [a.name]: [{ date: '2027-02-01', neden: 'izin' }] };
+    fx.constraints = { [a.name]: [{ date: '2027-03-01', neden: 'rapor' }] };
+    app.setDB(fx);
+    app.raw('window.DB = DB;');
+    const temel = { simge: 'x', istisna: [], istisnaGun: [] };
+    const l = [
+        { ...temel, k: 'ps', ad: 'PS', haftalik: true, tarihli: true, saat: '4', gun: '2', istisnaGun: [String(b.id)] },
+        { ...temel, k: 'izin', ad: 'İzin', tarihli: true, saat: '20', gun: '3' }
+    ];
+    const s = app.run(`KisitKota.nedenleriDogrula(${J(l)})`);
+    assert.deepEqual(s.liste.map(x => [x.k, x.saat, x.gun, x.pasif]), [['ps', 4, 2, false], ['izin', null, 3, false]], 'özel tarih sebebinde saat tutulmaz');
+    app.raw(`DB.kisitKotalari = { nedenler: ${J(s.liste)}, toplamTarih: { bas: '2027-01-01', bit: '2027-12-31', gun: 80 } };`);
+    const tarih = (ad, c) => app.run(`ozelTarihSiniriKontrol(${J(ad)}, ${J(c)})`).asiyor;
+    assert.equal(tarih(a.name, { startDate: '2027-04-01', endDate: '2027-04-02', neden: 'izin' }), false, 'arşivdeki 1 + 2 = 3 gün');
+    assert.equal(tarih(a.name, { startDate: '2027-04-01', endDate: '2027-04-03', neden: 'izin' }), true, '4. gün');
+    assert.equal(tarih(a.name, { startDate: '2027-04-01', endDate: '2027-04-03', neden: 'ps' }), true);
+    assert.equal(tarih(b.name, { startDate: '2027-04-01', endDate: '2027-04-03', neden: 'ps' }), false, 'gün istisnası');
+    assert.match(app.run(`kisitKotaAsimMetni(${J(a.name)}, { startDate: '2027-04-01', endDate: '2027-04-03', neden: 'izin' })`), /İzin nedeniyle 4 gün.*sınır 3 gün/);
+    const hafta = [{ day: 1, start: '09:00', end: '14:00', neden: 'ps' }];
+    [a, b].forEach(k => assert.equal(app.run(`KisitNeden.denetle(${J(k.name)}, ${J(hafta)}, [])`).asimlar.length, 1, 'gün istisnası haftalık saati etkilemez'));
+    // Eskiden saat olarak yazılmış özel tarih kotası yalnızca öneri olur
+    const o = app.run(`KisitKota.taslakSebep({ k: 'izin', haftalik: false, tarihli: true, saat: 20, gun: null })`);
+    assert.deepEqual([o.saat, o.gun, o.oneri], [null, 20, true]);
+    app.raw(`DB.kisitKotalari = { nedenler: [{ k: 'izin', ad: 'İzin', tarihli: true, saat: 1 }] };`);
+    assert.equal(tarih(a.name, { startDate: '2027-04-01', endDate: '2027-04-09', neden: 'izin' }), false, 'kaydedilmeden gün sınırı sayılmaz');
 });

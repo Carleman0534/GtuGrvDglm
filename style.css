@@ -7599,7 +7599,7 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .modal .cp-ozet-uyari { color: #fbbf24; }
 .cp-input option, .cp-input optgroup { color: #0f172a !important; background: #fff !important; }
 .kisit-neden-satir small { flex-basis: 100%; font-size: 0.74rem; color: var(--text-muted); }
-#kota-nedenler { display: grid; gap: 8px; margin-top: 8px; }
+.kota-nedenler { display: grid; gap: 8px; margin-top: 8px; }
 .kota-neden { border: 1px solid var(--glass-border); border-radius: 10px; padding: 0.6rem 0.7rem; display: grid; gap: 8px; }
 .kn-ust, .kn-alt { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; font-size: 0.85rem; }
 .kn-ust { flex-wrap: nowrap; gap: 8px; }
@@ -7616,6 +7616,12 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .kn-pasif small { display: block; color: var(--text-muted); font-size: 0.76rem; }
 .kn-tarih { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 @media (max-width: 520px) { .kota-alan { flex-direction: column; align-items: stretch; } }
-.kn-ust .btn-secondary, #kota-nedenler > .btn-secondary { padding: 0.4rem 0.8rem; min-height: 0; font-size: 0.82rem; flex: none; }
+.kn-ust .btn-secondary, .kota-nedenler > .btn-secondary { padding: 0.4rem 0.8rem; min-height: 0; font-size: 0.82rem; flex: none; }
 
 #profile-constraint-ekle:disabled { opacity: 0.4; cursor: not-allowed; }
+.kota-sekmeler { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(100, 116, 139, 0.16); }
+.kota-sekmeler button { border: 0; border-radius: 9px; padding: 0.6rem 0.5rem; background: none; color: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer; }
+.kota-sekmeler button.active { background: #2563eb; color: #fff; }
+.kota-form.hidden { display: none; }
+.kn-pasif .kn-ekle { border: 1px dashed var(--glass-border); color: inherit; cursor: pointer; }
+.kn-oneri { font-size: 0.78rem; font-weight: 600; color: #d97706; }
