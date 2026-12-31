@@ -7648,3 +7648,8 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .pd-uyari-kutu p { margin: 0 0 0.4rem; font-size: 1.15rem; font-weight: 600; line-height: 1.55; }
 .pd-uyari-kutu button { width: 100%; min-height: 48px; justify-content: center; }
 .pd-uyari-kutu .btn-secondary { background: none; border: 1px solid #94a3b8; color: #334155; }
+.pd-ozet { margin-bottom: 1.25rem; padding: 0.9rem 1.1rem; border-radius: 14px; border: 1px solid rgba(99, 102, 241, 0.4); background: rgba(99, 102, 241, 0.08); font-size: 0.9rem; }
+.pd-ozet-ust { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 0.4rem; }
+.pd-ozet-ust small { color: var(--text-muted); flex: 1; }
+.pd-ozet summary { cursor: pointer; padding: 0.35rem 0; }
+.pd-ozet details p { margin: 0.2rem 0 0.4rem 1rem; line-height: 1.5; }

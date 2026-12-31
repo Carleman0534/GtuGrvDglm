@@ -21,7 +21,7 @@ function kur() {
 }
 const YB = 'kisit-yilbasi-2027';
 
-test('Yılbaşı duyurusu: okuyan kişide kapanır, başkasında kalır, silmeden sonra metin değişir, süresi dolunca kalkar', () => {
+test('Yılbaşı duyurusu: okuyan kişide kapanır, başkasında kalır, silmeden sonra metin değişir, son tarihi yoktur', () => {
     const { app, fx, gir, html } = kur();
     const [a, b] = fx.staff;
     gir(a.id);
@@ -40,7 +40,7 @@ test('Yılbaşı duyurusu: okuyan kişide kapanır, başkasında kalır, silmede
     assert.deepEqual(Object.keys(app.run('DB.duyuruOkuma')), [`${YB}__${a.id}`]);
     gir(b.id);
     assert.match(html(), /okudum, anladım/);
-    assert.equal(html(Date.parse('2027-02-01T12:00:00+03:00')), '');
+    ['2027-01-08', '2027-03-15'].forEach(g => assert.match(html(Date.parse(g + 'T12:00:00+03:00')), /tüm kısıtlar silindi[\s\S]*okudum, anladım/, 'haftalar sonra giren de görür'));
 });
 
 test('Yönetici duyurusu: okuyana yeni duyuruya kadar görünmez; gözetmen ekleyemez; metin HTML olarak çalışmaz', () => {
@@ -63,12 +63,17 @@ test('Yönetici duyurusu: okuyana yeni duyuruya kadar görünmez; gözetmen ekle
     ekle({ baslik: 'İkinci', metin: 'Yeni duyuru', bitis: '' });
     gir(a.id);
     assert.match(html(), /İkinci/); assert.ok(!html().includes('Toplantı'));
+    assert.ok(html(Date.parse('2027-01-11T12:00:00+03:00')).includes('İkinci'), 'son günü boş duyuru kalkmaz');
     // Yönetici: okuyanlar listesi; başkasının adına onaylayamaz; kaldırınca kimsede görünmez
     yonet();
     app.raw(`localStorage.setItem('myStaffId', '${b.id}'); localStorage.setItem('myDeviceStaffId', '${a.id}');`);
     assert.ok(!html().includes('<button'));
     assert.equal(app.run(`ProfilDuyuru.okudum('${d1.id}')`), false);
     assert.ok(app.run('ProfilDuyuru.listeHtml()').includes(`1 / ${fx.staff.length} kişi okudu`));
+    const ozet = app.run('ProfilDuyuru.yoneticiOzeti()');
+    assert.match(ozet, new RegExp(`Toplantı: <b>1 / ${fx.staff.length}</b> kişi okudu`));
+    assert.ok(ozet.includes(`Okuyanlar:</b> ${a.name}</p>`), 'okuyanın adı yöneticiye görünür');
+    gir(b.id); assert.equal(app.run('ProfilDuyuru.yoneticiOzeti()'), '', 'gözetmen göremez'); yonet();
     app.run(`ProfilDuyuru.kaldir('${d1.id}')`); app.run(`ProfilDuyuru.kaldir('${YB}')`);
     app.raw(`localStorage.removeItem('myDeviceStaffId');`);
     gir(b.id);

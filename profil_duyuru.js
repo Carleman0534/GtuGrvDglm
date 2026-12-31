@@ -21,12 +21,12 @@
     const el = (id) => document.getElementById(id);
     const gunYaz = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-    // Hazır duyuru: yılbaşında kısıtların silinmesi. Metin, silme anından sonra "silindi" diye değişir.
+    // Hazır duyuru: yılbaşında kısıtların silinmesi. Son tarihi yoktur: siteye geç giren de okuyana kadar görür. Metin, silme anından sonra "silindi" diye değişir.
     const SILME = Date.parse('2026-12-31T23:59:00+03:00');
     function yilbasi(an) {
         const silindi = an >= SILME;
         return {
-            id: 'kisit-yilbasi-2027', baslik: 'Önemli Uyarı', t: '2026-12-31T09:00:00+03:00', kim: 'Yönetici', bitis: '2027-01-29', hazir: true,
+            id: 'kisit-yilbasi-2027', baslik: 'Önemli Uyarı', t: '2026-12-31T09:00:00+03:00', kim: 'Yönetici', bitis: '', hazir: true,
             vurgu: silindi
                 ? '31 Aralık 23:59\'da tüm kısıtlar silindi. Lütfen yeni kısıtlarınızı giriniz.'
                 : '31 Aralık 23:59\'da tüm kısıtlar silinecektir. Yeni kısıtlarınızı bu tarihten sonra giriniz.',
@@ -61,10 +61,24 @@ Her kısıtta durumunuza uygun nedeni seçmeniz gerekir; neden seçilmeden kayı
             <h3>${d.vurgu ? '⚠️' : '📢'} ${esc(d.baslik)}</h3>${d.vurgu ? `<p class="pd-vurgu">${esc(d.vurgu)}</p>` : ''}<div class="pd-metin">${esc(d.metin)}</div>
             ${onaylayabilir() ? `<button type="button" class="btn-primary" onclick="ProfilDuyuru.okudum('${esc(d.id)}')">✅ Bu duyuruyu okudum, anladım</button>` : '<p class="pd-alt">Bu kişi henüz okumadı. Yalnızca kendisi onaylayabilir.</p>'}</article>`).join('');
     }
+    /** Yalnızca yöneticinin profil sayfasında: yayındaki her duyuruyu kaç kişi okudu, kim okumadı */
+    function yoneticiOzeti(an) {
+        const db = getDB();
+        if (!yonetici() || !db || !Array.isArray(db.staff)) return '';
+        const l = liste(an).filter(d => !d.bitti);
+        if (!l.length) return '';
+        const adlar = (k) => esc(k.map(s => s.name).join(', ')) || '–';
+        return `<section class="pd-ozet"><div class="pd-ozet-ust"><b>👁️ Duyuruları kimler okudu?</b> <small>Yalnızca yönetici görür</small>
+            <button type="button" class="btn-secondary" onclick="openProfilDuyuru()">📢 Duyuru Yap / Yönet</button></div>${l.map(d => {
+            const okuyan = db.staff.filter(s => okuduMu(d.id, s.id)), kalan = db.staff.filter(s => !okuduMu(d.id, s.id));
+            return `<details><summary>${esc(d.baslik)}: <b>${okuyan.length} / ${db.staff.length}</b> kişi okudu</summary>
+                <p><b>Okuyanlar:</b> ${adlar(okuyan)}</p><p><b>Okumayanlar:</b> ${adlar(kalan)}</p></details>`;
+        }).join('')}</section>`;
+    }
     function ciz() {
         const k = el('profil-duyurulari');
         if (!k) return;
-        const h = html();
+        const h = yoneticiOzeti() + html();
         if (k._html !== h) { k.innerHTML = h; k._html = h; }
         k.classList.toggle('hidden', !h);
         uyariCiz(k);
@@ -161,14 +175,13 @@ Her kısıtta durumunuza uygun nedeni seçmeniz gerekir; neden seçilmeden kayı
             document.body.appendChild(m);
             m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
         }
-        const son = new Date(); son.setDate(son.getDate() + 30);
         m.innerHTML = `<div class="modal-content" style="max-width:640px;">
             <div class="modal-header"><h3>📢 Duyuru Yap</h3><button type="button" class="close-modal" onclick="document.getElementById('modal-profil-duyuru').classList.add('hidden')" aria-label="Kapat">&times;</button></div>
             <form id="pd-form" class="pd-form">
                 <p class="pd-alt">Duyuru herkesin profil sayfasının en üstünde görünür. "Okudum, anladım" diyen kişide kapanır.</p>
                 <label>Başlık<input type="text" id="pd-baslik" maxlength="${BASLIK_SINIR}" required></label>
                 <label>Duyuru metni<textarea id="pd-metin" rows="7" maxlength="${METIN_SINIR}" required></textarea></label>
-                <label>Son gösterim günü (isteğe bağlı)<input type="date" id="pd-bitis" value="${gunYaz(son)}"></label>
+                <label>Son gösterim günü (isteğe bağlı; boş bırakırsanız herkes okuyana kadar durur)<input type="date" id="pd-bitis"></label>
                 <div id="pd-hata" class="pd-hata" role="alert"></div>
                 <button type="submit" class="btn-primary">Yayımla</button>
             </form>
@@ -193,7 +206,7 @@ Her kısıtta durumunuza uygun nedeni seçmeniz gerekir; neden seçilmeden kayı
         sar.__profilDuyuru = true;
         window.renderProfile = sar;
     }
-    window.ProfilDuyuru = { html, uyariHtml, ciz, okudum, ertele, okuduMu, liste, ekle, kaldir, listeHtml };
+    window.ProfilDuyuru = { html, uyariHtml, ciz, okudum, ertele, okuduMu, liste, ekle, kaldir, listeHtml, yoneticiOzeti };
     window.openProfilDuyuru = pencere;
     bagla();
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', () => { bagla(); ciz(); });
