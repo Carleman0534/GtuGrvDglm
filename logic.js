@@ -1861,8 +1861,8 @@ function ozelGunDonemDurumu(staffName, now) {
 const OZEL_TARIH_VARSAYILAN = { bas: '2027-01-01', bit: '2027-12-31', gun: 80 };
 const OZEL_TARIH_SINIRI = { ...OZEL_TARIH_VARSAYILAN };
 
-/** Sınır aralığında özel tarih kısıtı olan günler (hafta sonu ve kısmi günler dahil, aynı gün bir kez) */
-function ozelTarihGunleri(kisitlar) {
+/** Sınır aralığında özel tarih kısıtı olan hafta içi günler (hafta sonu ve resmî tatil sayılmaz; kısmi gün dahil, aynı gün bir kez) */
+function ozelTarihGunleri(kisitlar, aralik = OZEL_TARIH_SINIRI) {
     const gunler = new Set();
     const parse = (x) => { const p = String(x || '').split('-').map(Number); return p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]) : null; };
     const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1872,7 +1872,7 @@ function ozelTarihGunleri(kisitlar) {
         if (!bas || !bit || bit < bas) return;
         for (let d = new Date(bas), i = 0; d <= bit && i < 800; d.setDate(d.getDate() + 1), i++) {
             const g = ymd(d);
-            if (g >= OZEL_TARIH_SINIRI.bas && g <= OZEL_TARIH_SINIRI.bit) gunler.add(g);
+            if (g >= aralik.bas && g <= aralik.bit && d.getDay() !== 0 && d.getDay() !== 6 && !resmiTatilMi(d)) gunler.add(g);
         }
     });
     return gunler;
@@ -2040,6 +2040,7 @@ if (typeof window !== 'undefined') {
     window.ozelGunDonemDurumu = ozelGunDonemDurumu;
     window.kisitKotaAsimMetni = kisitKotaAsimMetni;
     window.ozelTarihSiniriKontrol = ozelTarihSiniriKontrol;
+    window.ozelTarihGunleri = ozelTarihGunleri;
     window.donemTarihAraligi = donemTarihAraligi;
     window.haftaIciIsGunleri = haftaIciIsGunleri;
     window.ozelTarihDegerlendirme = ozelTarihDegerlendirme;

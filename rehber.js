@@ -36,6 +36,10 @@
             'Yönetici araçlarından "Kısıt Kontrol Maili" ile herkese güncelleme isteği gönderin.',
             '"Kısıt Takvimi" kimin ne zaman dolu olduğunu, "Kısıt Yoğunluğu" hangi saatlerde kimsenin kalmadığını gösterir.',
             'Sınırları "Kısıt Kotaları" penceresinden değiştirebilirsiniz.' ] },
+        { id: 'duyuru', grup: 'Gözetmen atama', baslik: 'Herkese duyuru yapmak', ac: 'btn-nav-profil-duyuru', ara: 'okudum anladım bildirim haber', adim: [
+            'Yönetici araçlarından "Duyuru Yap" penceresini açın, başlık ve metni yazıp "Yayımla" düğmesine basın.',
+            'Duyuru herkesin profil sayfasının en üstünde görünür; "okudum, anladım" diyen kişide kapanır.',
+            'Aynı pencerede kimlerin okuduğunu görebilir, duyuruyu kaldırabilirsiniz.' ] },
 
         { id: 'derslik-bul', grup: 'Derslik planlama', baslik: 'Belli bir gün ve saatte boş derslik bulmak', planla: 'bul', adim: [
             '"Derslik Planlama" sayfasında "Boş Derslik Bul" sekmesi açılır.',

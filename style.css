@@ -7625,3 +7625,26 @@ body.dark-theme .dy-sonuc { color: #6ee7b7; }
 .kota-form.hidden { display: none; }
 .kn-pasif .kn-ekle { border: 1px dashed var(--glass-border); color: inherit; cursor: pointer; }
 .kn-oneri { font-size: 0.78rem; font-weight: 600; color: #d97706; }
+.profil-duyuru { margin-bottom: 1.25rem; padding: 1.1rem 1.25rem; border-radius: 16px; border: 2px solid #f59e0b; background: rgba(245, 158, 11, 0.1); }
+.profil-duyuru h3 { margin: 0 0 0.6rem; font-size: 1.12rem; }
+.pd-metin { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.55; font-size: 0.92rem; margin-bottom: 0.9rem; }
+.profil-duyuru .btn-primary { min-height: 44px; }
+.pd-alt { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+.pd-form { display: grid; gap: 0.8rem; margin-bottom: 1.2rem; }
+.pd-form label { display: grid; gap: 4px; font-weight: 600; font-size: 0.88rem; }
+.pd-form input, .pd-form textarea { width: 100%; box-sizing: border-box; padding: 0.55rem 0.65rem; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(100, 116, 139, 0.08); color: inherit; font: inherit; font-weight: 400; }
+.pd-hata { color: #ef4444; font-size: 0.86rem; }
+.pd-hata:empty { display: none; }
+.pd-satir { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 0.7rem 0; border-top: 1px solid var(--glass-border); }
+.pd-satir small { display: block; color: var(--text-muted); font-size: 0.78rem; }
+.pd-satir summary { cursor: pointer; font-size: 0.84rem; margin-top: 4px; }
+.pd-satir details p { margin: 4px 0 0; font-size: 0.82rem; }
+.pd-vurgu { margin: 0 0 0.7rem; font-size: 1.05rem; font-weight: 700; line-height: 1.5; color: #dc2626; }
+.dark-theme .pd-vurgu { color: #fca5a5; }
+.pd-uyari { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 1rem; background: rgba(15, 23, 42, 0.96); overflow-y: auto; }
+.pd-uyari-kutu { width: min(520px, 100%); box-sizing: border-box; padding: 2rem 1.5rem; border-radius: 20px; border: 3px solid #f59e0b; background: #fff; color: #0f172a; text-align: center; display: grid; gap: 0.9rem; justify-items: center; }
+.pd-uyari-simge { font-size: 3rem; line-height: 1; }
+.pd-uyari-kutu h2 { margin: 0; font-size: 1.6rem; color: #b91c1c; }
+.pd-uyari-kutu p { margin: 0 0 0.4rem; font-size: 1.15rem; font-weight: 600; line-height: 1.55; }
+.pd-uyari-kutu button { width: 100%; min-height: 48px; justify-content: center; }
+.pd-uyari-kutu .btn-secondary { background: none; border: 1px solid #94a3b8; color: #334155; }

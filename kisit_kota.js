@@ -230,13 +230,13 @@
                 </label>
                 <p class="kota-not">Dönemler (akademik takvim): ${donemler.length ? donemler.map(d => `${esc(d.ad)} ${esc(d.bas.split('-').reverse().join('.'))} – ${esc(d.bit.split('-').reverse().join('.'))}`).join(' · ') : 'tanımlı dönem yok (özel tarih kotası uygulanamaz)'}.</p>
                 <div class="kota-alan">
-                    <span><b>Toplam özel tarih sınırı (gün)</b><small>İki tarih arasında kişi başı toplam. Hafta sonu ve birkaç saatlik kısıt da birer gün sayılır.</small>
+                    <span><b>Toplam özel tarih sınırı (gün)</b><small>İki tarih arasında kişi başı toplam. Hafta sonu ve resmî tatil sayılmaz; birkaç saatlik kısıt o günü kullanır.</small>
                         <span class="kn-tarih"><input type="date" id="kota-toplam-bas" value="${esc(T.bas)}" aria-label="Başlangıç"> – <input type="date" id="kota-toplam-bit" value="${esc(T.bit)}" aria-label="Bitiş"></span></span>
                     <span class="kota-giris"><input type="text" inputmode="numeric" id="kota-toplam" value="${esc(virgul(T.gun))}" placeholder="sınır yok" aria-label="Toplam gün"> gün</span>
                 </div>
                 <p class="kota-not">Bunlardan ayrı iki sabit kural var: bahar döneminde kişi en fazla ${typeof BAHAR_OZEL_GUN_SINIRI !== 'undefined' ? BAHAR_OZEL_GUN_SINIRI : 15} hafta içi gün, "Diğer/Özel" sebebiyle yılda en fazla 10 kez özel tarih girebilir.</p>
                 <div><b>Sebeplere göre gün</b>
-                    <p class="kota-not">Yukarıdaki toplam sınırın tarih aralığında, kişi başı sayılır. Boş bırakırsanız o sebepte sınır olmaz.</p>
+                    <p class="kota-not">Yukarıdaki toplam sınırın tarih aralığında, kişi başı hafta içi günler sayılır (hafta sonu ve resmî tatil hariç). Boş bırakırsanız o sebepte sınır olmaz.</p>
                     <div id="kota-nedenler-tarih" class="kota-nedenler"></div></div>
                 ${asanHtml(liste, 'tarih')}
                 </section>

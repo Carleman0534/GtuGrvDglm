@@ -44,7 +44,7 @@
         }
     </script>
     
-    <link rel="stylesheet" href="style.css?v=20261230a">
+    <link rel="stylesheet" href="style.css?v=20261231a">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -269,6 +269,9 @@
                     <button id="btn-nav-bulk-constraint-email" class="admin-tool-pill tool-email" onclick="openBulkConstraintEmailModal()" title="Görevlilere Toplu Kısıt Kontrol E-postası Gönder" style="background: linear-gradient(135deg, rgba(2, 132, 199, 0.25), rgba(14, 165, 233, 0.2)); border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc;">
                         <span class="icon" style="margin:0; margin-right:4px;">✉️</span>Kısıt Kontrol Maili
                     </button>
+                    <button id="btn-nav-profil-duyuru" class="admin-tool-pill tool-email" onclick="openProfilDuyuru()" title="Herkesin profilinde görünecek duyuru yazın, kimlerin okuduğunu görün">
+                        <span class="icon" style="margin:0; margin-right:4px;">📢</span>Duyuru Yap
+                    </button>
                     <button id="btn-nav-dekanlik-report" class="admin-tool-pill tool-report" onclick="openDekanlikReportModal()" title="Dönem Sonu Dekanlık İcmal Raporu">
                         <span class="icon" style="margin:0; margin-right:4px;">🏛️</span>Dekanlık İcmali
                     </button>
@@ -373,6 +376,8 @@
                 </div>
 
                 <div id="profile-main-content" class="profile-container hidden">
+                    <!-- 📢 Yönetici duyuruları: okuyan kişide kapanır (profil_duyuru.js) -->
+                    <section id="profil-duyurulari" class="hidden" aria-label="Duyurular"></section>
                     <!-- 🗳️ Anketler: profilin en üstünde, herkes görsün ve oy versin (anket.js) -->
                     <section id="anket-kutusu" class="anket-kutusu hidden" aria-label="Anketler"></section>
                     <!-- Hero Header -->
@@ -3494,7 +3499,7 @@
 
     <script src="bildirim_kurallari.js?v=20261211a"></script>
     <script src="atama_destek.js?v=20261108m"></script>
-    <script src="logic.js?v=20261230a"></script>
+    <script src="logic.js?v=20261231a"></script>
     <script src="sinav_duzenleme.js?v=20261215d"></script>
     <script src="donem_panel.js?v=20261222h"></script>
     <script src="app.js?v=20261227d"></script>
@@ -3509,7 +3514,7 @@
     <script src="final_forecast_engine.js?v=20261222d"></script>
     <script src="derslik_planlama.js?v=20261226d"></script>
     <script src="derslik_yardim.js?v=20261226f"></script>
-    <script src="rehber.js?v=20261226c"></script>
+    <script src="rehber.js?v=20261231a"></script>
     <script src="donem_hazirlik.js?v=20261226d"></script>
     <script src="ders_programi_okuyucu.js?v=20261212a"></script>
 
@@ -3533,11 +3538,12 @@
     <script src="silme_koruma.js?v=20261222d"></script>
     <script src="sinav_arsivi.js?v=20261222d"></script>
     <script src="veri_koruma.js?v=20261222g"></script>
-    <script src="kisit_kota.js?v=20261230a"></script>
+    <script src="kisit_kota.js?v=20261231a"></script>
     <script src="anket.js?v=20261215f"></script>
-    <script src="kisit_neden.js?v=20261230a"></script>
+    <script src="profil_duyuru.js?v=20261231a"></script>
+    <script src="kisit_neden.js?v=20261231a"></script>
     <script src="kisit_takvimi.js?v=20261226g"></script>
-    <script src="arayuz_duzen.js?v=20261224a"></script>
+    <script src="arayuz_duzen.js?v=20261231a"></script>
 
     <!-- E-posta Taslağı / İstemci Seçimi Modalı (swap_market.js) -->
     <div id="modal-mail-draft" class="modal hidden">

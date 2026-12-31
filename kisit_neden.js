@@ -202,9 +202,12 @@
     function ozelAdetAsti(kisiAdi, yeni) {
         const yil = String((yeni && (yeni.date || yeni.startDate)) || '').slice(0, 4);
         if (!yeni || yeni.neden !== 'ozel' || haftalikMi(yeni) || !yil) return false;
+        // Yalnızca hafta sonuna ya da resmî tatile denk gelen kayıt hiçbir özel tarih sınırında sayılmaz
+        const sayilir = (c) => typeof window.ozelTarihGunleri !== 'function' || window.ozelTarihGunleri([c.startDate ? c : { date: c.date }], { bas: '0000', bit: '9999' }).size > 0;
+        if (!sayilir(yeni)) return false;
         const db = getDB() || {};
         const eski = [].concat((db.constraints || {})[kisiAdi] || [], (db.kisitArsivi || {})[kisiAdi] || []);
-        return eski.filter(c => c && c.neden === 'ozel' && c.eklendi && !haftalikMi(c) && String(c.date || c.startDate).slice(0, 4) === yil).length >= OZEL_EKLEME_SINIRI;
+        return eski.filter(c => c && c.neden === 'ozel' && c.eklendi && !haftalikMi(c) && sayilir(c) && String(c.date || c.startDate).slice(0, 4) === yil).length >= OZEL_EKLEME_SINIRI;
     }
     /** "+ Ekle" düğmesi: neden seçilmeden ve "Diğer/Özel" hakkı dolmuşken açılmaz */
     function dugmeGuncelle() {
