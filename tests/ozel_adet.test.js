@@ -48,3 +48,17 @@ test('Kendi sınavım: yalnızca dönem içi; yazın girilemez', () => {
     assert.equal(engel({ startDate: '2027-06-17', endDate: '2027-06-25' }), true, 'dönem dışına taşan aralık');
     assert.equal(engel({ date: '2027-11-09' }), false, 'takvimi henüz girilmemiş güz');
 });
+
+test('Yıllık izin hakkı: hafta içi günler sayılır, kalan hesaplanır, aşım reddedilir', () => {
+    const w = { DB: { staff: [{ id: 1, name: 'Arş. Gör. Cansu Şahin' }, { id: 2, name: 'Ali Veli' }], constraints: { 'Arş. Gör. Cansu Şahin': [{ startDate: '2027-07-05', endDate: '2027-07-23', neden: 'izin' }] } } };
+    new Function('window', 'document', fs.readFileSync(path.join(__dirname, '..', 'kisit_neden.js'), 'utf8'))(w, undefined);
+    const N = w.KisitNeden, ad = 'Arş. Gör. Cansu Şahin';
+    assert.equal(N.izinDurumu(ad, null) && N.izinDurumu(ad, { date: '2027-08-02', neden: 'izin' }).kalan, 5, '15 hafta içi gün kullanılmış');
+    assert.equal(N.izinDurumu(ad, { startDate: '2027-08-02', endDate: '2027-08-08', neden: 'izin' }).asiyor, false, '5 gün + hafta sonu');
+    assert.equal(N.izinDurumu(ad, { startDate: '2027-08-02', endDate: '2027-08-09', neden: 'izin' }).asiyor, true);
+    assert.equal(N.izinHakkiGecerli(ad, 20), true);
+    assert.equal(N.izinHakkiGecerli(ad, 21), false, '20 günlükler fazlasını giremez');
+    assert.deepEqual([19, 20, 30, 31].map(v => N.izinHakkiGecerli('Ali Veli', v)), [false, true, true, false]);
+    w.DB.yillikIzinHakki = { 2: 30 };
+    assert.equal(N.izinHakki('Ali Veli'), 30);
+});

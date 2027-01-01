@@ -232,8 +232,79 @@
         const son = donemler.reduce((m, d) => d.bit > m ? d.bit : m, '');
         return !(bas > son && !['06', '07', '08'].includes(bas.slice(5, 7)));
     }
+    // Yıllık izin: takvim yılında kişinin toplam hakkı kadar hafta içi gün (resmî tatil sayılmaz).
+    // Toplam hakkı kişi girer (20–30); aşağıdakilerin hakkı 20 gündür, 20'den fazlasını giremez.
+    const YIRMI_GUNLUKLER = ['cansu şahin', 'oğuzhan selçuk', 'aysel şahin', 'çağla özatar', 'serkan ayrıca', 'serdal çömlek'];
+    const yirmiGunlukMu = (ad) => { const a = String(ad || '').toLocaleLowerCase('tr-TR'); return YIRMI_GUNLUKLER.some(x => a.includes(x)); };
+    const izinHakkiGecerli = (ad, v) => Number.isInteger(Number(v)) && Number(v) >= (yirmiGunlukMu(ad) ? 1 : 20) && Number(v) <= (yirmiGunlukMu(ad) ? 20 : 30);
+    const kisiId = (ad) => String(((((getDB() || {}).staff) || []).find(p => p && p.name === ad) || {}).id || ad);
+    function izinHakki(ad) {
+        const v = ((getDB() || {}).yillikIzinHakki || {})[kisiId(ad)];
+        return izinHakkiGecerli(ad, v) ? Number(v) : 20;
+    }
+    /** Verilen yılda yıllık izne denk gelen hafta içi günler */
+    function izinGunleri(liste, yil) {
+        const gunler = new Set();
+        (liste || []).forEach(c => {
+            if (!c || haftalikMi(c) || !yillikIzinMi(c.neden)) return;
+            const bas = String(c.date || c.startDate || ''), bit = String(c.date || c.endDate || bas) || bas;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(bas)) return;
+            for (let d = new Date(`${bas}T12:00:00Z`), i = 0; i < 400; d.setUTCDate(d.getUTCDate() + 1), i++) {
+                const g = d.toISOString().slice(0, 10);
+                if (g > bit) break;
+                const hafta = d.getUTCDay();
+                if (g.slice(0, 4) !== yil || hafta === 0 || hafta === 6) continue;
+                if (typeof window.resmiTatilMi === 'function' && window.resmiTatilMi(new Date(`${g}T12:00:00`))) continue;
+                gunler.add(g);
+            }
+        });
+        return gunler;
+    }
+    /** { yil, hak, kalan, asiyor }: yeni kayıt o yılın hakkını aşıyor mu? */
+    function izinDurumu(ad, yeni) {
+        const db = getDB() || {};
+        const eski = [].concat((db.constraints || {})[ad] || [], (db.kisitArsivi || {})[ad] || []);
+        const bas = String((yeni && (yeni.date || yeni.startDate)) || new Date().toISOString()).slice(0, 4);
+        const bit = String((yeni && (yeni.date || yeni.endDate)) || bas).slice(0, 4);
+        const hak = izinHakki(ad);
+        let yil = bas, asiyor = false;
+        for (const y of [...new Set([bas, bit])]) {
+            const once = izinGunleri(eski, y).size, sonra = izinGunleri(eski.concat(yeni ? [yeni] : []), y).size;
+            if (sonra > once && sonra > hak) { asiyor = true; yil = y; }
+        }
+        return { yil, hak, kalan: Math.max(0, hak - izinGunleri(eski, yil).size), asiyor };
+    }
+    function izinHakkiAsimi(ad, yeni) {
+        if (!yeni || !yillikIzinMi(yeni.neden) || !(yeni.date || yeni.startDate)) return '';
+        const d = izinDurumu(ad, yeni);
+        return d.asiyor ? `${d.yil} yılı için ${d.kalan} gün yıllık izniniz kaldı; bu kayıt bunu aşıyor.` : '';
+    }
+    /** Yıllık izin seçiliyken toplam hak kutusu ve kalan gün */
+    function izinKutusu(s, secili, yeni) {
+        const kutu = document.getElementById('profile-izin'), giris = document.getElementById('profile-izin-hak'), yazi = document.getElementById('profile-izin-kalan');
+        if (!kutu || !giris || !yazi) return false;
+        const acik = !!s && yillikIzinMi(secili);
+        kutu.classList.toggle('hidden', !acik);
+        if (!acik) return false;
+        if (giris.dataset.kisi !== String(s.id)) { giris.dataset.kisi = String(s.id); giris.value = izinHakki(s.name); }
+        const gecersiz = !izinHakkiGecerli(s.name, giris.value);
+        const d = izinDurumu(s.name, yeni.date || yeni.startDate ? yeni : null);
+        yazi.textContent = gecersiz ? '⛔ Geçerli yıllık izin günü girin.' : `${d.yil} yılı için ${d.kalan} gün yıllık izniniz kaldı.`;
+        return gecersiz;
+    }
+    /** Kişinin girdiği toplam hak geçerliyse saklanır */
+    function izinHakkiKaydet() {
+        const giris = document.getElementById('profile-izin-hak'), db = getDB();
+        const s = db && (db.staff || []).find(p => String(p.id) === String(localStorage.getItem('myStaffId')));
+        if (!giris || !s || !izinHakkiGecerli(s.name, giris.value)) return;
+        if (!db.yillikIzinHakki) db.yillikIzinHakki = {};
+        db.yillikIzinHakki[String(s.id)] = Number(giris.value);
+        window._hasLocalEdits = true;
+        if (typeof window.saveToLocalStorage === 'function') window.saveToLocalStorage();
+    }
+
     /** Sebebe özel kural ihlali varsa açıklaması, yoksa '' */
-    const kuralIletisi = (kisiAdi, yeni) => seminerEngeli(kisiAdi, yeni) ? SEMINER_ILETI : izinEngeli(yeni) ? IZIN_ILETI : sinavimEngeli(yeni) ? SINAVIM_ILETI : '';
+    const kuralIletisi = (kisiAdi, yeni) => seminerEngeli(kisiAdi, yeni) ? SEMINER_ILETI : izinEngeli(yeni) ? IZIN_ILETI : izinHakkiAsimi(kisiAdi, yeni) ? izinHakkiAsimi(kisiAdi, yeni) : sinavimEngeli(yeni) ? SINAVIM_ILETI : '';
     /** Seminer: tek günlük; yıl içinde tekrarlanabilir ama aynı ayda ikincisi kabul edilmez */
     function seminerEngeli(kisiAdi, yeni) {
         if (!yeni || !seminerMi(yeni.neden)) return false;
@@ -254,7 +325,8 @@
             : { neden: sec.value, date: deger('profile-constraint-date') };
         const dolu = !!s && ozelAdetAsti(s.name, Object.assign({}, yeni, yeni.date || yeni.startDate ? {} : { date: new Date().toISOString().slice(0, 10) }));
         const kural = s ? kuralIletisi(s.name, yeni) : '';
-        dugme.disabled = !sec.value || dolu || !!kural;
+        const hakGecersiz = izinKutusu(s, sec.value, yeni);
+        dugme.disabled = !sec.value || dolu || !!kural || hakGecersiz;
         dugme.title = !sec.value ? 'Önce kısıtın nedenini seçin' : kural ? kural : dolu ? 'Bu nedenle yeni kısıt eklenemiyor' : '';
         const not = al('profile-constraint-not');
         if (not) not.textContent = kural ? `⛔ ${kural}` : '';
@@ -281,7 +353,7 @@
         ['pointerdown', 'focusin'].forEach(o => document.addEventListener(o, (e) => { if (e.target && e.target.closest && e.target.closest('select.kisit-neden-sec')) secenekleriDoldur(); }, true));
     }
 
-    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, gunSiniri, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti, seminerEngeli, izinEngeli, sinavimEngeli, kuralIletisi };
+    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, gunSiniri, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti, seminerEngeli, izinEngeli, sinavimEngeli, kuralIletisi, izinHakki, izinHakkiGecerli, izinDurumu, izinHakkiKaydet };
 })();
 
 /**

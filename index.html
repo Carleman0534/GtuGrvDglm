@@ -706,7 +706,7 @@
                                                 <div id="kisit-hizli-ozet" class="kisit-hizli-ozet" aria-live="polite">İsterseniz hızlı seçimle doldurun ya da aşağıdan elle girin.</div>
                                             </div>
                                             <div id="ozel-gun-kota" class="kisit-mesai-ozet" style="margin:0 0 1rem;" aria-live="polite"></div>
-                                            <div class="kisit-neden-satir"><label for="profile-constraint-neden">🏷️ Kısıtın nedeni (zorunlu)</label><select id="profile-constraint-neden" class="kisit-neden-sec" data-tarih onchange="document.getElementById('profile-constraint-ekle').disabled = !this.value"></select><small id="profile-constraint-not" style="color:#f87171;"></small></div>
+                                            <div class="kisit-neden-satir"><label for="profile-constraint-neden">🏷️ Kısıtın nedeni (zorunlu)</label><select id="profile-constraint-neden" class="kisit-neden-sec" data-tarih onchange="document.getElementById('profile-constraint-ekle').disabled = !this.value"></select><small id="profile-constraint-not" style="color:#f87171;"></small><div id="profile-izin" class="hidden" style="width:100%;"><label for="profile-izin-hak">Toplam yıllık izniniz (gün)</label> <input type="number" id="profile-izin-hak" min="1" max="30" step="1" style="width:80px;" onchange="if (window.KisitNeden) KisitNeden.izinHakkiKaydet()"> <strong id="profile-izin-kalan" aria-live="polite"></strong></div></div>
                                             <div class="constraint-form-grid" style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:10px; align-items:end; flex-wrap:wrap;">
                                                 <div>
                                                     <label style="font-size:0.75rem; color:var(--text-muted);">Tip</label>
@@ -3541,7 +3541,7 @@
     <script src="kisit_kota.js?v=20261231a"></script>
     <script src="anket.js?v=20261215f"></script>
     <script src="profil_duyuru.js?v=20261231b"></script>
-    <script src="kisit_neden.js?v=20270101c"></script>
+    <script src="kisit_neden.js?v=20270101d"></script>
     <script src="kisit_takvimi.js?v=20261226g"></script>
     <script src="arayuz_duzen.js?v=20261231a"></script>
 
