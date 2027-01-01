@@ -11979,7 +11979,7 @@ async function handleProfileConstraintAdd() {
 
     // Toplam özel tarih üst sınırı: onaya gitmeden reddedilir; kişiye sayı gösterilmez
     if ((type === 'date' || type === 'daterange') && typeof ozelTarihSiniriKontrol === 'function'
-        && (ozelTarihSiniriKontrol(staff.name, newConstraint).asiyor || baharSiniriAsiyorMu(staff.name, newConstraint) || (window.KisitNeden && KisitNeden.ozelAdetAsti(staff.name, newConstraint)))) {
+        && (ozelTarihSiniriKontrol(staff.name, newConstraint).asiyor || baharSiniriAsiyorMu(staff.name, newConstraint) || (window.KisitNeden && KisitNeden.ozelAdetAsti(staff.name, newConstraint)) || (window.KisitNeden && KisitNeden.kuralIletisi(staff.name, newConstraint)))) {
         logAction('user', 'Kısıt Reddi', `${staff.name}: özel tarih kısıtı kaydedilmedi.`);
         alert('⛔ Kısıt kaydedilemedi.\n\nTalebiniz onaylanmadı.');
         return;

@@ -209,17 +209,56 @@
         const eski = [].concat((db.constraints || {})[kisiAdi] || [], (db.kisitArsivi || {})[kisiAdi] || []);
         return eski.filter(c => c && c.neden === 'ozel' && c.eklendi && !haftalikMi(c) && sayilir(c) && String(c.date || c.startDate).slice(0, 4) === yil).length >= OZEL_EKLEME_SINIRI;
     }
+    const SEMINER_ILETI = 'Seminer için yalnızca tek gün girilebilir ve aynı ayda birden fazla seminer kaydı olamaz.';
+    // Kurallar sebebin adına bakar: yönetici sebepleri yeniden adlandırabilir
+    const nedenAdi = (k) => String((bul(k) || {}).ad || '').toLocaleLowerCase('tr-TR');
+    const seminerMi = (k) => nedenAdi(k).includes('seminer');
+    const yillikIzinMi = (k) => k === 'izin' || nedenAdi(k).includes('yıllık izin');
+    const IZIN_ILETI = 'Yıllık izin dönem içinde (ders ve sınav haftalarında) girilemez.';
+    /** Yıllık izin güz / bahar döneminin hiçbir gününe denk gelemez */
+    function izinEngeli(yeni) {
+        if (!yeni || !yillikIzinMi(yeni.neden)) return false;
+        const bas = String(yeni.date || yeni.startDate || ''), bit = String(yeni.date || yeni.endDate || bas);
+        const donemler = typeof window.akademikDonemler === 'function' ? window.akademikDonemler() : [];
+        return !!bas && donemler.some(d => bas <= d.bit && (bit || bas) >= d.bas);
+    }
+    const SINAVIM_ILETI = 'Kendi sınavınız için yalnızca dönem içindeki (ders ve sınav haftaları) tarihler girilebilir.';
+    /** Kişinin kendi sınavı: tarihin tamamı bir dönemin içinde olmalı. Takvimde henüz olmayan ileri tarihler yaz değilse kabul edilir. */
+    function sinavimEngeli(yeni) {
+        if (!yeni || !nedenAdi(yeni.neden).includes('kendi sınavım')) return false;
+        const bas = String(yeni.date || yeni.startDate || ''), bit = String(yeni.date || yeni.endDate || bas) || bas;
+        const donemler = typeof window.akademikDonemler === 'function' ? window.akademikDonemler() : [];
+        if (!bas || !donemler.length || donemler.some(d => bas >= d.bas && bit <= d.bit)) return false;
+        const son = donemler.reduce((m, d) => d.bit > m ? d.bit : m, '');
+        return !(bas > son && !['06', '07', '08'].includes(bas.slice(5, 7)));
+    }
+    /** Sebebe özel kural ihlali varsa açıklaması, yoksa '' */
+    const kuralIletisi = (kisiAdi, yeni) => seminerEngeli(kisiAdi, yeni) ? SEMINER_ILETI : izinEngeli(yeni) ? IZIN_ILETI : sinavimEngeli(yeni) ? SINAVIM_ILETI : '';
+    /** Seminer: tek günlük; yıl içinde tekrarlanabilir ama aynı ayda ikincisi kabul edilmez */
+    function seminerEngeli(kisiAdi, yeni) {
+        if (!yeni || !seminerMi(yeni.neden)) return false;
+        const bas = String(yeni.date || yeni.startDate || ''), bit = String(yeni.date || yeni.endDate || bas);
+        if (bit && bit !== bas) return true;
+        const db = getDB() || {};
+        const eski = [].concat((db.constraints || {})[kisiAdi] || [], (db.kisitArsivi || {})[kisiAdi] || []);
+        return !!bas && eski.some(c => c && seminerMi(c.neden) && !haftalikMi(c) && String(c.date || c.startDate).slice(0, 7) === bas.slice(0, 7));
+    }
     /** "+ Ekle" düğmesi: neden seçilmeden ve "Diğer/Özel" hakkı dolmuşken açılmaz */
     function dugmeGuncelle() {
         const al = (id) => document.getElementById(id), dugme = al('profile-constraint-ekle'), sec = al('profile-constraint-neden');
         if (!dugme || !sec) return;
         const s = (((getDB() || {}).staff) || []).find(p => String(p.id) === String(localStorage.getItem('myStaffId')));
-        const alan = (al('profile-constraint-type') || {}).value === 'daterange' ? 'profile-constraint-daterange-start' : 'profile-constraint-date';
-        const dolu = !!s && ozelAdetAsti(s.name, { neden: sec.value, date: (al(alan) || {}).value || new Date().toISOString().slice(0, 10) });
-        dugme.disabled = !sec.value || dolu;
-        dugme.title = !sec.value ? 'Önce kısıtın nedenini seçin' : dolu ? 'Bu nedenle yeni kısıt eklenemiyor' : '';
+        const aralik = (al('profile-constraint-type') || {}).value === 'daterange';
+        const deger = (id) => (al(id) || {}).value || '';
+        const yeni = aralik ? { neden: sec.value, startDate: deger('profile-constraint-daterange-start'), endDate: deger('profile-constraint-daterange-end') }
+            : { neden: sec.value, date: deger('profile-constraint-date') };
+        const dolu = !!s && ozelAdetAsti(s.name, Object.assign({}, yeni, yeni.date || yeni.startDate ? {} : { date: new Date().toISOString().slice(0, 10) }));
+        const kural = s ? kuralIletisi(s.name, yeni) : '';
+        dugme.disabled = !sec.value || dolu || !!kural;
+        dugme.title = !sec.value ? 'Önce kısıtın nedenini seçin' : kural ? kural : dolu ? 'Bu nedenle yeni kısıt eklenemiyor' : '';
+        const not = al('profile-constraint-not');
+        if (not) not.textContent = kural ? `⛔ ${kural}` : '';
     }
-
     function secenekleriDoldur() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
         const imza = JSON.stringify(nedenler());
@@ -242,7 +281,7 @@
         ['pointerdown', 'focusin'].forEach(o => document.addEventListener(o, (e) => { if (e.target && e.target.closest && e.target.closest('select.kisit-neden-sec')) secenekleriDoldur(); }, true));
     }
 
-    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, gunSiniri, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti };
+    window.KisitNeden = { get KATEGORILER() { return nedenler(); }, BELIRSIZ, muafMi, gunSiniri, etiket, uygula, haftalikUygula, dagilim, secenekleriDoldur, haftalikNedenMi, haftalikDakika, denetle, kisiUyarisi, yoneticiOnayi, ozelAdetAsti, seminerEngeli, izinEngeli, sinavimEngeli, kuralIletisi };
 })();
 
 /**

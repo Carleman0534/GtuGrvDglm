@@ -16,3 +16,35 @@ test('"Diğer/Özel" tarih kısıtı yılda en fazla 10 kez; önceki kayıtlar s
     assert.equal(N.ozelAdetAsti('B', yeni), false, 'bu kuraldan önceki kayıtlar sayılmaz');
     assert.ok(['rapor', 'hastane', 'aile', 'vefat', 'dugun', 'sinavim'].every(k => N.KATEGORILER.some(x => x.k === k && x.tarihli && !x.haftalik)));
 });
+
+test('Seminer: tek günlük, yılda birden çok olabilir ama aynı ayda bir kez', () => {
+    const w = { DB: { constraints: { A: [{ date: '2027-03-10', neden: 'ders' }] }, kisitArsivi: {}, kisitKotalari: { nedenler: [{ k: 'ders', ad: 'Seminerim var', tarihli: true }] } } };
+    new Function('window', 'document', fs.readFileSync(path.join(__dirname, '..', 'kisit_neden.js'), 'utf8'))(w, undefined);
+    const engel = (y) => w.KisitNeden.seminerEngeli('A', Object.assign({ neden: 'ders' }, y));
+    assert.equal(engel({ date: '2027-03-24' }), true, 'aynı ayda ikinci');
+    assert.equal(engel({ date: '2027-04-07' }), false, 'başka ayda olur');
+    assert.equal(engel({ startDate: '2027-05-03', endDate: '2027-05-05' }), true, 'birden fazla gün');
+    assert.equal(engel({ startDate: '2027-05-03', endDate: '2027-05-03' }), false);
+    assert.equal(w.KisitNeden.seminerEngeli('A', { neden: 'rapor', date: '2027-03-24' }), false);
+});
+
+test('Yıllık izin dönem içinde girilemez', () => {
+    const w = { akademikDonemler: () => [{ bas: '2027-02-15', bit: '2027-06-18' }], DB: { kisitKotalari: { nedenler: [{ k: 'izin', ad: 'Yıllık İzin', tarihli: true }] } } };
+    new Function('window', 'document', fs.readFileSync(path.join(__dirname, '..', 'kisit_neden.js'), 'utf8'))(w, undefined);
+    const engel = (y, neden = 'izin') => w.KisitNeden.izinEngeli(Object.assign({ neden }, y));
+    assert.equal(engel({ date: '2027-03-01' }), true);
+    assert.equal(engel({ startDate: '2027-06-15', endDate: '2027-07-05' }), true, 'bir günü bile döneme denk gelirse');
+    assert.equal(engel({ startDate: '2027-07-05', endDate: '2027-07-23' }), false, 'yaz');
+    assert.equal(engel({ date: '2027-03-01' }, 'rapor'), false, 'başka neden');
+});
+
+test('Kendi sınavım: yalnızca dönem içi; yazın girilemez', () => {
+    const w = { akademikDonemler: () => [{ bas: '2027-02-15', bit: '2027-06-18' }], DB: { kisitKotalari: { nedenler: [{ k: 'sinavim', ad: 'Kendi sınavım var', tarihli: true }] } } };
+    new Function('window', 'document', fs.readFileSync(path.join(__dirname, '..', 'kisit_neden.js'), 'utf8'))(w, undefined);
+    const engel = (y) => w.KisitNeden.sinavimEngeli(Object.assign({ neden: 'sinavim' }, y));
+    assert.equal(engel({ date: '2027-04-06' }), false, 'dönem içi');
+    assert.equal(engel({ date: '2027-07-13' }), true, 'yaz');
+    assert.equal(engel({ date: '2027-02-01' }), true, 'yarıyıl tatili');
+    assert.equal(engel({ startDate: '2027-06-17', endDate: '2027-06-25' }), true, 'dönem dışına taşan aralık');
+    assert.equal(engel({ date: '2027-11-09' }), false, 'takvimi henüz girilmemiş güz');
+});
